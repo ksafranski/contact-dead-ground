@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Asset Workshop</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M2 14V6l6-4 6 4v8h-4V9H6v5z' fill='%23d9702e'/></svg>" />
+</head>
+<body>
+  <canvas id="view" aria-label="3D view. Drag to orbit, scroll to zoom, right-drag to pan."></canvas>
+  <div id="left">
+    <nav id="catalog" class="panel" aria-label="Assets"></nav>
+    <section id="move" class="panel" aria-label="Movement" hidden></section>
+  </div>
+  <aside id="inspector" class="panel" aria-label="Asset settings"></aside>
+  <div id="scope" hidden></div>
+  <div id="helmet" hidden></div>
+  <div id="hurt"></div>
+  <section id="hud" aria-label="Helmet display" hidden></section>
+  <div id="sight" hidden><b></b><b></b><b></b><b></b><span>Click to start. Esc shows the workshop, M turns the sound off</span></div>
+  <section id="controls" class="panel" aria-label="Controller layout" hidden></section>
+  <div id="toolbar" class="panel" role="toolbar" aria-label="View"></div>
+  <div id="loading" role="status"><p id="loading-text">Loading</p><div class="bar"><i id="loading-bar"></i></div></div>
+  <div id="toast" role="status"></div>
+  <script type="module" src="/src/workshop/main.js"></script>
+</body>
+</html>

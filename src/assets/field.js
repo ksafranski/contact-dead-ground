@@ -1,0 +1,225 @@
+// The outdoor range, put together: land, water, trees, grass, boulders and the ruins.
+import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { fbm2, noise3, rng, lerp, smooth } from '../kit/noise.js';
+import { patch } from '../kit/materials.js';
+import { createWorld, rockSolid } from '../kit/world.js';
+import { GLSL_SURF, LAYER, SURF } from '../kit/textures.js';
+import { createDebris } from './debris.js';
+import { SITE, buildRuins } from './ruins.js';
+import { buildBarrels } from './barrels.js';
+import { buildAmmo } from './ammo.js';
+import { makeGround, buildTerrain } from './terrain.js';
+import { createGrass } from './grass.js';
+import { plantTrees, buildTrees } from './trees.js';
+import { buildWater, POOL, FORD } from './water.js';
+import { air } from './air.js';
+import { createStrewn } from './craters.js';
+import { CARVED, PIECES, createRubble, pieceGeometry, plain } from './rubble.js';
+
+/** Sorts n things into squares of a grid by where they stand. */
+function squares(n, at, size) {
+  const all = new Map();
+  for (let i = 0; i < n; i++) { const [x, z] = at(i), k = `${Math.floor(x / size)},${Math.floor(z / size)}`; if (!all.has(k)) all.set(k, []); all.get(k).push(i); }
+  return [...all.values()];
+}
+
+// ── Rocks ─────────────────────────────────────────────────────────────────
+/** Boulder: a ball split by random fracture planes, then weathered with noise. Radius ~1. */
+export function rockGeometry(seed, { detail = 24, cuts = 15, rough = 1, flat = 0.72 } = {}) {
+  const r = rng(seed * 7919 + 13), planes = [];
+  for (let i = 0; i < cuts; i++) {
+    const y = r() * 2 - 1, a = r() * 6.283, s = Math.sqrt(1 - y * y);
+    planes.push([Math.cos(a) * s, y, Math.sin(a) * s, 0.6 + r() * 0.34]);
+  }
+  let g = new THREE.IcosahedronGeometry(1, detail);
+  g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4);
+  const p = g.attributes.position, sx = 0.85 + r() * 0.4, sz = 0.8 + r() * 0.4, o = seed * 17.3;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i); let d = 1.02;
+    for (const [a, b, c, e] of planes) {
+      const q = a * x + b * y + c * z;
+      if (q > 0.05) { const v = e / q, h = Math.max(0.055 - Math.abs(d - v), 0) / 0.055; d = Math.min(d, v) - h * h * 0.055 * 0.25; }
+    }
+    const strata = Math.abs(noise3(x * 1.2 + o, y * 7, z * 1.2) - 0.5);
+    d += rough * ((noise3(x * 2.3 + o, y * 2.3, z * 2.3) - 0.5) * 0.15 + (noise3(x * 6 + o, y * 6, z * 6) - 0.5) * 0.06 + (noise3(x * 15, y * 15 + o, z * 15) - 0.5) * 0.022 - Math.max(0, 0.05 - strata) * 0.5);
+    p.setXYZ(i, x * d * sx, y * d * flat, z * d * sz);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+export const rockUniforms = () => ({ ...SURF, uTone: { value: new THREE.Color().setRGB(0.6, 0.575, 0.53) }, uMoss: { value: new THREE.Color(0x4a5224) }, uMossy: { value: 0.5 }, uLayer: { value: LAYER.rock }, uTile: { value: 0.42 } });
+/** Stone, from the painted textures, wrapped round each piece and carried along when it moves. uLayer: which; uTile: how many repeats a metre. */
+export function rockMaterial(u) {
+  return patch(new THREE.MeshStandardMaterial({ roughness: 0.9 }), {
+    key: 'rock', uniforms: u, bent: true,
+    vertexPars: 'attribute vec2 aFresh; varying vec2 vFresh; varying vec3 vP, vON, vWN, vAx, vAy, vAz; varying float vS, vLY; varying vec2 vPick;',
+    vertex: `mat4 rockM = mat4(1.); float pick = 0.;
+      #ifdef USE_INSTANCING
+        rockM = instanceMatrix; pick = float(gl_InstanceID);
+      #endif
+      #ifdef USE_BATCHING
+        rockM = batchingMatrix; pick = float(getIndirectIndex(gl_DrawID));
+      #endif
+      vec3 size = vec3(length(rockM[0].xyz), length(rockM[1].xyz), length(rockM[2].xyz)); vS = size.x; vPick = fract(vec2(pick * .6180, pick * .7549)); vP = position * size + vec3(vPick, vPick.x + vPick.y) * 9.;
+      mat3 turned = mat3(modelMatrix) * mat3(rockM); vAx = turned[0] / size.x; vAy = turned[1] / size.y; vAz = turned[2] / size.z; vON = normal / size; vWN = mat3(vAx, vAy, vAz) * vON; vLY = position.y; vFresh = aFresh;`,
+    fragmentPars: `${GLSL_SURF}\nvarying vec3 vP, vON, vWN, vAx, vAy, vAz; varying float vS, vLY; varying vec2 vPick, vFresh; uniform vec3 uTone, uMoss; uniform float uMossy, uLayer, uTile;`,
+    surface: /* glsl */ `
+      vec3 N = normalize(vWN), c, n; float h, o; wrapped(vP * uTile, normalize(vON), uLayer, c, h, n, o);
+      vec3 up3 = abs(normalize(vON)); vec2 lie = up3.y > .55 ? vP.xz : up3.x > up3.z ? vP.zy : vP.xy; vec4 a = noiseAt(lie * .31), b = noiseAt(lie * .93 + .4); float mid = a.g * .6 + b.g * .4;
+      float split = smoothstep(.32, .6, vFresh.x + (mid - .5) * .7), soot = smoothstep(.2, .85, vFresh.y + (b.b - .5) * .7);
+      base *= mix(c * uTone * mix(.78, 1.24, a.r), (c * .55 + .2) * uTone * mix(.86, 1.14, b.r) * vec3(1.1, 1.09, 1.08), split * .8) * mix(.9, 1.1, vPick.x);
+      // Moss on sheltered tops, damp and dirt toward the ground
+      float moss = smoothstep(.42, .86, N.y + (mid - .5) * 1.3) * smoothstep(.78 - uMossy * .5, .86 - uMossy * .5, a.r * .7 + b.b * .3) * step(.12, vS) * (1. - split);
+      base = mix(base, uMoss * (.35 + 1.3 * b.b), moss * .9); base = mix(base, base * vec3(.52, .44, .34), smoothstep(.05, -.45, vLY + (mid - .5) * .6) * mix(.8, .3, split)); base = mix(base, vec3(.016, .015, .014), soot * .86);
+      cavity = mix(1., o, .9); rough = mix(mix(.9 - .12 * h, .98, moss), .97, soot); bent = normalize(mat3(vAx, vAy, vAz) * mix(n, normalize(vON), moss * .5));`,
+  });
+}
+
+// Hand-placed boulders framing the start point: [x, z, size, yaw, variant]
+const HERO = [[-2.7, -1.9, 1.15, 0.6, 0], [-1.75, -2.75, 0.55, 2, 1], [-3.6, -0.7, 0.42, 4, 2], [3.9, -3.4, 0.8, 1.1, 3], [4.7, -2.7, 0.35, 5, 1], [-1.45, 1.35, 0.17, 0.3, 2], [1.95, 1.5, 0.2, 2.2, 0], [-5.5, -7.5, 2.1, 1.4, 4], [8.5, -9.5, 2.5, 3.4, 5], [-9.5, 2.5, 1.2, 2.4, 3]];
+
+/** strewn: from createStrewn, told of the pebbles. The group's userData.rubble is what explosions work on (rubble.js). */
+function rocks(ground, amount, world, strewn, debris, changed, soon) {
+  const group = new THREE.Group(), mat = rockMaterial(rockUniforms()); group.name = 'rocks'; group.userData.rubble = { refine() {}, scatter: () => [], blast: () => [], unsettle() {}, settle() {} };
+  const variants = Array.from({ length: 6 }, (_, i) => plain(rockGeometry(i + 1, { detail: 26 }))), lists = variants.map(() => []);
+  const small = Array.from({ length: 6 }, (_, i) => plain(rockGeometry(i + 1, { detail: 9 }))), rough = small.map((_, i) => plain(rockGeometry(i + 1, { detail: 3 }))), far = small.map(() => []);
+  const pieces = Array.from({ length: 7 }, (_, i) => pieceGeometry(i + 1));
+  const pebble = [rockGeometry(21, { detail: 1, cuts: 9 }), rockGeometry(22, { detail: 0, cuts: 5 })], plists = [[], []]; // the second for the smallest
+  const rise = (x, z, e) => [(ground.groundAt(x + e, z) - ground.groundAt(x - e, z)) / (2 * e), (ground.groundAt(x, z + e) - ground.groundAt(x, z - e)) / (2 * e)], tilt = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), lie = new THREE.Vector3();
+  const place = (list, x, z, s, yaw, sink, r, g, y = ground.groundAt(x, z)) => {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler((r() - 0.5) * 0.5, yaw, (r() - 0.5) * 0.5));
+    // Big ones settle into a slope and don't perch on it
+    if (s > 0.3) { const [a, b] = rise(x, z, s * 0.8); q.premultiply(tilt.setFromUnitVectors(UP, lie.set(-a, 1, -b).normalize())); sink -= Math.min(0.3, Math.hypot(a, b) * 0.4); }
+    m.compose(new THREE.Vector3(x, y + s * sink, z), q, new THREE.Vector3(s, s * lerp(0.8, 1.15, r()), s));
+    if (s > 0.16 && g) m.solid = world.add(rockSolid(g, m, s > 0.7 ? 34 : 18)); list.push(m);
+  };
+  const r = rng(77);
+  if (amount > 0) for (const [x, z, s, yaw, v] of HERO) place(lists[v], x, z, s, yaw, 0.24, r, variants[v]);
+  // Along the burn and round the pool; flat ones to step across on where the path meets it
+  const wet = rng(404), ford = ground.course.line.reduce((b, p) => (Math.hypot(p.x - FORD.x, p.z - FORD.z) < Math.hypot(b.x - FORD.x, b.z - FORD.z) ? p : b));
+  if (amount > 0) for (const [a, o, s] of [[-1.02, 0.1, 0.42], [-0.3, -0.18, 0.4], [0.38, 0.12, 0.44], [1.04, -0.08, 0.4]]) { const x = ford.x - ford.tz * a + ford.tx * o, z = ford.z + ford.tx * a + ford.tz * o; place(far[Math.floor(wet() * 6)], x, z, s, wet() * 6.283, 0, wet, small[0], ford.y + 0.06 - s * 0.6); }
+  for (const p of ground.course.line) for (const side of [-1, 1]) if (wet() < 0.26 * amount && Math.hypot(p.x - ford.x, p.z - ford.z) > 1.6) { const v = Math.floor(wet() * 6), a = side * p.w * (0.55 + wet() * 0.85), s = 0.09 + wet() ** 2.4 * (0.34 + p.fall * 0.8), swept = p.fall > 0.2 && s < 0.2; place(swept ? [] : far[v], p.x - p.tz * a, p.z + p.tx * a, s, wet() * 6.283, 0.12, wet, swept ? null : small[v]); } // small ones don't stay put in the falls
+  // Ledges the burn drops over: stones wedged across it, the outer ones bigger
+  const jam = rng(515); if (amount > 0) for (const f of ground.course.falls) for (let k = -2; k <= 2; k++) {
+    const a = (k / 2) * f.w * 1.02 + (jam() - 0.5) * 0.3, o = -0.08 + (jam() - 0.5) * 0.3, s = (Math.abs(k) > 1 ? 0.34 : 0.2) + jam() * 0.16, v = Math.floor(jam() * 6); if (Math.abs(k) < 2 && jam() < 0.3) continue;
+    const x = f.x - f.tz * a + f.tx * o, z = f.z + f.tx * a + f.tz * o; place(far[v], x, z, s, jam() * 6.283, 0, jam, small[v], Math.min(f.y - s * (Math.abs(k) > 1 ? 0.25 : 0.62), ground.groundAt(x + f.tx * s * 0.5, z + f.tz * s * 0.5) + s * 0.3)); // sitting on the bed, not hung in the water
+  }
+  for (let i = 0; i < 46 * amount; i++) { const v = Math.floor(wet() * 6), a = wet() * 6.283, d = 0.84 + wet() * 0.4; place(far[v], POOL.x + Math.cos(a) * POOL.rx * d, POOL.z + Math.sin(a) * POOL.rz * d, 0.12 + wet() ** 3 * 0.75, wet() * 6.283, 0.12, wet, small[v]); }
+  for (let i = 0; i < 300 * amount; i++) {
+    const d = 6 + Math.pow(r(), 0.7) * 120, a = r() * 6.283, x = Math.cos(a) * d, z = Math.sin(a) * d, k = r(), v = Math.floor(r() * 6);
+    if (fbm2(x * 0.06 + 9, z * 0.06, 3) < 0.45 || ground.dirtAt(x, z) > 0.9 || Math.hypot(x - SITE.x, z - SITE.z) < 13 || ground.course.bedAt(x, z, ground.groundAt(x, z)) > 0.3) continue;
+    place(far[v], x, z, 0.18 + Math.pow(k, 4) * (1 + d * 0.022), r() * 6.283, 0.14, r, small[v]);
+  }
+  // Outcrops: half buried in the steep places
+  for (let i = 0, n = 0; i < 2600 && n < 130 * amount; i++) {
+    const x = 14 + (wet() - 0.5) * 150, z = -30 + (wet() - 0.5) * 150, k = wet(), v = Math.floor(wet() * 6), e = 1.2, steep = Math.hypot(ground.groundAt(x + e, z) - ground.groundAt(x - e, z), ground.groundAt(x, z + e) - ground.groundAt(x, z - e)) / (2 * e);
+    if (steep < 0.42 + wet() * 0.3 || Math.hypot(x - SITE.x, z - SITE.z) < 11.5 || ground.course.bedAt(x, z, ground.groundAt(x, z)) > 0.1) continue; n++;
+    place(far[v], x, z, 0.35 + k * k * 1.5, r() * 6.283, -0.12, wet, small[v]);
+  }
+  for (let i = 0; i < 5200 * amount; i++) {
+    const d = 0.35 + Math.pow(r(), 0.8) * 17, a = r() * 6.283, x = Math.cos(a) * d, z = Math.sin(a) * d, k = r();
+    if (r() > 0.12 + ground.dirtAt(x, z)) continue;
+    const s = 0.008 + Math.pow(k, 5) * 0.06; place(plists[s < 0.02 ? 1 : 0], x, z, s, r() * 6.283, 0.3, r);
+  }
+  // Boulders go out in one draw, each skipped when out of view
+  const kinds = [...variants.map((g, i) => [g, lists[i]]), ...small.map((g, i) => [g, far[i]])].filter(([, list]) => list.length), sum = (f) => kinds.reduce((n, k) => n + f(k), 0);
+  if (kinds.length) {
+    const own = [...kinds.map(([g]) => g), ...rough, ...pieces, ...Array(CARVED).fill(variants[0])], size = (f) => own.reduce((n, g) => n + f(g), 0);
+    const m = new THREE.BatchedMesh(sum(([, l]) => l.length) + PIECES, size((g) => g.attributes.position.count), size((g) => g.index.count), mat), coarse = rough.map((g) => m.addGeometry(g)), each = [];
+    for (const [g, list] of kinds) { const id = m.addGeometry(g), v = Math.max(variants.indexOf(g), small.indexOf(g)); for (const x of list) { const n = m.addInstance(id), e = x.elements; m.setMatrixAt(n, x); each.push({ n, m: x, v, at: new THREE.Vector3(e[12], e[13], e[14]), size: Math.hypot(e[0], e[1], e[2]), fine: id, plain: coarse[v], now: id, solid: x.solid, gone: false }); } }
+    group.userData.rubble = createRubble({ mesh: m, each, shapes: variants, pieces, ids: pieces.map((g) => m.addGeometry(g)), world, debris, changed, soon });
+    m.castShadow = m.receiveShadow = true; m.renderOrder = 1; m.frustumCulled = false; m.sortObjects = false; m.userData.triangles = sum(([g, l]) => (g.index.count / 3) * l.length); group.add(m);
+  }
+  pebble.forEach((g, i) => {
+    const list = plists[i]; for (const cell of squares(list.length, (k) => [list[k].elements[12], list[k].elements[14]], 9)) {
+      const m = new THREE.InstancedMesh(g, mat, cell.length); cell.forEach((k, j) => { m.setMatrixAt(j, list[k]); strewn.add(m, j, list[k].elements[12], list[k].elements[14], true); });
+      m.computeBoundingSphere(); m.castShadow = i === 0; m.receiveShadow = true; m.renderOrder = 1; group.add(m);
+    }
+  });
+  return group;
+}
+
+const range = (key, label, def, max = 1, min = 0) => ({ key, label, type: 'range', min, max, step: 0.01, default: def, rebuild: true });
+export const FIELD = {
+  id: 'field', name: 'Highland field', category: 'Terrain', blurb: 'Hills, woods and a stream, with ruins on the ridge. Changes rebuild the ground.', length: 14,
+  params: [range('hills', 'Hill height', 1, 2), range('grass', 'Grass', 1, 1.5), range('dirt', 'Bare dirt', 0.5), range('rocks', 'Rocks', 1, 2)],
+  create(v) {
+    const ground = makeGround(v), object = new THREE.Group(), wood = plantTrees(ground); object.name = 'field';
+    const { mesh, hills, surfaceAt, chart, update: refine, dig, press, heal } = buildTerrain(ground, wood), strewn = createStrewn(), world = createWorld({ ground: surfaceAt }), debris = createDebris({ world, people: () => people() }); const later = [], soon = (f) => { later.push(f); }; let people = () => [], version = 0, stale = 0, fx = null;
+    /** Something that stood still has gone, or has come to rest. at, r: where, if it might have been in the water. */
+    const changed = (at, r) => { stale ||= 0.12; if (at) water.sound(at.x, at.z, r); };
+    const land = { ...ground, groundAt: surfaceAt }, stones = rocks(land, v.rocks, world, strewn, debris, changed, soon), { rubble } = stones.userData, water = buildWater({ ...land, world }), turf = createGrass({ chart, heightAt: surfaceAt, amount: v.grass }), trees = buildTrees({ list: wood, ...land, world, strewn, people: () => people(), changed, press }), { timber } = trees;
+    object.add(mesh, stones, trees.object, turf.object, water.object);
+    const dressed = rockUniforms(); dressed.uTone.value.setRGB(0.74, 0.7, 0.63); dressed.uMossy.value = 0.42; dressed.uLayer.value = LAYER.stone; dressed.uTile.value = 0.62;
+    const ruins = buildRuins({ groundAt: surfaceAt, world, debris, material: rockMaterial(dressed), rock: (seed) => rockGeometry(seed, { detail: 5, cuts: 11 }) }); object.add(ruins.object);
+    const barrels = buildBarrels({ groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }), ammo = buildAmmo({ groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }); object.add(barrels.object, ammo.object); for (const { p } of ammo.list) strewn.clear(p.x, p.z, 0.42); ruins.survey();
+    // What stands still, for the wide shadow map; the land itself only casts there
+    for (const o of [trees.object, ruins.object, barrels.object, ammo.object, object.getObjectByName('rocks')]) o.traverse((m) => { if (m.castShadow) m.layers.enable(1); });
+    object.add(hills);
+    // Too small to be missed in a reflection
+    const slight = [turf.object, ...trees.object.children.filter((o) => o.userData.low)];
+    /** How far the ground may move: whatever still stands keeps what it stands on, and so do the banks of the water. */
+    const standing = (x, z, r) => { const near = [...world.around(x, z, r)].filter((s) => { if (s.bit || s.log || s.barrel || s.ammo) return false; const y = surfaceAt(s.x, s.z); return s.low < y + 0.5 && s.top > y - 0.25; }); return (px, pz) => { const y = surfaceAt(px, pz); let k = 1 - smooth(0.15, 0.6, ground.course.dampAt(px, pz, y)); for (const s of near) if (k > 0) k = Math.min(k, smooth(0.05, 0.5, world.gap(s, px, pz, y))); return k; }; };
+    return {
+      /** soon(f): runs f within a frame or a few, one such thing a frame. The flash of an explosion hides that. */
+      object, world, debris, ruins, barrels, ammo, rubble, timber, water, soon, dirtAt: ground.dirtAt, course: ground.course, waterAt: ground.course.waterAt,
+      /** The highest thing to stand on no higher than y; without y, the bare ground. */
+      groundAt: world.floorAt, collide: world.push, ledge: world.ledge, headroom: world.filled,
+      /** f: gives everyone a falling stone could land on. */
+      set people(f) { people = f; },
+      /** What breaking things look like (combat.js): dust(p, size), chips(p, v, n), splinters(p, v, n), land(p, soft, k, kind), thud(p, k), gone(solid), and what barrels do: fuel(p, by), flame(p, v, size), leak(p, v, floor), clang(p, k). */
+      get fx() { return fx; }, set fx(f) { fx = ruins.fx = rubble.fx = timber.fx = barrels.fx = ammo.fx = f; },
+      /** Goes up when anything that casts a shadow from where it stands has changed. */
+      get version() { return version + ruins.version; },
+      /**
+       * What an explosion at p does to whatever stands there: barrels, boulders, trees, logs, walls. power: 1 for a grenade. hit: what it went off against, from trace(). by: who set it off.
+       * Returns what broke, [{ at, size, gone }], so that whatever lay on it can be let go.
+       */
+      blast(p, { power = 1, hit = null, by = null } = {}) {
+        barrels.blast(p, power, hit, by); ammo.blast(p, power, hit); const broke = [...rubble.blast(p, power, hit), ...timber.blast(p, power)]; ruins.blast(p, 1.7 * Math.cbrt(power));
+        for (const { at, size, stone, gone } of broke) {
+          // A boulder leaves the hollow it sat in, bare earth with a little soot
+          if (stone && gone) soon(() => dig({ x: at.x, z: at.z, r: size * 0.72, soon, deep: Math.min(0.2, 0.07 + size * 0.06), free: standing(at.x, at.z, size * 1.9), burnt: 0.3 }));
+          rubble.unsettle(at, size + 0.5); timber.unsettle(at, size + 0.4); if (stone) water.sound(at.x, at.z, size * 1.7);
+        }
+        return broke;
+      },
+      /**
+       * An explosion on the ground, r across at the lip. deep: m, or 0 for one that only scorches. heading: which way it was flying.
+       * Returns { print, dug, stones }: the shape of it (craters.js), whether there is a hole, and the stones that were lying there.
+       */
+      crater(x, z, { r, deep, heading }) {
+        const loose = deep ? rubble.scatter(x, z, r * 0.95) : []; strewn.sweep(x, z, r * 1.25);
+        const hole = { ...dig({ x, z, r, deep, heading, soon, free: standing(x, z, r * 2.6) }), stones: loose }; if (hole.dug) soon(() => { const at = new THREE.Vector3(x, surfaceAt(x, z), z); rubble.unsettle(at, r * 1.3); timber.unsettle(at, r * 1.3); barrels.unsettle(at, r * 1.3); ammo.unsettle(at, r * 1.3); });
+        return hole;
+      },
+      reset() { later.length = 0; debris.clear(); const moved = [barrels.reset(), ammo.reset()]; ruins.reset(); if (moved.some(Boolean)) ruins.survey(); rubble.settle(); timber.reset(); heal(); strewn.restore(); water.sound(); debris.clear(); version++; stale = 0; },
+      update(dt, t, sun, camera) {
+        later.shift()?.(); debris.update(dt); timber.update(dt); if (stale && (stale -= dt) <= 0) { stale = 0; version++; } ruins.update(dt, t); barrels.update(dt, ruins.version); ammo.update(ruins.version); water.update(dt, t); turf.update(camera); refine(camera.position); rubble.refine(camera.position);
+        air.update(dt, t, sun, people().map((m) => m.inst.object.position).sort((a, b) => a.distanceToSquared(camera.position) - b.distanceToSquared(camera.position)));
+      },
+      /** Before the picture is drawn: what the pool reflects. */
+      prepare(renderer, scene, camera) { water.mirror(renderer, scene, camera, slight); },
+      dispose() { water.dispose(); ammo.dispose(); },
+    };
+  },
+};
+
+export const BOULDER = {
+  id: 'boulder', name: 'Boulder', category: 'Props', blurb: 'Fractured rock. Each shape number is a different stone.', length: 2,
+  params: [
+    { key: 'seed', label: 'Shape', type: 'range', min: 1, max: 60, step: 1, default: 1, rebuild: true },
+    { key: 'cuts', label: 'Facets', type: 'range', min: 4, max: 30, step: 1, default: 15, rebuild: true },
+    { key: 'rough', label: 'Roughness', type: 'range', min: 0, max: 2, step: 0.01, default: 1, rebuild: true },
+    { key: 'moss', label: 'Moss', type: 'range', min: 0, max: 1, step: 0.01, default: 0.5 },
+    { key: 'tone', label: 'Stone color', type: 'color', default: '#fff8ee' },
+  ],
+  create(v) {
+    const u = rockUniforms(); u.uMossy.value = v.moss; u.uTone.value.set(v.tone).multiplyScalar(0.6);
+    const m = new THREE.Mesh(rockGeometry(v.seed, { cuts: v.cuts, rough: v.rough, detail: 40 }), rockMaterial(u));
+    m.scale.setScalar(0.7); m.position.y = 0.34; m.castShadow = m.receiveShadow = true;
+    const object = new THREE.Group(); object.name = 'boulder'; object.add(m);
+    return { object, set(k, x) { if (k === 'moss') u.uMossy.value = x; if (k === 'tone') u.uTone.value.set(x).multiplyScalar(0.6); } };
+  },
+};

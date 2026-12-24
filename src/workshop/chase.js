@@ -1,0 +1,77 @@
+// The playing camera: through his eyes, or a little above and behind him. The mouse turns it, and he aims where it looks.
+import * as THREE from 'three';
+import { clamp } from '../kit/noise.js';
+
+const TURN = 0.0021, LOW = -0.62, HIGH = 0.5, DEEP = -0.95, STEEP = 0.95; // radians per pixel of mouse; how far down and up it looks, from behind and through his eyes
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/**
+ * reach(from, dir, far): how far a ray gets before the scenery stops it. onFire(on): the mouse button.
+ * Browsers that refuse to hold the mouse still work: he aims with ordinary movement, and turns on while the pointer is at the edge.
+ */
+export function createChase({ camera, canvas, groundAt, reach, onFire, onSteady = () => {} }) {
+  // waver: how far his hold on the scope has drifted, radians left and up
+  const c = { on: false, eyes: false, slow: 1, held: false, waver: [0, 0], yaw: Math.PI, pitch: -0.1, look: new THREE.Vector3(0, 0, -1), far: 3.5 };
+  const at = new THREE.Vector3(), pivot = new THREE.Vector3(), side = new THREE.Vector3(), back = new THREE.Vector3();
+  let fresh = true, room = 3.5, loose = false, edge = 0, mouse = false; // mouse: it is the mouse that aims, not a controller
+  const tip = (by) => { c.pitch = clamp(c.pitch + by, c.eyes ? DEEP : LOW, c.eyes ? STEEP : HIGH); };
+  const hold = (on) => { c.held = mouse = on; if (!on) { loose = false; edge = 0; onFire(false); onSteady(false); } document.body.classList.toggle('aiming', on); };
+  const release = () => { if (document.pointerLockElement) document.exitPointerLock(); hold(false); };
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (c.on && mouse && e.button === 2) return onSteady(true);
+    if (!c.on || e.button) return;
+    if (mouse) return onFire(true);
+    // The first click takes hold of the mouse; after that, clicks fire
+    const free = () => { if (c.on && !document.pointerLockElement) { loose = true; hold(true); } };
+    try { const p = canvas.requestPointerLock?.(); if (p?.catch) p.catch(free); else if (!canvas.requestPointerLock) free(); } catch { free(); }
+  });
+  window.addEventListener('mouseup', (e) => { if (!e.button) onFire(false); if (e.button === 2) onSteady(false); });
+  canvas.addEventListener('contextmenu', (e) => { if (c.on) e.preventDefault(); });
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === canvas) { loose = false; hold(true); } else if (!loose) hold(false); });
+  document.addEventListener('mousemove', (e) => {
+    if (!c.on || !mouse || (loose && e.target !== canvas)) { edge = 0; return; }
+    c.yaw = wrap(c.yaw - clamp(e.movementX, -250, 250) * TURN * c.slow); tip(-clamp(e.movementY, -250, 250) * TURN * c.slow);
+    if (loose) { const x = (e.clientX / innerWidth) * 2 - 1; edge = Math.sign(x) * clamp((Math.abs(x) - 0.55) / 0.3); }
+  });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && loose) hold(false); });
+  window.addEventListener('blur', () => { edge = 0; onFire(false); });
+  canvas.addEventListener('wheel', (e) => { if (c.on) c.far = clamp(c.far * Math.exp(e.deltaY * 0.001), 2.4, 7); }, { passive: true });
+
+  return Object.assign(c, {
+    release,
+    /** A controller takes over the aim, and turns it by yaw and pitch (radians). */
+    take() { if (!c.on || c.held) return; c.held = true; document.body.classList.add('aiming'); },
+    turn(yaw, pitch) { if (!c.on) return; edge = 0; c.yaw = wrap(c.yaw + yaw); tip(pitch); },
+    set(on) { c.on = on; if (!on) release(); fresh = true; },
+    /** Straight behind him, as at the start. */
+    behind(yaw) { c.yaw = yaw; c.pitch = c.eyes ? 0 : -0.1; fresh = true; },
+    /** Through his eyes, from a point in the world. jar: how far the last shot threw his head back. lean: tilt of the head, radians. */
+    see(dt, from, jar, lean) {
+      if (edge) c.yaw = wrap(c.yaw - edge * 2 * dt);
+      const p = c.pitch + c.waver[1], a = c.yaw + c.waver[0], k = Math.cos(p); c.look.set(Math.sin(a) * k, Math.sin(p), Math.cos(a) * k);
+      camera.position.copy(from); camera.rotation.set(p + jar * 0.012, a + Math.PI, lean, 'YXZ'); camera.updateMatrixWorld(); fresh = true;
+    },
+    /** height: how tall he is. gait: which way he faces and how fast he goes. */
+    update(dt, position, height, gait) {
+      if (edge) c.yaw = wrap(c.yaw - edge * 2 * dt);
+      // With the mouse free, it drifts round behind him as he walks (not when he is coming toward it)
+      if (!c.held && gait.speed > 0.4) { const off = wrap(gait.heading - c.yaw); if (Math.abs(off) < 2.3) c.yaw = wrap(c.yaw + clamp(off * 1.5, -0.9, 0.9) * dt); }
+      if (fresh) at.copy(position);
+      at.x = position.x; at.z = position.z; at.y += (position.y - at.y) * (1 - Math.exp(-dt * (gait.airborne ? 5 : 9)));
+      const s = Math.sin(c.yaw), k = Math.cos(c.yaw), p = Math.cos(c.pitch);
+      c.look.set(s * p, Math.sin(c.pitch), k * p); side.set(-k, 0, s);
+      pivot.copy(at).setY(at.y + height * 0.93);
+      // Out over the shoulder, then back; closer in where a rock or a slope is in the way
+      const out = Math.min(0.62, reach(pivot, side, 0.8) - 0.18); pivot.addScaledVector(side, Math.max(0, out));
+      const open = Math.min(c.far, reach(pivot, back.copy(c.look).negate(), c.far + 0.3) - 0.3);
+      room += (Math.max(0.7, open) - room) * (fresh ? 1 : 1 - Math.exp(-dt * (open < room ? 18 : 4)));
+      camera.position.copy(pivot).addScaledVector(c.look, -room); camera.position.y += 0.12;
+      camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + 0.3);
+      camera.lookAt(camera.position.x + c.look.x, camera.position.y + c.look.y, camera.position.z + c.look.z);
+      camera.updateMatrixWorld(); fresh = false;
+    },
+    /** How far ahead of the camera he is, so the sight ignores what is behind him. */
+    get lead() { return c.eyes ? 0.15 : room; },
+  });
+}
