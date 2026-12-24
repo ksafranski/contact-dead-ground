@@ -237,6 +237,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
   const HIDDEN = ['head', 'pauldronL', 'pauldronR'], stand = Object.fromEntries(HIDDEN.map((n) => { const g = new THREE.Group(); root.add(g); return [n, g]; }));
   const shadowBones = new THREE.Skeleton(BONES.map((n) => stand[n] ?? bones[n]), BONES.map(() => new THREE.Matrix4()));
   const shade = skin(models[SHADE].shade, SHADOW_ONLY, 'shade'); shade.bind(shadowBones, new THREE.Matrix4()); shade.castShadow = true; shade.userData.fixed = true; slim.add(shade);
+  const afar = (o) => { if (far) o.traverse((m) => { if (m.castShadow) m.layers.enable(2); }); }; afar(shade); // those met at a distance cast into the map for that too (play/stage.js)
   let level = 1, whole = null; // whole: the full model's meshes, once they have been asked for
   const showLevel = () => { const full = level === 0 && !!whole; slim.visible = !full; whole?.forEach((m) => { m.visible = full; }); for (const g of shapes) g.visible = g.level === (level || 1); };
   /** Picks a level of detail. The full model (0) is sculpted the first time; until it is ready the lighter one stays up. */
@@ -276,7 +277,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     if (carry && !carry.includes(w.id)) continue;
     const inst = w.create({ ...Object.fromEntries(w.params.map((p) => [p.key, p.default])), ...settingsFor(w.id) });
     arsenal[w.id] = { ...inst, pos: V(), rot: quat(0, 0, 0), id: w.id, tall: inst.sockets.eye ? inst.sockets.eye - 0.035 : new THREE.Box3().setFromObject(inst.object).max.y }; // tall: how far below his eye the grip is when he looks along it
-    root.add(inst.object);
+    root.add(inst.object); afar(inst.object);
   }
   // What he carries, in order, and where each of those rides. The rest of the arsenal is only there to be picked up
   let kit = [], places = {}; const mounts = new Map();

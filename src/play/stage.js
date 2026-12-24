@@ -1,6 +1,6 @@
 // Sky, sun, image-based light and the neutral studio backdrop.
 import * as THREE from 'three';
-import { HAZE, DAY } from '../kit/light.js';
+import { HAZE, DAY, FOLK } from '../kit/light.js';
 import { SURF } from '../kit/textures.js';
 import { SHADOW_ONLY } from '../assets/characters.js';
 
@@ -43,11 +43,15 @@ export function createStage(renderer, scene) {
   // Everything that stands still casts into a second, wide map, drawn only when something in it has changed. Such things are on layer 1
   const far = new THREE.DirectionalLight(0xffffff, 0), REACH = 105; far.castShadow = true; far.shadow.mapSize.set(4096, 4096); far.shadow.normalBias = 0.05; far.shadow.bias = -0.0006; far.shadow.radius = 1.6; far.shadow.autoUpdate = false;
   Object.assign(far.shadow.camera, { left: -REACH, right: REACH, top: REACH, bottom: -REACH, near: 1, far: 420 }); far.shadow.camera.layers.set(1); far.target.position.set(14, 0, -28);
+  // The sharp map only reaches a few steps round the player. Raiders beyond it cast into one of their own, about as coarse as the wide one but drawn every frame, since there is
+  // nobody else in it. They are on layer 2. It lies mostly ahead of the camera, ABOUT m to every side of its middle: raiders start up to 90 m off
+  const folk = new THREE.DirectionalLight(0xffffff, 0), ABOUT = 54; folk.castShadow = true; folk.shadow.mapSize.set(2048, 2048); folk.shadow.normalBias = 0.03; folk.shadow.bias = -0.0002; folk.shadow.radius = 1.2;
+  Object.assign(folk.shadow.camera, { left: -ABOUT, right: ABOUT, top: ABOUT, bottom: -ABOUT, near: 1, far: 260 }); folk.shadow.camera.layers.set(2);
   // Simple stand-ins cast the characters' shadows. By this point the visible scene is already listed, so they are drawn into the shadow only
   const aim = sun.shadow.updateMatrices; sun.shadow.updateMatrices = function (...a) { SHADOW_ONLY.visible = true; aim.apply(this, a); };
   scene.onAfterRender = () => { SHADOW_ONLY.visible = false; };
   const fog = new THREE.FogExp2(0xffffff, 0.0014); // the clear air; the rest is in HAZE
-  scene.add(sky, sun, sun.target, far, far.target);
+  scene.add(sky, sun, sun.target, far, far.target, folk, folk.target); // in this order: light.js goes by it
 
   // Studio: a plain floor with a 1 m / 10 cm grid for judging scale
   const studio = new THREE.Group();
@@ -58,6 +62,19 @@ export function createStage(renderer, scene) {
   studio.add(new THREE.HemisphereLight(0xffffff, 0x8a8378, 1.6));
   scene.add(studio);
   const backdrop = new THREE.Color(0x8a8781);
+
+  const side = new THREE.Vector3(), up = new THREE.Vector3(), ahead = new THREE.Vector3();
+  /** Points a light's map at a place, r m to every side, from so far back. It moves in whole shadow texels, so edges don't shimmer while it follows somebody. */
+  function point(light, center, r, back) {
+    side.set(sunDir.z, 0, -sunDir.x).normalize(); up.crossVectors(sunDir, side); const px = (2 * r) / light.shadow.mapSize.x, at = light.target.position.copy(center);
+    for (const ax of [side, up]) { const d = center.dot(ax); at.addScaledVector(ax, Math.round(d / px) * px - d); }
+    light.position.copy(at).addScaledVector(sunDir, back);
+  }
+  /** How the wide map's coordinates turn into those of the raiders' map (FOLK in light.js). Both are flat pictures taken along the sun, side to the right and up upward. */
+  function relate() {
+    const a = far.shadow.camera, b = folk.shadow.camera, deep = b.far - b.near, k = REACH / ABOUT, off = ahead.subVectors(far.position, folk.position);
+    FOLK.set([k, k, (a.far - a.near) / deep, (1 - k) / 2 + off.dot(side) / (2 * ABOUT), (1 - k) / 2 + off.dot(up) / (2 * ABOUT), (a.near - b.near - off.dot(sunDir)) / deep]);
+  }
 
   let mode = 'field', target;
   const api = {
@@ -84,20 +101,17 @@ export function createStage(renderer, scene) {
     },
     setMode(m) {
       mode = m; const f = m === 'field';
-      sky.visible = far.visible = f; studio.visible = !f; scene.fog = f ? fog : null; scene.background = f ? null : backdrop;
+      sky.visible = far.visible = folk.visible = f; studio.visible = !f; scene.fog = f ? fog : null; scene.background = f ? null : backdrop;
     },
     /** Shadow box follows the subject, so small objects get finer shadows. */
     focus(center, size) {
       const r = mode === 'field' ? Math.max(size * 1.1, 11) : Math.max(size * 1.3, 0.6), c = sun.shadow.camera;
       c.left = c.bottom = -r; c.right = c.top = r; c.updateProjectionMatrix();
-      // Move in whole shadow texels so edges don't shimmer while following a character
-      const side = new THREE.Vector3(sunDir.z, 0, -sunDir.x).normalize(), up = new THREE.Vector3().crossVectors(sunDir, side), px = (2 * r) / sun.shadow.mapSize.x, at = sun.target.position.copy(center);
-      for (const ax of [side, up]) { const d = center.dot(ax); at.addScaledVector(ax, Math.round(d / px) * px - d); }
-      sun.position.copy(at).addScaledVector(sunDir, 45);
+      point(sun, center, r, 45);
     },
     /** Something that stood still has changed: draw the wide shadows again. */
     recast() { far.shadow.needsUpdate = true; },
-    update(t, camera) { skyU.uTime.value = HAZE[10] = t; sky.position.copy(camera.position); },
+    update(t, camera) { skyU.uTime.value = HAZE[10] = t; sky.position.copy(camera.position); camera.getWorldDirection(ahead).setY(0).normalize().multiplyScalar(ABOUT * 0.75).add(camera.position); point(folk, ahead, ABOUT, 130); relate(); },
   };
   return api;
 }

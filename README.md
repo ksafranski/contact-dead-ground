@@ -31,7 +31,7 @@ a launcher to wreck as much as you can; the first dare you manage opens it. Furt
 - `src/kit/hardsurface.js`: beveled extrusions and lathed parts. Used for weapons.
 - `src/kit/materials.js`: weathered materials (paint chips, grime, dust, mud).
 - `src/kit/textures.js`: ground, rock, stone, bark and noise textures, painted by the graphics card at start-up. No image files.
-- `src/kit/light.js`: haze, cloud shade and the two shadow maps, for every material at once.
+- `src/kit/light.js`: haze, cloud shade and the three shadow maps, for every material at once.
 - `src/kit/world.js`: what is solid: standing, bumping, climbing, bullets, falling stones and falling bodies all ask it.
 - `src/kit/contact.js`: where two tilted blocks touch. Loose stones lie on each other by this.
 - `src/assets/`: the models, and everything that moves and breaks. The game and the workshop both use them.
@@ -156,6 +156,7 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
 - Ground, trees and pebbles are split into squares, and boulders are checked one by one, so what is out of view is skipped. Ground and boulders
   get coarser with distance; grass thins out and stops where the turf texture can stand in for it.
 - What never moves casts its shadows once, into a wide map (`far` in `src/play/stage.js`), drawn again only when something breaks or the sun moves.
+  Raiders too far off for the sharp map round the player have one of their own (`folk`), drawn every frame; `ABOUT` is how far it reaches.
 - An explosion's heavier work (carving, digging, singeing the grass) is done a piece a frame, behind the flash (`soon` in `field.js`).
 - Resolution adjusts itself to keep up with the screen (`adapt` in `src/play/screen.js`).
 

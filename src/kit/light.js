@@ -6,7 +6,9 @@ import { Color, ShaderChunk, ShaderLib } from 'three';
 export const HAZE = new Float32Array(12);
 /** Sunlight and light from the sky, for things that light themselves, such as smoke. */
 export const DAY = { sun: { value: new Color(1, 1, 1) }, sky: { value: new Color(0.4, 0.45, 0.5) } };
-for (const k of ['standard', 'physical', 'basic', 'lambert', 'phong', 'points', 'dashed', 'sprite']) if (ShaderLib[k]) ShaderLib[k].uniforms.uHaze = { value: HAZE };
+/** From a place in the wide shadow map to the same place in that of people farther off: scale (3), then shift (3). Both look the same way, so that is all there is between them. */
+export const FOLK = new Float32Array(6);
+for (const k of ['standard', 'physical', 'basic', 'lambert', 'phong', 'points', 'dashed', 'sprite']) if (ShaderLib[k]) Object.assign(ShaderLib[k].uniforms, { uHaze: { value: HAZE }, uFolk: { value: FOLK } });
 
 ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vHaze;\n#endif';
 ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vHaze = transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif'; // from the eye to here, in the world
@@ -47,7 +49,10 @@ ShaderChunk.shadowmap_pars_vertex += `
 ShaderChunk.shadowmap_pars_fragment += ShaderChunk.shadowmap_pars_vertex.slice(ShaderChunk.shadowmap_pars_vertex.lastIndexOf('\n#ifndef SHADOW_OFF'));
 ShaderChunk.shadowmap_vertex = ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', 'directionalLightShadows[ i ].shadowNormalBias * ( UNROLLED_LOOP_INDEX == 0 ? SHADOW_OFF : SHADOW_OFF_FAR )');
 
-// One sun. The second directional light, when there is one, only carries the wide shadow map
+// Carrying one more set of shadow coordinates over the whole scene costs several times what drawing and reading the third map does, so it is worked out from the second
+ShaderChunk.shadowmap_pars_fragment += '\n#if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 2 )\n uniform vec3 uFolk[ 2 ];\n#endif';
+
+// One sun. The other directional lights, when there are any, only carry shadow maps: the second the wide one, of what stands still, the third that of people farther off
 const from = ShaderChunk.lights_fragment_begin, a = from.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'), b = from.indexOf('#pragma unroll_loop_end', a), c = from.indexOf('#endif', b) + 6;
 ShaderChunk.lights_fragment_begin = `${from.slice(0, a)}
 #if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
@@ -58,7 +63,11 @@ ShaderChunk.lights_fragment_begin = `${from.slice(0, a)}
       #if ( NUM_DIR_LIGHT_SHADOWS > 1 ) && defined( USE_FOG )
         vec2 rim = abs( vDirectionalShadowCoord[ 0 ].xy - .5 ) * 2.; float wide = smoothstep( .78, .96, max( rim.x, rim.y ) );
         if ( wide < 1. ) lit = vViewPosition.z < 1.4 ? closeShadow( directionalShadowMap[ 0 ], near.shadowMapSize, near.shadowIntensity, near.shadowBias * SHADOW_OFF, near.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : getShadow( directionalShadowMap[ 0 ], near.shadowMapSize, near.shadowIntensity, near.shadowBias * SHADOW_OFF, near.shadowRadius, vDirectionalShadowCoord[ 0 ] );
-        if ( wide > 0. ) { DirectionalLightShadow far = directionalLightShadows[ 1 ]; lit = mix( lit, getShadow( directionalShadowMap[ 1 ], far.shadowMapSize, far.shadowIntensity, far.shadowBias * SHADOW_OFF_FAR, far.shadowRadius, vDirectionalShadowCoord[ 1 ] ), wide ); }
+        if ( wide > 0. ) { DirectionalLightShadow far = directionalLightShadows[ 1 ]; float off = getShadow( directionalShadowMap[ 1 ], far.shadowMapSize, far.shadowIntensity, far.shadowBias * SHADOW_OFF_FAR, far.shadowRadius, vDirectionalShadowCoord[ 1 ] );
+          #if ( NUM_DIR_LIGHT_SHADOWS > 2 )
+            if ( off > 0. ) { DirectionalLightShadow folk = directionalLightShadows[ 2 ]; off = min( off, getShadow( directionalShadowMap[ 2 ], folk.shadowMapSize, folk.shadowIntensity, folk.shadowBias * SHADOW_OFF_FAR, folk.shadowRadius, vec4( vDirectionalShadowCoord[ 1 ].xyz * uFolk[ 0 ] + uFolk[ 1 ], 1. ) ) ); }
+          #endif
+          lit = mix( lit, off, wide ); }
         // Clouds passing over: broad and soft
         vec2 sk = ( cameraPosition.xz + vHaze.xz ) * .021 - vec2( .9, .5 ) * uHaze[ 10 ] * .045; float cl = sin( sk.x + sin( sk.y * 1.3 ) * 1.2 ) + sin( sk.y * 1.7 - sk.x * .6 + 2.1 ) * .8 + sin( sk.x * 2.9 + sk.y * 2.3 ) * .3;
         lit *= 1. - uHaze[ 11 ] * smoothstep( .35, 1.25, cl );
