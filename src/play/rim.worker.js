@@ -5,14 +5,15 @@ import { clamp, lerp, smooth, rng, noise3 } from '../kit/noise.js';
 const FIT = 0.972, PAD = 24; // PAD: px past the edge of the window, so there is something there when it rocks. The same as in style.css
 const SEAL = 15, SHELL = 20, STEP = 58; // how far out from the opening the seal ends, the shell starts, and its second panel starts
 const LIGHT = [-0.22, -0.78, 0.58]; // from the sky, through the visor
-const WORN = { scratches: 58, nicks: 22, chips: 0.56, dust: 0.3 }; // chips: the higher, the fewer
+const FAIR = { scratches: 58, nicks: 22, chips: 0.56, dust: 0.3 }; // chips: the higher, the fewer
 
 /** Noise that repeats, 256 by 256, worked out once. */
 const grid = (scale, z) => { const out = new Float32Array(65536), wrap = (x, y) => noise3(x * scale, y * scale, z); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const a = smooth(192, 256, x), b = smooth(192, 256, y); out[x + y * 256] = lerp(lerp(wrap(x, y), wrap(x - 256, y), a), lerp(wrap(x, y - 256), wrap(x - 256, y - 256), a), b); } return out; };
 
 let grain, blotch;
 
-onmessage = ({ data: { size, vw, vh, ratio, opening, round } }) => {
+onmessage = ({ data: { size, vw, vh, ratio, opening, round, wear = 1, crack = false } }) => {
+  const WORN = { scratches: Math.round(FAIR.scratches * wear), nicks: Math.round(FAIR.nicks * wear), chips: FAIR.chips - 0.05 * (wear - 1), dust: Math.min(0.5, FAIR.dust * (0.7 + 0.3 * wear)) };
   grain ??= grid(0.55, 3); blotch ??= grid(0.045, 8);
   const w = vw + PAD * 2, h = vh + PAD * 2, k = Math.min(Math.max(ratio, 1.25), 1.5, 2300 / w), W = Math.round(w * k), H = Math.round(h * k), u = clamp(Math.min(vw / 1440, vh / 860), 0.6, 1.4);
   const X = (x) => PAD + vw * (0.5 + (x / 1600 - 0.5) * FIT), Y = (y) => PAD + vh * (0.5 + (y / 900 - 0.5) * FIT), edge = new Path2D(); edge.addPath(new Path2D(opening), new DOMMatrix([(vw * FIT) / 1600, 0, 0, (vh * FIT) / 900, X(0), Y(0)]));
@@ -75,5 +76,12 @@ onmessage = ({ data: { size, vw, vh, ratio, opening, round } }) => {
   }
   for (let n = 0; n < WORN.nicks; n++) { const p = Math.floor(roll() * 900), q = (p + 4) % 900, x = px[p], y = py[p], l = Math.hypot(px[q] - x, py[q] - y) || 1, c = -(py[q] - y) / l, s = (px[q] - x) / l, from = 3 + roll() * 7, to = from + 2 + roll() * 5, out1 = clear(x + c * 6 * u, y + s * 6 * u, 2) ? 1 : -1, nick = new Path2D(); nick.moveTo(x + c * out1 * from * u, y + s * out1 * from * u); nick.lineTo(x + (c + s * 0.3) * out1 * to * u, y + (s - c * 0.3) * out1 * to * u); cut(nick, 0.8 * u, 0.6, 0.16); }
 
+  // On the glass itself: a few long hairlines when it is scarred, and where something struck the corner of it, a crack
+  const glass = (points, wide, a) => { const p = new Path2D(); points.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y))); pen.lineWidth = wide * u; pen.strokeStyle = `rgba(214,240,224,${a})`; pen.stroke(p); pen.save(); pen.translate(0.7 * u, 0.9 * u); pen.lineWidth = wide * 0.8 * u; pen.strokeStyle = `rgba(4,12,8,${a * 0.8})`; pen.stroke(p); pen.restore(); };
+  if (wear > 1.5) { const side = rng(97); for (let n = 0; n < 9; n++) { const left = side() < 0.5, x = PAD + vw * (left ? 0.05 + side() * 0.14 : 0.81 + side() * 0.14), y = PAD + vh * (0.12 + side() * 0.7), t = side() * 3.14, l = (18 + side() * 60) * u; glass([[x, y], [x + Math.cos(t) * l * 0.5 + side() * 3, y + Math.sin(t) * l * 0.5], [x + Math.cos(t) * l, y + Math.sin(t) * l]], 0.7, 0.13 + side() * 0.12); } }
+  if (crack) {
+    const side = rng(131), cx = PAD + vw * 0.915, cy = PAD + vh * 0.2; for (let n = 0; n < 9; n++) { let x = cx, y = cy, t = (n / 9) * 6.283 + side() * 0.4; const long = (n === 4 ? 250 : n === 3 ? 170 : 26 + side() * 62) * u, points = [[x, y]]; for (let q = 0; q < 9; q++) { t += (side() - 0.5) * 0.42; x += Math.cos(t) * long / 9; y += Math.sin(t) * long / 9; points.push([x, y]); } glass(points, n === 4 || n === 3 ? 1.1 : 0.9, 0.34); if (long > 100 * u) { const [a, b] = points[5]; glass([[a, b], [a + 20 * u, b + 34 * u], [a + 26 * u, b + 62 * u]], 0.8, 0.26); } }
+    for (const r of [9, 19]) { const ring = []; for (let n = 0; n <= 7; n++) { const t = (n / 7) * 4.6 + 0.6; ring.push([cx + Math.cos(t) * r * u * (0.85 + side() * 0.3), cy + Math.sin(t) * r * u * (0.85 + side() * 0.3)]); } glass(ring, 0.8, 0.26); }
+  }
   const done = canvas.transferToImageBitmap(); postMessage({ size, image: done }, [done]);
 };

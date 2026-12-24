@@ -19,8 +19,9 @@ function stick(x, y, curve = 1) { const n = Math.hypot(x, y); if (n < REST) retu
  * on: { move(right, up, hurry), look(yaw, pitch), take(), steady(on), fire(on), check(), grenade(), jump(), weapon(+1/-1, or which of the guns he carries, true), restart(), help(), view(), connected(name), gone() }
  * slow(): share of full aiming speed, for easing off on a target.
  */
-export function createGamepad({ on, slow = () => 1 }) {
-  let id = null, was = {}, vx = 0, vy = 0, sprint = false, firing = false, steady = false, moving = false, settled = new Set(), current = null;
+/** menu(): is there a menu up? Then the left stick and the D-pad move about it, A picks and B goes back: on.nav(right, down), on.pick(), on.back(). */
+export function createGamepad({ on, slow = () => 1, menu = () => false }) {
+  let pushed = 0, id = null, was = {}, vx = 0, vy = 0, sprint = false, firing = false, steady = false, moving = false, settled = new Set(), current = null;
   const list = () => [...(navigator.getGamepads?.() ?? [])].filter((p) => p?.connected && (p.buttons.length > 3 && p.axes.length > 1));
   const quiet = () => { if (firing) on.fire(false); if (steady) on.steady(false); if (moving) on.move(0, 0, false); firing = steady = moving = sprint = false; vx = vy = 0; was = {}; };
   window.addEventListener('blur', quiet);
@@ -45,6 +46,11 @@ export function createGamepad({ on, slow = () => 1 }) {
       if (!p) { if (id !== null) { id = null; quiet(); on.gone(); } return; }
       if (`${p.index}${p.id}` !== id) { id = `${p.index}${p.id}`; quiet(); settled = new Set(); on.connected(p.id); was = read(p).down; } // the press that woke it isn't an order
       const { down, move: [mx, my], look: [lx, ly] } = read(p), hit = (k) => down[k] && !was[k];
+      if (menu()) {
+        if (moving || firing) quiet(); const x = Math.abs(mx) > 0.55 ? Math.sign(mx) : 0, y = Math.abs(my) > 0.55 ? Math.sign(my) : 0; pushed -= dt; if (!x && !y) pushed = 0;
+        const dx = hit('right') - hit('left') || (pushed <= 0 ? x : 0), dy = hit('view') - hit('up') || (pushed <= 0 ? y : 0); if (dx || dy) { on.nav(dx, dy); if (x || y) pushed = 0.28; }
+        if (hit('check')) on.pick(); if (hit('jump')) on.back(); if (hit('restart')) on.back(true); was = down; vx = vy = 0; return;
+      }
       const m = Math.hypot(mx, my);
       if (hit('sprint')) sprint = !sprint; if (m < 0.5) sprint = false;
       if (m > 0) { const hurry = sprint || down.run, k = hurry ? 1 / m : JOG; on.move(mx * k, -my * k, hurry); } else if (moving) on.move(0, 0, false);

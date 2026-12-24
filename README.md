@@ -1,7 +1,30 @@
-# Fight: asset workshop
+# Pick a Fight
 
-A browser workshop for building and tuning the game's characters, weapons and terrain.
-Run `npm run dev` and open http://localhost:5180.
+Quick fights in the browser. Run `npm run dev` and open http://localhost:5180.
+
+- `/` is the game: pick a map, play for a few minutes, see how it went, go again.
+- `/stage` is the workshop: everything can be looked at, tuned and tried out there, on the old practice field or on any of the game's maps
+  (the Map list, top left).
+
+## The game
+
+Three maps, each with one goal, three dares and a best score:
+
+- **Take the Ridge**: clear the ruins, raise the flag, hold them when the rest come back.
+- **Hold the Crossing**: a mill and a broken bridge, five waves over the river.
+- **Lights Out**: a logging camp in the woods at dusk. Blow up three fuel dumps and get out. They only fight once they have seen or heard you.
+
+Every run is laid out afresh from a number: who is where and with what, where guns, ammunition and drums are, where you set out from, the time of
+day and one twist. "Same layout" plays that number again. Today's run is one everybody gets the same on a given day. Rampage is ninety seconds with
+a launcher to wreck as much as you can; the first dare you manage opens it. Further dares open armor paint and visors.
+
+- `src/maps/`: one file for each map: how the land lies, what is built on it, where things may be put, and how it is played. `range.js` is the practice
+  field and names every part. To add a map, write another and list it in `index.js`; its picture for the front screen is `public/maps/<id>.jpg`.
+- `src/game/plan.js`: lays out a run from its number, and holds the twists. How many raiders and drums there can be is in the map's own file.
+- `src/game/run.js`: how each kind of goal goes, step by step. `score.js`: what earns style points.
+- `src/game/records.js`: bests, dares and what they open (`GIFTS`), kept in this browser only.
+- `src/game/screens.js` and `game.css`: the front screen, briefing, pause and result.
+- How soon raiders notice you in the woods is `keen` in `lights.js`: how far they see and hear, and how long before they give up.
 
 ## Where things live
 - `src/kit/sdf.js`: sculpting kit (blend, cut, plate, groove). Used for the body and armor.
@@ -11,12 +34,14 @@ Run `npm run dev` and open http://localhost:5180.
 - `src/kit/light.js`: haze, cloud shade and the two shadow maps, for every material at once.
 - `src/kit/world.js`: what is solid: standing, bumping, climbing, bullets, falling stones and falling bodies all ask it.
 - `src/kit/contact.js`: where two tilted blocks touch. Loose stones lie on each other by this.
-- `src/assets/`: the models. These don't depend on the workshop, so the game can import them.
+- `src/assets/`: the models, and everything that moves and breaks. The game and the workshop both use them.
 - `src/assets/characters.js`: the rig all characters share. Their bodies are in `trooper.parts.js`, `mech.parts.js` and `raider.parts.js`.
 - `src/assets/squad.js`: the enemy soldiers in the field. `tactics.js`: how they fight.
 - `src/assets/sound.js`: what is heard, and how loud. The recordings are in `public/sounds/`.
 - `src/assets/locomotion.js`: walk, run and jump. Arrow keys move, Shift runs, Space jumps, the mouse aims, a click fires, E hits with the gun and G throws a grenade. Top speed, acceleration, turn rate and jump strength per character are the `gait` values in `characters.js`.
-- `src/workshop/`: the viewer, panels, lighting and GLB export.
+- `src/play/`: what the game and the workshop share: cameras, the fight, the helmet and its display, controller, lighting and picture.
+- `src/game/` and `src/maps/`: the game, as above.
+- `src/workshop/`: the panels of the workshop and GLB export.
 - `public/asset-settings.json`: values written by "Save to project".
 
 ## Adding a model
@@ -36,15 +61,15 @@ The rifle is worked by hand: after each shot he reaches for the bolt and draws i
 
 Standing over a gun he doesn't have, on the ground or by a fallen raider, he is offered it, and the button that changes weapon (L1, R1 or the top
 button; Q on the keyboard) takes it. The gun in his hand is dropped and the new one takes its place among the three. How near he has to be (`NEAR`) and
-how long before a gun he has just dropped is offered again (`AGAIN`) are at the top of `src/workshop/fight.js`.
+how long before a gun he has just dropped is offered again (`AGAIN`) are at the top of `src/play/fight.js`.
 `src/assets/loose.js` is how a gun falls and lies. Explosions throw them about. Return to start puts everything back.
 
 Rounds run out, but there is no reloading. Taking them needs no button: walking past a fallen raider, a dropped gun of a kind he already has or a box
 of ammunition tops up the guns he carries, never one he doesn't. Each raider also has one grenade. A gun he drops keeps the rounds it had. How near he
-has to pass is `REACH` (`STORE` for a box) in `src/workshop/fight.js`. Return to start refills all.
+has to pass is `REACH` (`STORE` for a box) in `src/play/fight.js`. Return to start refills all.
 
-The boxes are in `src/assets/ammo.js`: `KINDS` says how much each holds, `ON_THE_WAY` where those beside the path stand, and `LEFT` which guns are lying
-about from the start (a grenade launcher, by the path). Those in the ruins are placed by `STORES` in `src/assets/ruins.js`. What is taken goes from the box, and explosions knock them about.
+The boxes are in `src/assets/ammo.js`: `KINDS` says how much each holds. Where they stand on the practice field, and which guns are lying about from the start, are `stores`, `boxes` and
+`left` in `src/maps/range.js`; on the game's maps they go to some of the `shelves` and `hides`, picked afresh each run. What is taken goes from the box, and explosions knock them about.
 
 ## Running posture
 
@@ -56,24 +81,24 @@ eases off on hills and through jumps. The amounts are `hunch` (lean, radians) an
 
 The Trooper and Mech pages in the field are the play test: walk up the path from the start to the ruins on the ridge and clear them.
 
-- `src/assets/ruins.js`: the ruins. Walls, columns, windows and doors are the lists at the top, in metres from the middle of the camp; the same
-  lists make the stonework, what is solid, the map outline and the raiders' way round the walls. `SITE` says where it stands, `PATH` how you get there.
+- `src/maps/range.js` says what stands there and `src/assets/ruins.js` builds it. Walls, columns, windows and doors are lists, in metres from the middle of the camp; the same
+  lists make the stonework, what is solid, the map outline and the raiders' way round the walls. `site` says where it stands, `paths` how you get there.
   The ground is levelled under it in `src/assets/terrain.js`.
 - First person: his own arms and weapon, seen from his eyes. Where each weapon sits in view is `SEEN` in `src/assets/characters.js`
   (`tuck` keeps the elbows down out of the way). Parts he sees up close keep their full detail: `close` in the table at the end of `trooper.parts.js`.
   The left hand is a fist, except on the shotgun's pump: there everyone uses `cradle`, a hand laid out on the gun itself with the fingers slanting forward (`src/assets/hold.js`). V, or down on the
   D-pad, switches to third person. Holding the right mouse button raises the sights; a click of the right stick raises them until the next click.
-- With the rifle that is the scope: a narrow view (`GLASS` in `src/workshop/main.js`, degrees), slower turning, a slight drift, and the distance shown.
+- With the rifle that is the scope: a narrow view (`GLASS` in `src/play/sights.js`, degrees), slower turning, a slight drift, and the distance shown.
 - Changing guns, or picking one up, always brings the view back out. To aim again, press again.
-  The glass itself is drawn in `src/workshop/hud.js`.
-- `src/workshop/hud.js`: what the helmet shows: shield, health and compass at the top, the guns with their rounds and the grenades at the
+  The glass itself is drawn in `src/play/hud.js`.
+- `src/play/hud.js`: what the helmet shows: shield, health and compass at the top, the guns with their rounds and the grenades at the
   lower right, the map at the lower left. On the map, raiders are hollow while at ease and solid once they are after you. Colors are at the top of
-  the `#hud` block in `src/workshop/style.css` (`--lit` is the green, `--low` and `--bad` the warnings). Gun and grenade outlines are `SHAPES`,
+  the `#hud` block in `src/play/hud.css` (`--lit` is the green, `--low` and `--bad` the warnings). Gun and grenade outlines are `SHAPES`,
   traced from the models; a new gun needs an outline there and a name in `NAMES` and `GIFTS`.
   There are no boxes behind anything, only a soft shade: `--shade` is how dark. The line under the order goes after `NOTE` seconds.
 - Everything on it is in one lettering, `public/fonts/visor.ttf`, made by `node scripts/font.mjs` from the strokes listed there. It has capitals,
   figures and common marks; small letters come out as capitals.
-- `src/workshop/helmet.js` and `rim.worker.js`: the inside of the helmet, drawn again for each window size. `FIT` is how much of the window the visor
+- `src/play/helmet.js` and `rim.worker.js`: the inside of the helmet, drawn again for each window size. `FIT` is how much of the window the visor
   takes up, `SEAL`, `SHELL` and `STEP` how the rim is built up, and `WORN` the scratches, nicks, chipped paint and dust.
 - Esc brings the workshop panels back; clicking the scene goes back to playing.
 
@@ -107,9 +132,9 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
 
 ## Shooting
 
-- `src/workshop/chase.js`: the first and third person cameras and the mouse. The first click takes the mouse, Esc frees it. The Front, Side, Back
+- `src/play/chase.js`: the first and third person cameras and the mouse. The first click takes the mouse, Esc frees it. The Front, Side, Back
   and Detail buttons leave this view; First person and Follow return to it.
-- `src/workshop/fight.js`: the player's trigger, shield, health and sight.
+- `src/play/fight.js`: the player's trigger, shield, health and sight.
   How many grenades he can carry is `POCKETS`; hitting somebody with the side of the gun (`CHECK`: reach, the step he takes into it, harm, and more for a man who has not noticed you)
   and the wait between throws (`TOSS`) are at the top. How the gun swings is `MOVES.check` in `characters.js`; with no gun out he uses his fist.
 - `src/assets/combat.js`: bullets, grenades and damage, and what each hit sets off. Rate of fire, spread and damage per weapon are in `GUNS`,
@@ -130,16 +155,16 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
   simple shape that only casts the shadow. The fixed views, Wire and Export GLB use the full model.
 - Ground, trees and pebbles are split into squares, and boulders are checked one by one, so what is out of view is skipped. Ground and boulders
   get coarser with distance; grass thins out and stops where the turf texture can stand in for it.
-- What never moves casts its shadows once, into a wide map (`far` in `src/workshop/stage.js`), drawn again only when something breaks or the sun moves.
+- What never moves casts its shadows once, into a wide map (`far` in `src/play/stage.js`), drawn again only when something breaks or the sun moves.
 - An explosion's heavier work (carving, digging, singeing the grass) is done a piece a frame, behind the flash (`soon` in `field.js`).
-- Resolution adjusts itself to keep up with the screen (`adapt` in `src/workshop/main.js`).
+- Resolution adjusts itself to keep up with the screen (`adapt` in `src/play/screen.js`).
 
 ## The land
 
 `src/assets/field.js` puts it together. Everything grows out of the same ground, so changing the hills moves the rest with them.
 
 - `terrain.js`: the shape of the ground and how its textures blend: turf, soil, gravel, pine litter and bare rock where it is steep.
-- `water.js`: the stream and pool. The stream's course is the list of points at the top; it cuts its own bed, and where it is steep it drops in steps. Foam boils where a drop lands and breaks up as it drifts off, and `buildSpray` adds drops and mist. `FORD` is where the path crosses.
+- `water.js`: the stream and pool. The stream's course is the list `stream` in the map's file; it cuts its own bed, and where it is steep it drops in steps. Foam boils where a drop lands and breaks up as it drifts off, and `buildSpray` adds drops and mist. `ford` there is where the path crosses.
 - `grass.js`, `trees.js`: blades round the camera, and pines, birches, heather, bracken and rushes, and the fallen trunk across the stream.
 - `air.js`: the wind they all share. Gusts roll across the grass, it parts round people, explosions flatten it.
 - `craters.js`: the holes grenades leave. The ground there is swapped for finer cells, so the hole is real: people walk through it, stones roll into it. `printOf` is the shape of one (bowl, lip, rays of earth, scorching, ash); what gets thrown out of it is `crater` in `combat.js`. Restarting puts the ground back.
@@ -161,7 +186,7 @@ can have its own `power`, a barrel is 1.5, and a rocket would call the same thin
   solid and split when hit again, and stumps can be blown out. Up to 36 trunks and lengths lie about at once.
 - People: scorched at the edge of the blast, set alight closer in, and right beside it arms and legs come off at the joints of the suit (never the head,
   and nothing bleeds). How near is near is in `wreck` in `combat.js`; the player only burns. `cut` in `ragdoll.js` is where a limb can part.
-- `barrels.js`: the fuel drums round the ruins. `PLACES` says where they stand. The first shot or two holes one, then it burns for two or three seconds
+- `barrels.js`: the fuel drums round the ruins. The map's file says where they stand. The first shot or two holes one, then it burns for two or three seconds
   and goes up (`CATCH`, `BURST`, `BURN`); a close shotgun blast or a near grenade sets it off at once, and one takes its neighbors with it. They hurt
   everyone in reach, you included, and leave patches of fire. A blast further off only knocks them over. Raiders keep clear of a burning one.
 - `craters.js` digs the ground and `ruins.js` breaks the walls, as below.
@@ -185,16 +210,16 @@ The raiders and the map keep up with the changes. Return to start puts everythin
 with the view, fade and dull with distance, and arrive late from far off. Nothing plays until the first click or key press, because browsers don't allow it.
 M turns the sound off and on, and the Sound slider in the workshop sets the volume.
 To swap one, replace its file in `public/sounds/`, keeping the name. To add a version, save it with the next number and raise `files` in the list.
-The recordings were made with ElevenLabs, in the flow "Game sound effects", which has more takes of each.
+The recordings were made with ElevenLabs, in the flows "Game sound effects" and "Game sound effects, part 2" (horn, flag, tick), which have more takes of each.
 The `pin` was made for the thrown grenade. `swing`, `punch`, `check`, `frag-knock`, `frag-soft`, `rifle`, `bolt` and `empty` were cut from recordings that were already there.
 The `stone-thud`, `stone-knock`, `stone-crumble`, `rubble` and `collapse` files were cut from its `stone-fall`, `stone-break` and `debris`, which are no longer played.
 
 ## Picture
 
-`src/workshop/picture.js` draws the scene, then adds glow, sun shafts, sharpening and color. The Sun slider moves the light, haze and shadows together.
+`src/play/picture.js` draws the scene, then adds glow, sun shafts, sharpening and color. The Sun slider moves the light, haze and shadows together.
 
 ## Controller
 
-`src/workshop/gamepad.js` reads any controller the browser can see. Stick speeds and the button map are at the top; what each button does is in
-`LAYOUT` there and `createGamepad` in `src/workshop/main.js`. Buttons go by position, not by the letters printed on them.
+`src/play/gamepad.js` reads any controller the browser can see. Stick speeds and the button map are at the top; what each button does is in
+`LAYOUT` there and `createGamepad` in `src/game/main.js` and `src/workshop/main.js`. Buttons go by position, not by the letters printed on them.
 L1 and R1 go round the guns he carries; left, right and up on the D-pad go straight to one. On the keyboard that is Q, and 1 to 3.

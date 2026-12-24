@@ -1,0 +1,79 @@
+/* What the helmet shows, for the workshop and the game alike. First the sight, and the flush of red when hit */
+#sight { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; color: rgb(223 255 233 / .94); --gap: 6px; }
+#sight[hidden] { display: none; }
+#sight b, #sight::before { content: ''; position: absolute; background: currentColor; box-shadow: 0 0 2px rgb(0 0 0 / .8); }
+#sight::before { width: 3px; height: 3px; left: -1.5px; top: -1.5px; border-radius: 50%; }
+#sight b { width: 2px; height: 9px; left: -1px; top: -4.5px; }
+#sight b:nth-of-type(1) { transform: translateY(calc(-1 * var(--gap) - 4.5px)); } #sight b:nth-of-type(2) { transform: translateY(calc(var(--gap) + 4.5px)); }
+#sight b:nth-of-type(3) { transform: rotate(90deg) translateY(calc(-1 * var(--gap) - 4.5px)); } #sight b:nth-of-type(4) { transform: rotate(90deg) translateY(calc(var(--gap) + 4.5px)); }
+#sight.wait b { opacity: .45; }
+#sight.foe { color: #ff7a4d; }
+#sight.hit b { height: 13px; background: #fff; }
+#sight span { position: absolute; top: 34px; left: 0; transform: translateX(-50%); z-index: 0; --out: -16px -60px; color: #d9ffe6; font: 14px/1.2 Visor, sans-serif; letter-spacing: .05em; text-shadow: 0 0 3px rgb(2 16 8 / .8), 0 1px 1px rgb(2 16 8 / .55); white-space: nowrap; }
+body.aiming #sight span { display: none; }
+#hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 140px 30px rgb(150 24 12 / .75); }
+
+body.play.aiming { cursor: none; }
+#helmet { position: fixed; inset: -24px; pointer-events: none; will-change: transform; }
+#helmet svg { position: absolute; left: calc(24px + (100% - 48px) * .014); top: calc(24px + (100% - 48px) * .014); width: calc((100% - 48px) * .972); height: calc((100% - 48px) * .972); overflow: visible; }
+#helmet canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#helmet .glass { transition: opacity .12s; } #helmet.scoped .glass { opacity: 0; } /* nothing shows on the visor with the scope up against it */
+/* The display itself: green lines and letters straight on the glass, with a little shade behind to read them by. --lit: full strength. --edge, --foot: how far in the helmet's rim comes */
+@font-face { font-family: Visor; src: url('/fonts/visor.ttf') format('truetype'); font-display: block; }
+#hud { --lit: #8dffb0; --pale: #d9ffe6; --faint: rgb(141 255 176 / .2); --low: #ffc46b; --bad: #ff7a4d; --edge: max(30px, 6.4vw); --foot: max(28px, 10.2vh); --dark: 0 0 3px rgb(2 16 8 / .8), 0 1px 1px rgb(2 16 8 / .55);
+  position: fixed; inset: 0; pointer-events: none; color: var(--lit); font: 16px/1.2 Visor, sans-serif; letter-spacing: .05em; text-shadow: var(--dark); }
+#helmet[hidden], #hud[hidden], #hud [hidden] { display: none !important; }
+#hud output { color: inherit; font: inherit; }
+#hud b, #hud strong { font-weight: inherit; }
+/* The shade: fades out to nothing well before it could look like a box */
+#hud :is(#vitals, #arms, #order strong, #order span, .note, #news)::before, body.play :is(#toast, #sight span)::before { content: ''; position: absolute; z-index: -1; inset: var(--out, -26px -70px); background: radial-gradient(closest-side, rgb(2 14 8 / var(--shade, .32)), rgb(2 14 8 / calc(var(--shade, .32) * .68)) 45%, rgb(2 14 8 / calc(var(--shade, .32) * .24)) 75%, transparent); }
+#hud svg { filter: drop-shadow(0 0 1.5px rgb(2 16 8 / .85)); }
+/* A row of cells. --n: how many */
+#hud .cells { position: relative; height: 8px; --c: calc(100% / var(--n)); }
+#hud .cells::before, #hud .cells i { content: ''; position: absolute; inset: 0; -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(var(--c) - 2px), transparent calc(var(--c) - 2px) var(--c)); mask: repeating-linear-gradient(90deg, #000 0 calc(var(--c) - 2px), transparent calc(var(--c) - 2px) var(--c)); }
+#hud .cells::before { background: rgb(141 255 176 / .24); }
+#hud .cells i { background: currentColor; } #hud .cells i:first-child { background: var(--pale); opacity: .7; transition: clip-path .4s ease-in .15s; }
+
+#vitals { position: absolute; left: 50%; top: max(20px, 8vh); width: 400px; transform: translateX(-50%); transform-origin: top; z-index: 0; }
+#vitals, #arms, #order { contain: layout style; }
+#vitals > div { display: grid; grid-template-columns: 20px 1fr 42px; align-items: center; gap: 12px; height: 23px; color: var(--lit); } #vitals .shield { color: #7deadb; }
+#vitals svg { height: 18px; width: 20px; fill: currentColor; } #vitals .health svg { height: 15px; }
+#vitals .cells { --n: 20; height: 13px; transform: skewX(-18deg); } #vitals .health .cells { height: 8px; }
+#vitals b { font-size: 21px; line-height: 23px; height: 23px; contain: strict; } #vitals .health b { font-size: 17px; }
+#vitals.down .shield, #vitals.hurt .health { color: var(--bad); } #vitals.down .shield .cells::before { background: rgb(255 122 77 / .4); animation: warn .8s steps(2, jump-none) infinite; }
+@keyframes warn { 50% { opacity: .35; } }
+#compass { display: block; margin: 8px auto 0; }
+#map { position: absolute; left: var(--edge); bottom: var(--foot); }
+
+#arms { --shade: .54; --out: -40px -64px; position: absolute; right: calc(var(--edge) + .8vw); bottom: calc(var(--foot) + 4px); z-index: 0; }
+#arms ol { list-style: none; margin: 0; padding: 0; }
+#arms li { display: grid; grid-template-columns: 78px 82px 34px; align-items: center; gap: 12px; height: 33px; } #arms li:not(.on) > * { opacity: .78; }
+#arms .gun { width: 82px; height: 23px; fill: currentColor; } #arms li b { font-size: 16px; line-height: 24px; height: 24px; text-align: right; contain: strict; }
+#arms li .cells { order: -1; visibility: hidden; } #arms li.on .cells { visibility: visible; }
+#arms li.on { height: 40px; color: var(--pale); } #arms li.on b { font-size: 23px; } #arms li.on .cells { color: var(--lit); height: 11px; transform: skewX(-18deg); }
+#arms li.low, #arms li.low.on .cells { color: var(--low); } #arms li.low:not(.on) > * { opacity: .95; }
+#arms li.out, #bombs.out { animation: warn .24s steps(2, jump-none) infinite; } #arms li.out, #arms li.out.on .cells, #bombs.out { color: var(--bad); }
+#bombs { display: flex; justify-content: flex-end; gap: 9px; margin-top: 7px; } #bombs svg { height: 21px; width: 16px; fill: currentColor; } #bombs svg.gone { fill: none; stroke: currentColor; stroke-width: 4; opacity: .4; } #bombs.low { color: var(--low); }
+#news { --out: -14px -34px; position: absolute; right: 0; bottom: calc(100% + 12px); margin: 0; font-size: 16px; white-space: nowrap; opacity: 0; }
+
+#order { position: absolute; left: calc(var(--edge) + 1.4vw); top: max(24px, 12vh); z-index: 0; display: grid; gap: 8px; } #order :is(strong, span) { position: relative; justify-self: start; } #order strong { --out: -26px -48px -34px; font-size: 19px; line-height: 1; } #order span { --out: -18px -44px; --shade: .26; font-size: 13px; color: var(--pale); transition: opacity .8s; } #order span.past { opacity: 0; }
+#order p { display: flex; gap: 4px; margin: 0; } #order p i { width: 20px; height: 5px; background: var(--bad); transform: skewX(-18deg); } #order p i[hidden] { display: none; } #hud #along { --n: 24; width: 236px; height: 9px; transform: skewX(-18deg); color: var(--low); } #order i.gone { background: rgb(141 255 176 / .24); }
+.goal { position: absolute; left: 0; top: 0; width: 0; height: 0; } .goal b { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border: 2px solid var(--low); transform: rotate(45deg); box-shadow: 0 0 2px rgb(2 16 8 / .8), inset 0 0 2px rgb(2 16 8 / .8); }
+#hud .goal output { position: absolute; bottom: 14px; left: 0; transform: translateX(-50%); font-size: 15px; line-height: 1; color: var(--low); white-space: nowrap; }
+#struck { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
+#struck::before { content: ''; position: absolute; left: -110px; top: -110px; width: 220px; height: 220px; border-radius: 50%; border: 7px solid transparent; border-top-color: #ff5a36; }
+#hud .note { --out: -16px -60px; position: absolute; left: 50%; transform: translateX(-50%); z-index: 0; min-height: 0; margin: 0; font-size: 17px; line-height: 28px; color: var(--pale); white-space: nowrap; } #cheer { top: 55%; color: var(--low) !important; } #hint { top: 61%; } #take { top: 67%; }
+#take b { display: inline-block; min-width: 28px; margin-right: 12px; padding: 0 5px; box-shadow: inset 0 0 0 1.5px var(--lit); color: var(--lit); text-align: center; }
+/* Through the rifle's scope: a round picture, black outside it. Under the helmet and its display */
+#scope { position: fixed; left: 50%; top: 50%; width: 84vh; height: 84vh; border-radius: 50%; pointer-events: none; transform: translate(-50%, -50%); will-change: transform; box-shadow: 0 0 0 200vmax #060605, inset 0 0 5vh 1.6vh #060605; background: radial-gradient(circle, transparent 52%, rgb(6 8 10 / .2) 61%, rgb(6 6 5 / .75) 68.5%, #060605 70.6%); }
+#scope[hidden] { display: none; }
+#scope::after { content: ''; position: absolute; inset: -4px; border: 9px solid #060605; border-radius: 50%; }
+#scope svg { width: 100%; height: 100%; display: block; }
+#scope .dot { fill: #e0521c; } #scope.foe .dot { fill: #ff7a4d; stroke: #ff7a4d; stroke-width: 5; stroke-opacity: .45; }
+#scope output { position: absolute; left: 58%; top: 57%; color: #8dffb0; font: 18px/1 Visor, sans-serif; letter-spacing: .05em; text-shadow: 0 0 3px rgb(2 16 8 / .95); }
+#sight.low b { opacity: 0; } #sight.low::before { opacity: .5; }
+@media (min-width: 1700px) and (min-height: 900px) { #vitals { transform: translateX(-50%) scale(1.22); } #order { transform: scale(1.15); transform-origin: left top; } #map { transform: scale(1.2); transform-origin: left bottom; } #arms { transform: scale(1.2); transform-origin: right bottom; } #hud .note { font-size: 20px; } }
+@media (max-width: 1000px) { #vitals { transform: translateX(-50%) scale(.85); } #order { top: calc(max(20px, 8vh) + 92px); } }
+@media (max-width: 819px) { #map { transform: scale(.7); transform-origin: left bottom; } #arms { transform: scale(.76); transform-origin: right bottom; } #vitals { transform: translateX(-50%) scale(.72); } }
+@media (max-height: 560px) { #map { transform: scale(.75); transform-origin: left bottom; } #arms { transform: scale(.8); transform-origin: right bottom; } }
+@media (prefers-reduced-motion: reduce) { #vitals.down .cells::before, #arms li.out, #bombs.out { animation: none !important; } }

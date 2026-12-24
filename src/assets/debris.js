@@ -14,8 +14,8 @@ const CORNERS = [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) =>
 /** For each contact: which way it faces and two ways across, how a push along each of the three turns both bodies, and what has been pushed so far. */
 const ROW = 13, SIZE = 3 * 3 + 3 * ROW + 10, PUSH = 48, GAP = 51, GOAL = 52, GRIP = 53, AT = 54, SPEED = 57;
 
-/** Hurts somebody a stone has caught. What comes in a heap counts for less, stone by stone. m.load: how much he has just taken, which combat.js lets go again. */
-export function bruise(m, harm, dir) { const had = m.load ?? 0, hurt = harm / (1 + had / 60); m.load = had + hurt; m.hurt(hurt, dir.clone().normalize(), null, 0.15); }
+/** Hurts somebody a stone has caught. What comes in a heap counts for less, stone by stone. m.load: how much he has just taken, which combat.js lets go again. what: of what. */
+export function bruise(m, harm, dir, what = 'stone') { const had = m.load ?? 0, hurt = harm / (1 + had / 60); m.load = had + hurt; m.hurt(hurt, dir.clone().normalize(), null, 0.15, { by: what }); }
 /** world: from createWorld. people(): those a falling stone can hit. */
 export function createDebris({ world, people = () => [] }) {
   const bodies = [], freed = [], turn = new THREE.Quaternion(), a = new THREE.Vector3(), r = new THREE.Vector3(), low = { x: 0, y: 1, z: 0 };

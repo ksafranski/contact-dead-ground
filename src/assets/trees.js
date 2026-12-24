@@ -5,8 +5,6 @@ import { patch } from '../kit/materials.js';
 import { GLSL_SURF, SURF } from '../kit/textures.js';
 import { post, block } from '../kit/world.js';
 import { AIR, GLSL_AIR } from './air.js';
-import { SITE, PATH } from './ruins.js';
-import { POOL } from './water.js';
 import { createTimber, rawGeometry, torn } from './timber.js';
 
 // ── Painted cards ─────────────────────────────────────────────────────────
@@ -146,15 +144,14 @@ function tree(kind, seed) {
 const tuftOf = (wide, tall, lean) => leaves([0, 1, 2].map((i) => ({ p: V(0, tall * 0.42 - 0.03, 0), s: wide, t: tall, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(lean, i * 1.05 + 0.3, 0, 'YXZ')) })), V(0, -0.5, 0));
 
 // ── Where they stand ──────────────────────────────────────────────────────
-const alongPath = (x, z) => { let d = Infinity; for (let i = 1; i < PATH.length; i++) { const [ax, az] = PATH[i - 1], [bx, bz] = PATH[i], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return d; };
-/** Off to one side of the view from the start to the ruins? */
-const inView = (x, z) => { const n = Math.hypot(SITE.x, SITE.z), a = (x * SITE.x + z * SITE.z) / n, b = Math.abs(x * SITE.z - z * SITE.x) / n; return a > 2 && a < n + 12 && b < 5 + a * 0.13; };
-/** Deterministic: the same wood every time. ground: { groundAt, course }. Returns [{ kind, x, z, s, yaw, v, far }]; far: out where nothing low grows under them. */
-export function plantTrees({ groundAt, course }) {
-  const r = rng(2024), list = [];
-  for (let i = 0; i < 5200 && list.length < 330; i++) {
-    const d = 13 + Math.sqrt(r()) * 135, a = r() * 6.283, x = 12 + Math.cos(a) * d, z = -26 + Math.sin(a) * d, k = r(), wood = fbm2(x * 0.028 + 21, z * 0.028 + 4, 3) + smooth(45, 120, d) * 0.07, wet = course.dampAt(x, z, groundAt(x, z));
-    if (Math.hypot(x, z) < 11 || Math.hypot(x - SITE.x, z - SITE.z) < 21 || alongPath(x, z) < 4.2 || inView(x, z) || wet > 0.55 || Math.hypot((x - POOL.x) / (POOL.rx + 1.5), (z - POOL.z) / (POOL.rz + 1.5)) < 1) continue;
+/** Off to one side of the view from the start to the buildings? */
+const inView = (x, z, site) => { const n = Math.hypot(site.x, site.z), a = (x * site.x + z * site.z) / n, b = Math.abs(x * site.z - z * site.x) / n; return a > 2 && a < n + 12 && b < 5 + a * 0.13; };
+/** Deterministic: the same wood every time. ground: { groundAt, course }. place: the map. Returns [{ kind, x, z, s, yaw, v, far }]; far: out where nothing low grows under them. */
+export function plantTrees({ groundAt, course }, place) {
+  const { woods, site, starts, mid, pool } = place, r = rng(2024), list = [], bare = place.bare ?? (() => false);
+  for (let i = 0; i < (woods.tries ?? 5200) && list.length < woods.most; i++) {
+    const d = (woods.from ?? 13) + r() ** (woods.pack ?? 0.5) * 135, a = r() * 6.283, x = mid[0] + Math.cos(a) * d, z = mid[1] + Math.sin(a) * d, k = r(), wood = fbm2(x * 0.028 + 21, z * 0.028 + 4, 3) + smooth(45, 120, d) * 0.07 + woods.thick, wet = course.dampAt(x, z, groundAt(x, z));
+    if (starts.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < (woods.start ?? 11)) || Math.hypot(x - site.x, z - site.z) < woods.clear || place.offPath(x, z) < (woods.path ?? 4.2) || (woods.view && inView(x, z, site)) || wet > 0.55 || woods.open?.(x, z) || (pool && Math.hypot((x - pool.x) / (pool.rx + 1.5), (z - pool.z) / (pool.rz + 1.5)) < 1) || bare(x, z)) continue;
     if (k > smooth(0.5, 0.62, wood) * 0.9 + (wet > 0.05 ? 0.22 : 0.012)) continue;
     const e = 1.2; if (Math.hypot(groundAt(x + e, z) - groundAt(x - e, z), groundAt(x, z + e) - groundAt(x, z - e)) / (2 * e) > 0.75) continue;
     const far = d > 78, gap = far ? 3.4 : 2.7; if (list.some((o) => Math.hypot(o.x - x, o.z - z) < gap)) continue;
@@ -164,11 +161,11 @@ export function plantTrees({ groundAt, course }) {
 }
 
 /** A pine that came down across the burn long ago: snapped off at both ends, a few broken stubs, resting on both banks. */
-function fallenTree({ groundAt, course, world, material, bare }) {
+function fallenTree({ groundAt, course, world, material, bare, between }) {
   const r = rng(63), LONG = 5.8, thick = (u) => lerp(0.27, 0.18, u) + 0.05 * smooth(0.16, 0, u), at = V();
   // Somewhere it lies clear of rocks and trees, near level, with a gap under it
   let best = null; for (const p of course.line) {
-    if (p.x < 2.5 || p.x > 15 || p.fall > 0.12) continue;
+    if (p.x < between[0] || p.x > between[1] || p.fall > 0.12) continue;
     for (const turn of [-0.55, -0.3, 0.3, 0.55]) for (const way of [1, -1]) {
       const a = Math.atan2(-p.tz, p.tx) + Math.PI / 2 + turn, dx = Math.cos(a) * way, dz = -Math.sin(a) * way;
       // Each end beds into the bank under it
@@ -198,7 +195,8 @@ function fallenTree({ groundAt, course, world, material, bare }) {
 }
 
 /** strewn: from createStrewn, told of the low plants, which explosions tear up. */
-export function buildTrees({ list, groundAt, dirtAt, course, world, strewn, people, changed, press }) {
+export function buildTrees({ place, list, groundAt, dirtAt, course, world, strewn, people, changed, press }) {
+  const { site, pool, woods, mid } = place, alongPath = place.offPath;
   const object = new THREE.Group(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = rng(5); object.name = 'trees';
   const bark = { pine: barkMaterial(), birch: barkMaterial({ white: 1 }) }, map = Object.fromEntries(Object.entries(CARDS).map(([k, f]) => [k, f()])), leaf = { pine: leafMaterial(map.pine, { sway: 0.2, glow: 0.35 }), birch: leafMaterial(map.birch, { sway: 0.3, glow: 0.8 }) }, shade = { pine: shadeMaterial(map.pine), birch: shadeMaterial(map.birch) };
   const free = (x, z, r) => !world.around(x, z, r).some((s) => Math.hypot(s.x - x, s.z - z) < s.reach * 0.9 + r); list = list.filter((t) => free(t.x, t.z, 0.3));
@@ -214,20 +212,20 @@ export function buildTrees({ list, groundAt, dirtAt, course, world, strewn, peop
     });
     for (const m of [wood, crown]) { m.computeBoundingSphere(); m.receiveShadow = true; m.castShadow = true; m.renderOrder = 1; object.add(m); } crown.customDepthMaterial = shade[kind]; crown.renderOrder = 1.5;
   }
-  const bare = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), old = barkMaterial({ lying: 1 }), log = fallenTree({ groundAt, course, world, material: old, bare }); object.add(log.group);
+  const bare = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), old = barkMaterial({ lying: 1 }), log = woods.log && fallenTree({ groundAt, course, world, material: old, bare, between: woods.log }); if (log) object.add(log.group);
   // Cut wood is drawn piece by piece, so it has materials of its own
-  const timber = createTimber({ object, world, standing, bark: { pine: barkMaterial({ felled: 1 }), birch: barkMaterial({ white: 1, felled: 1 }), lying: old }, leaf, shade, raw: bare, people, changed, press }); timber.adopt(log);
+  const timber = createTimber({ object, world, standing, bark: { pine: barkMaterial({ felled: 1 }), birch: barkMaterial({ white: 1, felled: 1 }), lying: old }, leaf, shade, raw: bare, people, changed, press }); if (log) timber.adopt(log);
   // Low growth: heather in drifts on the drier slopes, bracken round the trees, rushes at the water's edge
-  const r = rng(808), beds = { heather: [], bracken: [], rushes: [] }, clear = (x, z) => dirtAt(x, z) < 0.35 && Math.hypot(x - SITE.x, z - SITE.z) > 13 && alongPath(x, z) > 1.7;
+  const r = rng(808), beds = { heather: [], bracken: [], rushes: [] }, clear = (x, z) => dirtAt(x, z) < 0.35 && Math.hypot(x - site.x, z - site.z) > (woods.low ?? 13) && alongPath(x, z) > 1.7;
   const put = (kind, x, z, s) => free(x, z, kind === 'heather' ? 0.12 : 0.28) && beds[kind].push([x, z, s, r() * 6.283, lerp(0.85, 1.2, r())]);
-  for (let i = 0; i < 26000; i++) { const x = 12 + (r() - 0.5) * 170, z = -26 + (r() - 0.5) * 170, k = fbm2(x * 0.075 + 60, z * 0.075 + 8, 3), h = r(); if (k > 0.6 && h < smooth(0.6, 0.72, k) * 0.62 && Math.hypot(x, z) > 5 && clear(x, z) && course.dampAt(x, z, groundAt(x, z)) < 0.1) put('heather', x, z, 0.55 + r() * 0.5); }
+  for (let i = 0; i < 26000; i++) { const x = mid[0] + (r() - 0.5) * 170, z = mid[1] + (r() - 0.5) * 170, k = fbm2(x * 0.075 + 60, z * 0.075 + 8, 3), h = r(); if (k > 0.6 && h < smooth(0.6, 0.72, k) * 0.62 && Math.hypot(x, z) > 5 && clear(x, z) && course.dampAt(x, z, groundAt(x, z)) < 0.1) put('heather', x, z, 0.55 + r() * 0.5); }
   for (const t of list) if (!t.far) for (let i = 0; i < 5; i++) { const a = r() * 6.283, d = 0.7 + r() * 2.6, x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d; if (r() < 0.6 && clear(x, z) && course.bedAt(x, z, groundAt(x, z)) < 0.2) put('bracken', x, z, 0.75 + r() * 0.55); }
   for (const p of course.line) for (const side of [-1, 1]) if (r() < 0.3 && alongPath(p.x, p.z) > 2.2) { const o = side * (p.w + 0.05 + r() * 0.7), x = p.x - p.tz * o, z = p.z + p.tx * o; put(r() < 0.24 ? 'bracken' : 'rushes', x, z, 0.6 + r() * 0.5); }
-  for (let i = 0; i < 900; i++) { const a = r() * 6.283, d = 0.6 + r() * 0.75, x = POOL.x + Math.cos(a) * POOL.rx * d, z = POOL.z + Math.sin(a) * POOL.rz * d, w = POOL.level - groundAt(x, z); if (w > -0.12 && w < 0.32 && noise2(x * 0.45, z * 0.45) > 0.46) put('rushes', x, z, 0.8 + r() * 0.6); }
+  if (pool) for (let i = 0; i < 900; i++) { const a = r() * 6.283, d = 0.6 + r() * 0.75, x = pool.x + Math.cos(a) * pool.rx * d, z = pool.z + Math.sin(a) * pool.rz * d, w = pool.level - groundAt(x, z); if (w > -0.12 && w < 0.32 && noise2(x * 0.45, z * 0.45) > 0.46) put('rushes', x, z, 0.8 + r() * 0.6); }
   const plants = { heather: [tuftOf(0.95, 0.72, -0.12), leafMaterial(map.heather, { sway: 0.05, glow: 0.4, low: true })], bracken: [tuftOf(1.5, 1.1, -0.28), leafMaterial(map.bracken, { sway: 0.1, glow: 0.55, low: true })], rushes: [tuftOf(0.85, 1.15, -0.06), leafMaterial(map.rushes, { sway: 0.14, glow: 0.7, low: true })] };
   for (const [kind, spots] of Object.entries(beds)) {
     const [g, mat] = plants[kind], cells = new Map(); for (const s of spots) { const k = `${Math.floor(s[0] / 24)},${Math.floor(s[1] / 24)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(s); }
     for (const cell of cells.values()) { const m = new THREE.InstancedMesh(g, mat, cell.length); cell.forEach(([x, z, s, yaw, tall], i) => { m.setMatrixAt(i, m4.compose(V(x, groundAt(x, z), z), q.setFromEuler(new THREE.Euler(0, yaw, 0)), V(s, s * tall, s))); strewn.add(m, i, x, z); }); m.computeBoundingSphere(); m.receiveShadow = true; m.renderOrder = 1.6; m.userData.low = true; object.add(m); }
   }
-  return { object, timber };
+  return { object, timber, dispose() { for (const t of Object.values(map)) t.dispose(); } };
 }

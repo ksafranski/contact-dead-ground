@@ -62,18 +62,25 @@ export function createStage(renderer, scene) {
   let mode = 'field', target;
   const api = {
     sunDir, sky,
-    setTime(hour) {
+    /** The map below: what the wide shadows cover. */
+    over({ mid }) { far.target.position.set(mid[0] + 2, 0, mid[1] - 2); far.position.copy(far.target.position).addScaledVector(sunDir, 210); far.updateMatrixWorld(); far.target.updateMatrixWorld(); far.shadow.needsUpdate = true; },
+    /** air: { mist: how many times as hazy as a clear day, low: how high the haze lies from, m, thin: how fast it thins above that, dusk: how far the light has gone, 0 to 1 }. */
+    setTime(hour, { mist = 1, low: lie = -2, thin = 0.05, dusk = 0 } = {}) {
       const a = ((hour - 6) / 12) * Math.PI, el = Math.sin(a);
       sunDir.set(-Math.cos(a) * 0.8, Math.max(el * 0.8, 0.035), 0.78).normalize();
       const low = 1 - THREE.MathUtils.smoothstep(sunDir.y, 0.03, 0.5);
       skyU.uSunCol.value.setRGB(1, 0.94, 0.84).lerp(new THREE.Color().setRGB(1, 0.5, 0.2), low);
       skyU.uZenith.value.setRGB(0.12, 0.25, 0.5).lerp(new THREE.Color().setRGB(0.11, 0.15, 0.29), low);
       horizon.setRGB(0.62, 0.7, 0.76).lerp(new THREE.Color().setRGB(0.72, 0.5, 0.35), low);
-      sun.color.copy(skyU.uSunCol.value); sun.intensity = THREE.MathUtils.lerp(4.4, 2.6, low);
-      fog.color.copy(horizon).multiplyScalar(0.74); const g = skyU.uSunCol.value; HAZE.set([sunDir.x, sunDir.y, sunDir.z, g.r * 0.34, g.g * 0.29, g.b * 0.22, 0.0034, 0.05, -2, 0.97]); HAZE[11] = 0.72; DAY.sun.value.copy(sun.color).multiplyScalar(sun.intensity * 0.3); DAY.sky.value.copy(horizon).lerp(skyU.uZenith.value, 0.35).multiplyScalar(0.62);
+      // The sun as good as gone: what light there is comes from the sky
+      // Long, soft shadows out of a wood full of trees: half the detail looks the same and draws much faster
+      const fine = dusk ? 2048 : 4096; if (sun.shadow.mapSize.x !== fine) { sun.shadow.mapSize.set(fine, fine); sun.shadow.radius = dusk ? 1.4 : 2.5; sun.shadow.map?.depthTexture?.dispose(); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+      if (dusk) { skyU.uSunCol.value.multiplyScalar(1 - 0.66 * dusk); skyU.uZenith.value.lerp(new THREE.Color().setRGB(0.026, 0.045, 0.115), dusk); horizon.lerp(new THREE.Color().setRGB(0.235, 0.16, 0.17), dusk); }
+      sun.color.copy(skyU.uSunCol.value); sun.intensity = THREE.MathUtils.lerp(4.4, 2.6, low) * (1 - 0.45 * dusk);
+      fog.color.copy(horizon).multiplyScalar(0.74); const g = skyU.uSunCol.value; HAZE.set([sunDir.x, sunDir.y, sunDir.z, g.r * 0.34, g.g * 0.29, g.b * 0.22, 0.0034 * mist, thin, lie, 0.97]); HAZE[11] = 0.72; DAY.sun.value.copy(sun.color).multiplyScalar(sun.intensity * 0.3); DAY.sky.value.copy(horizon).lerp(skyU.uZenith.value, 0.35).multiplyScalar(0.62);
       far.position.copy(far.target.position).addScaledVector(sunDir, 210); far.updateMatrixWorld(); far.target.updateMatrixWorld(); far.shadow.needsUpdate = true;
       skyU.uDisc.value = 0; const old = target; target = pmrem.fromScene(envScene, 0, 0.1, 1000); scene.environment = target.texture; old?.dispose(); skyU.uDisc.value = 1;
-      scene.environmentIntensity = 0.85;
+      scene.environmentIntensity = 0.85 + 0.5 * dusk;
     },
     setMode(m) {
       mode = m; const f = m === 'field';

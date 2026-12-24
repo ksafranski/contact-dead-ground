@@ -98,7 +98,7 @@ export function createRubble({ mesh, each, shapes, pieces, ids, world, debris, c
     for (let i = 0; i < 3 + s.size * 3; i++) fx?.dust(V(s.at.x + rnd(0.7) * s.size, s.at.y + tall * R(0, 0.8), s.at.z + rnd(0.7) * s.size), 0.7 + s.size * 0.55);
   }
   return {
-    set fx(f) { fx = f; },
+    set fx(f) { fx = f; }, /** How many boulders have gone to pieces. */ get broken() { return each.filter((s) => s.gone && s.size >= LEAST).length; },
     /** A plainer shape for those that look small from here. */
     refine(eye) { for (const s of each) swap(s, s.at.distanceTo(eye) > 16 + s.size * 26 ? s.plain : s.fine); },
     /** Throws the smaller stones out of a place, and says where each was. */

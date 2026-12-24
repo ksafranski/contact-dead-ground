@@ -14,12 +14,14 @@ export const TEMPERS = {
   wary: { flinch: 0.95, hide: [1.2, 2.3], stay: [2, 4], near: 14, leap: 0.3, rally: [1.2, 2.2] },
 };
 const RUN = 4.7, LOOK = 13, RUSHES = 2, SIDES = [1, -1]; // RUN: m/s to cover. LOOK: how far he will go for it, m. RUSHES: how many may charge at a time
-export const FAR = 32, LOB = 54, STEP = 19; // FAR: from further off than this, m, only a launcher or a rifle does any good, so they keep out of sight and work their way in. LOB: how far the launcher carries. STEP: how far they look for the next cover when they do
+export const FAR = 32, LOB = 54, LONG = 85, STEP = 19; // FAR: from further off than this, m, only a launcher or a rifle does any good, so they keep out of sight and work their way in. LOB: how far the launcher carries. LONG: how far a rifle does. STEP: how far they look for the next cover when they do
 
-/** squad: { men, random }. groundAt and collide as for characters. around(x, z, r): solid things nearby. ruins() and combat() as for the squad. */
-export function createTactics({ men, random, groundAt, collide, around, ruins, combat }) {
+/** squad: { men, random }. groundAt and collide as for characters. around(x, z, r): solid things nearby. waterAt: as for characters. ruins() and combat() as for the squad. */
+export function createTactics({ men, random, groundAt, collide, waterAt = () => -Infinity, around, ruins, combat }) {
   const between = ([a, b]) => lerp(a, b, random()), at = (m) => m.inst.object.position, a = new THREE.Vector3(), b = new THREE.Vector3();
   const flat = (p, q) => Math.hypot(p.x - q.x, p.z - q.z), clear = (x, y, z, eye) => combat().clear(a.set(x, y, z), b.copy(eye));
+  /** From how far off his gun is no use, and he had better get closer. */
+  const reachOf = (m) => (m.post.weapon === 'rifle' ? LONG - 6 : FAR);
   const eyeOf = (foe) => foe.inst.core().setY(foe.inst.core().y + 0.3);
   /** Whether there is room to stand somewhere, on much the same level. */
   const roomy = (x, z, y, r = 0.36) => { const h = groundAt(x, z, y + 0.42); if (Math.abs(h - y) > 0.9) return false; const [u, v] = collide(x, z, r, h); return Math.hypot(u - x, v - z) < 0.02; };
@@ -36,7 +38,7 @@ export function createTactics({ men, random, groundAt, collide, around, ruins, c
   }
   /** The best place for him to get behind, or null: { x, z, y, peek }. haste: under fire, so the nearest will do. nearer: on his way in, so it has to be closer to the enemy than he is now. */
   function findCover(m, foe, haste, nearer = false) {
-    const p = at(m), t = foe.inst.object.position, eye = eyeOf(foe), temper = TEMPERS[m.temper], now = flat(p, t), reach = nearer ? STEP : LOOK, hold = nearer ? Math.max(m.post.hold, now - 13) : now > FAR ? now : m.post.hold, list = [], seen = new Set(), from = ruins().wayTo(p.x, p.z, reach * 1.5);
+    const p = at(m), t = foe.inst.object.position, eye = eyeOf(foe), temper = TEMPERS[m.temper], now = flat(p, t), reach = nearer ? STEP : LOOK, hold = nearer ? Math.max(m.post.hold, now - 13) : now > reachOf(m) ? now : m.post.weapon === 'rifle' ? now : m.post.hold, list = [], seen = new Set(), from = ruins().wayTo(p.x, p.z, reach * 1.5);
     const fuel = [...around(p.x, p.z, reach)].filter((s) => s.barrel); // not the best thing to shelter beside
     const others = men.filter((o) => o !== m && o.alive).map((o) => o.act?.spot ?? at(o)), bearing = (q) => Math.atan2(q.x - t.x, q.z - t.z);
     for (const s of [...around(p.x, p.z, reach)]) {
@@ -44,7 +46,7 @@ export function createTactics({ men, random, groundAt, collide, around, ruins, c
       const ax = s.x - t.x, az = s.z - t.z, n = Math.hypot(ax, az) || 1, ux = ax / n, uz = az / n;
       const thick = s.kind === 'block' ? Math.min(s.hx / Math.max(1e-3, Math.abs(s.c * ux - s.s * uz)), s.hz / Math.max(1e-3, Math.abs(s.s * ux + s.c * uz))) : s.kind === 'post' ? s.r : s.reach * 0.8;
       const [x, z] = collide(s.x + ux * (thick + 0.5), s.z + uz * (thick + 0.5), 0.42, groundAt(s.x, s.z)), key = `${Math.round(x / 0.7)},${Math.round(z / 0.7)}`; if (seen.has(key)) continue; seen.add(key);
-      const spot = { x, z, y: groundAt(x, z) }, off = flat(spot, t); if (off < 5 || (nearer && off > now - 4) || others.some((o) => flat(o, spot) < 1.7)) continue;
+      const spot = { x, z, y: groundAt(x, z) }, off = flat(spot, t); if (off < 5 || (nearer && off > now - 4) || waterAt(x, z) > spot.y + 0.35 || others.some((o) => flat(o, spot) < 1.7)) continue;
       if (flat(spot, p) < 1.3 && m.spent) continue; // time to go somewhere else
       const run = flat(spot, p), side = Math.min(1.2, ...others.map((o) => Math.abs(Math.atan2(Math.sin(bearing(o) - bearing(spot)), Math.cos(bearing(o) - bearing(spot))))));
       // Running across in front of the enemy, or toward him, is the last thing he wants when he is under fire
@@ -81,9 +83,9 @@ export function createTactics({ men, random, groundAt, collide, around, ruins, c
   function decide(m, foe) {
     if (!turn(m)) return;
     const d = flat(at(m), foe.inst.object.position), rushing = men.filter((o) => o !== m && o.alive && o.act?.kind === 'rush').length;
-    if (d > FAR) return closeIn(m, foe);
+    if (d > reachOf(m)) return closeIn(m, foe);
     if (m.temper === 'bold' && m.bide <= 0 && rushing < RUSHES && d < 40) return begin(m, 'rush', { most: 8 + random() * 5, dash: 1.2 + random() * 1.1, veer: 0, side: random() < 0.5 ? 1 : -1, turn: 1 });
-    if (d < 45 && takeCover(m, foe)) return;
+    if ((d < 45 || m.post.weapon === 'rifle') && takeCover(m, foe)) return;
     begin(m, 'stand', { most: 1.8 + random() * 1.8, side: random() < 0.5 ? 1 : -1, turn: 0.4 + random() });
   }
   /** Gun up and on him. */
@@ -108,7 +110,7 @@ export function createTactics({ men, random, groundAt, collide, around, ruins, c
       // Found out: somewhere else, quickly, or fight it out
       if (act.seen > 1 || d < 4) { if (!turn(m)) return; m.spent = true; if (m.temper === 'bold' && m.bide <= 0) return decide(m, foe); if (!takeCover(m, foe, true)) begin(m, 'stand', { most: 1.6, side: 1, turn: 0.5 }); return; }
       if (act.t < act.wait) return;
-      const glance = d > FAR && m.post.weapon !== 'launcher'; if (glance && random() < 0.65) return decide(m, foe); // too far off to shoot back: on his way, or a quick look over the top first
+      const glance = d > reachOf(m) && m.post.weapon !== 'launcher'; if (glance && random() < 0.65) return decide(m, foe); // too far off to shoot back: on his way, or a quick look over the top first
       if (m.bursts <= 0 || (m.temper === 'bold' && m.bide <= 0)) { m.spent = true; decide(m, foe); if (m.act !== act) return; }
       const way = (spot.peek = peek(spot.x, spot.y, spot.z, eyeOf(foe))); if (!way) { m.blind++; m.bursts = 0; act.wait = act.t + 0.6; return; }
       m.next = Math.max(m.next, 0.3 + random() * 0.3); m.left = 0; begin(m, 'peek', { spot, way, fired: false, glance: glance ? 0.8 + random() * 0.7 : 0 });
@@ -122,7 +124,7 @@ export function createTactics({ men, random, groundAt, collide, around, ruins, c
       if (off < 0.5 && inst.gait.ducked < 0.5 && shoot()) act.fired = true;
       if (act.glance && act.t > act.glance) { m.bursts--; return begin(m, 'hide', { spot, wait: 0.5 + random() * 1.5 }); }
       act.dark = m.sight ? 0 : (act.dark ?? 0) + dt; if (act.dark > 1.3 && !act.fired) { m.blind++; m.bursts = 0; return begin(m, 'hide', { spot, wait: 0.3 + random() * 0.5 }); } // nobody to be seen from here
-      if ((act.fired && !m.left && (act.done = (act.done ?? 0) + dt) > 0.35) || act.t > 3.4) { if (act.fired) m.blind = 0; m.bursts--; begin(m, 'hide', { spot, wait: between(TEMPERS[m.temper].hide) }); }
+      if ((act.fired && !m.left && (act.done = (act.done ?? 0) + dt) > 0.35) || act.t > (m.post.weapon === 'rifle' ? 5 : 3.4)) { if (act.fired) m.blind = 0; m.bursts--; begin(m, 'hide', { spot, wait: between(TEMPERS[m.temper].hide) }); }
     },
     // In by bounds: a run with the gun held across him, then a few steps slow and steady with it up, shooting, and off again
     rush(m, dt, { foe, t, c, d, walk, shoot, toward }) {
@@ -139,8 +141,9 @@ export function createTactics({ men, random, groundAt, collide, around, ruins, c
     },
     stand(m, dt, { foe, t, c, d, walk, shoot, toward }) {
       const { act, inst } = m, p = at(m); if (act.t > act.most) return decide(m, foe);
-      const far = d > m.post.hold + 9 || !m.sight; aim(m, c, d); inst.gait.duck = 0.12; shoot();
+      const far = (d > m.post.hold + 9 && m.post.weapon !== 'rifle') || !m.sight; aim(m, c, d); inst.gait.duck = 0.12; shoot();
       if (far) { const [nx, nz] = toward(p, t); return walk(m, dt, nx - p.x, nz - p.z, d > m.post.hold + 14 ? 3.6 : 2.6); }
+      if (m.post.weapon === 'rifle' && d > 14) return inst.gait.go(0, 0); // steady, with the scope on you
       circle(m, dt, t, d, Math.max(4.5, m.post.hold - 3), 1.5);
     },
     dodge(m, dt, { foe, c, d, shoot }) {
@@ -217,7 +220,7 @@ export function createTactics({ men, random, groundAt, collide, around, ruins, c
   return {
     alarm, next() { tick++; },
     /** One of them is down. The last man left stops waiting for the others and comes out to fight. */
-    lost() { const left = men.filter((m) => m.alive); if (left.length === 1) { const [m] = left; m.temper = m.post.weapon === 'launcher' ? 'steady' : 'bold'; m.bide = 2 + random() * 3; } },
+    lost() { const left = men.filter((m) => m.alive); if (left.length === 1) { const [m] = left; m.temper = m.post.weapon === 'launcher' || m.post.weapon === 'rifle' ? 'steady' : 'bold'; m.bide = 2 + random() * 3; } },
     /** He joins the fight. Those who charge give the rest a moment first. */
     join(m) { m.bide = m.temper === 'bold' ? 0.6 + random() * 3.5 : 0; m.act = null; m.due = m.shy = m.eyed = 0; m.shaken = m.spent = false; m.bursts = 1; m.blind = 0; m.held = random() < 0.6 ? 1 : 0; },
     leave(m) { m.act = null; m.inst.gait.duck = 0; m.inst.gait.haste = 1; m.inst.gait.watch = null; },

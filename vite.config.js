@@ -25,5 +25,6 @@ const saveSettings = {
 export default defineConfig({
   plugins: [saveSettings],
   server: { port: 5180, strictPort: true, watch: { ignored: ['**/asset-settings.json'] } },
-  build: { chunkSizeWarningLimit: 1500 },
+  // Two pages: the game at /, and the workshop it is made in at /stage
+  build: { chunkSizeWarningLimit: 1500, rolldownOptions: { input: { index: 'index.html', stage: 'stage.html' } } },
 });

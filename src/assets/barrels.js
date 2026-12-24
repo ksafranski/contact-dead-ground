@@ -5,22 +5,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, rng, noise3 } from '../kit/noise.js';
 import { patch } from '../kit/materials.js';
 import { rockSolid, post } from '../kit/world.js';
-import { SITE, fromCamp } from './ruins.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TAU = Math.PI * 2;
 const R = 0.29, H = 0.44; // radius and half height, m: a 200 liter drum
 /** Damage before one catches fire, and before it goes up at once. A pistol round does 24, a shotgun close by about 100. BURN: how long it burns, s. */
 const CATCH = 40, BURST = 95, BURN = [2.2, 3.2];
-/** Camp coordinates (ruins.js; the gate is at z = 6), which way each is turned, and whether it is lying down. */
-const PLACES = [
-  [3.15, 6.74, 0.4], [3.8, 6.86, 2.6], // by the wall, right of the gate
-  [6.3, 3.9, 1.2], [6.55, 3.25, 4], // inside, the low wall
-  [2.6, -5.1, 0.2], [3.23, -5.2, 3.1], [2.98, -4.6, 5], // against the back wall
-  [8.45, -1.55, 2.2], [8.5, -0.9, 5.5], // outside, to the east
-  [-6.6, 1.3, 0.9], // inside, to the west
-  [-4.2, 8.5, 0.7, { lying: true }], // rolled away from the gate
-];
-
 // ── Shapes ────────────────────────────────────────────────────────────────
 /** A surface from rows of points, each row once round (closed) or edge to edge. at(i, j) gives [x, y, z, edge, soot]. */
 function weave(rows, cols, at, closed = true) {
@@ -82,8 +71,9 @@ function label() {
   x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#1d1512'; x.font = '700 58px "Barlow Condensed", "Arial Narrow", Impact, sans-serif'; x.textAlign = 'center'; x.fillText('FUEL', 128, 76); x.font = '600 26px "Barlow Condensed", "Arial Narrow", sans-serif'; x.fillText('200 L', 128, 108);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
+let warning = null; // painted once, whatever map is up
 const steel = () => patch(new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0 }), {
-  key: 'drums', uniforms: { uLabel: { value: label() } },
+  key: 'drums', uniforms: { uLabel: { value: (warning ??= label()) } },
   vertexPars: 'attribute vec2 aWear; varying vec3 vP, vON; varying vec2 vWear; varying float vPick;',
   vertex: 'vPick = 0.; \n#ifdef USE_BATCHING\n vPick = fract(float(getIndirectIndex(gl_DrawID)) * .618);\n#endif\n vP = position; vON = normal; vWear = aWear;',
   fragmentPars: 'varying vec3 vP, vON; varying vec2 vWear; varying float vPick; uniform sampler2D uLabel;',
@@ -109,23 +99,28 @@ const steel = () => patch(new THREE.MeshStandardMaterial({ roughness: 0.62, meta
 });
 
 /**
- * groundAt: the bare ground. world: gets a solid for each. debris: carries those that are knocked over. moved(at): one has gone from somewhere or come to rest there.
+ * place: the map, whose `barrels` these are. groundAt: the bare ground. world: gets a solid for each. debris: carries those that are knocked over. moved(at): one has gone from somewhere or come to rest there.
  * Set `fx` to { fuel(p, by), flame(p, v, size), leak(p, v, floor), gone(solid), clang(p, k) }.
  */
-export function buildBarrels({ groundAt, world, debris, moved }) {
+export function buildBarrels({ place, groundAt, world, debris, moved }) {
+  // room: how many there may be at once, when they are laid out afresh for each run (arrange)
+  const { site, fromCamp } = place, PLACES = Array.from({ length: Math.max(place.barrels.length, place.room?.barrels ?? 0) }, (_, i) => place.barrels[i] ?? null);
   const drums = [drum(3), drum(8), drum(14, true)], wrecks = [husk(2), husk(7), lid(4), panel(5, 0.42, 1.5), panel(9, 0.3, 1.1)], all = [...drums, ...wrecks], sum = (f) => all.reduce((n, g) => n + f(g), 0);
   const mesh = new THREE.BatchedMesh(PLACES.length * 5, sum((g) => g.attributes.position.count), sum((g) => g.index.count), steel()), ids = all.map((g) => mesh.addGeometry(g)), m4 = new THREE.Matrix4(), ONE = V(1, 1, 1), tint = new THREE.Color(), any = rng(21), rnd = (n = 1) => (Math.random() * 2 - 1) * n;
   mesh.name = 'barrels'; mesh.castShadow = mesh.receiveShadow = true; mesh.renderOrder = 1; mesh.frustumCulled = false; mesh.sortObjects = false; mesh.userData.triangles = PLACES.length * (drums[0].index.count / 3);
   const ring = (r, y, n) => Array.from({ length: n }, (_, i) => [Math.sin((i / n) * TAU) * r, y, Math.cos((i / n) * TAU) * r]), TOUCH = [...ring(R, -H, 10), ...ring(R, H, 10), ...ring(R, 0, 6)];
   const BLOCK = V(R * 0.86, H, R * 0.86), WRECK = [{ g: [0, 1], half: V(0.27, 0.2, 0.27), points: [...ring(0.29, -0.2, 8), ...ring(0.33, 0.14, 8)], stands: true }, { g: [2], half: V(0.28, 0.05, 0.28), points: [...ring(0.285, 0, 8), ...ring(0.12, 0, 4), [0.285, 0.05, 0], [-0.285, 0.05, 0]] }, { g: [3], half: V(0.24, 0.2, 0.08), points: [-0.2, 0, 0.2].flatMap((y) => [-0.24, 0, 0.24].map((x) => [x, y, x ? -0.03 : 0.05])) }, { g: [4], half: V(0.18, 0.15, 0.06), points: [-0.14, 0, 0.14].flatMap((y) => [-0.18, 0, 0.18].map((x) => [x, y, x ? 0 : 0.05])) }];
   const draw = (o) => mesh.setMatrixAt(o.id, m4.compose(o.p, o.q, ONE)), show = (o, on) => mesh.setVisibleAt(o.id, on);
-  const list = PLACES.map(([cx, cz, yaw, { lying = false } = {}], i) => {
-    const [x, z] = fromCamp(cx, cz), e = 0.2, h = (a, b) => groundAt(x + a, z + b), floor = (h(e, 0) + h(-e, 0) + h(0, e) + h(0, -e)) / 4, lean = new THREE.Quaternion().setFromUnitVectors(UP, V(h(-e, 0) - h(e, 0), 2 * e, h(0, -e) - h(0, e)).normalize()), turn = new THREE.Quaternion().setFromAxisAngle(UP, SITE.yaw + yaw);
-    const shape = lying ? 2 : i % 2, b = { id: mesh.addInstance(ids[shape]), shape, p0: V(x, floor + (lying ? 0.268 : H - 0.012), z), q0: turn.clone().premultiply(lean) };
-    if (lying) b.q0.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI / 2));
-    b.p = b.p0.clone(); b.q = b.q0.clone(); const k = 0.82 + any() * 0.34; tint.setRGB(0.2 * k, 0.034 * k * (0.8 + any() * 0.6), 0.023 * k); mesh.setColorAt(b.id, tint); draw(b);
+  /** Stands one on the ground, or lays it down. */
+  function stand(b, x, z, yaw, lying) {
+    const e = 0.2, h = (a, b) => groundAt(x + a, z + b), floor = (h(e, 0) + h(-e, 0) + h(0, e) + h(0, -e)) / 4, lean = new THREE.Quaternion().setFromUnitVectors(UP, V(h(-e, 0) - h(e, 0), 2 * e, h(0, -e) - h(0, e)).normalize()), turn = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
+    b.shape = lying ? 2 : b.i % 2; mesh.setGeometryIdAt(b.id, ids[b.shape]); b.p0.set(x, floor + (lying ? 0.268 : H - 0.012), z); b.q0.copy(turn).premultiply(lean); if (lying) b.q0.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI / 2)); b.p.copy(b.p0); b.q.copy(b.q0);
+  }
+  const list = PLACES.map((spot, i) => {
+    const b = { i, id: mesh.addInstance(ids[i % 2]), shape: i % 2, p0: V(), q0: new THREE.Quaternion(), p: V(), q: new THREE.Quaternion(), out: !spot }; if (spot) { const [cx, cz, yaw, { lying = false } = {}] = spot; stand(b, ...fromCamp(cx, cz), site.yaw + yaw, lying); } else show(b, false);
+    const k = 0.82 + any() * 0.34; tint.setRGB(0.2 * k, 0.034 * k * (0.8 + any() * 0.6), 0.023 * k); mesh.setColorAt(b.id, tint); draw(b);
     b.bits = WRECK.map((w) => { const kind = w.g[i % w.g.length], o = { ...w, id: mesh.addInstance(ids[drums.length + kind]), shape: wrecks[kind], p: V(), q: new THREE.Quaternion(), solid: null, used: false }; mesh.setColorAt(o.id, tint); draw(o); show(o, false); return o; });
-    return Object.assign(b, { gone: false, body: null, solid: null, worn: 0, lit: false, fuse: 0, by: null, holes: [], wait: 0 });
+    return Object.assign(b, { gone: !spot, body: null, solid: null, worn: 0, lit: false, fuse: 0, by: null, holes: [], wait: 0 });
   });
   const R1 = (a, b) => lerp(a, b, Math.random());
   let fx = null, seen = -1, dirty = false;
@@ -137,7 +132,7 @@ export function buildBarrels({ groundAt, world, debris, moved }) {
     b.solid = world.add(Math.abs(up) > 0.985 ? post(b.p.x, b.p.z, R, b.p.y - H, b.p.y + H, { barrel: b }) : Object.assign(rockSolid(drums[b.shape], m4.compose(b.p, b.q, ONE), 20), { barrel: b, form: { p: b.p, q: b.q, half: BLOCK } }));
     b.solid.wake = () => { if (debris.full) return null; topple(b, V(), V()); return b.body; };
   }
-  for (const b of list) settle(b);
+  for (const b of list) if (!b.out) settle(b);
   function topple(b, v, w, wait = 0) {
     if (b.body) { b.body.v.add(v); b.body.w.add(w); return; } const was = b.p.clone(); drop(b); dirty = true; moved(was);
     b.body = debris.add({ p: b.p, q: b.q, half: BLOCK, solid: true, bounce: 0.14, points: TOUCH, size: ONE, v, w, wait, move: (p, q) => { b.p.copy(p); b.q.copy(q); draw(b); }, land: (speed, p) => fx?.clang(p, clamp(speed / 8)), rest: () => { b.body = null; settle(b); moved(b.p); return b.solid; } });
@@ -197,9 +192,13 @@ export function buildBarrels({ groundAt, world, debris, moved }) {
     },
     /** Lets go of any within r of a place that have lost what they stood on. */
     unsettle(p, r) { for (const b of list) if (b.solid && b.p.distanceTo(p) < r + H && !steady(b)) topple(b, V(), V(rnd(0.3), 0, rnd(0.3))); for (const { bits } of list) for (const o of bits) if (o.used && !o.body && o.p.distanceTo(p) < r + 0.4) toss(o, V(), V(rnd(), 0, rnd())); },
+    /** Lays them out afresh, for a new run: [{ x, z, yaw, lying }], in the world. */
+    arrange(spots) {
+      this.reset(); list.forEach((b, i) => { const s = spots[i]; drop(b); b.out = b.gone = !s; show(b, !!s); if (s) { stand(b, s.x, s.z, s.yaw, !!s.lying); settle(b); } }); seen = -1;
+    },
     /** Puts them all back. Says whether any had been touched. */
     reset() {
-      const was = dirty; for (const b of list) { for (const o of b.bits) { drop(o); o.body = null; if (o.used) show(o, false); o.used = false; } Object.assign(b, { gone: false, body: null, worn: 0, lit: false, fuse: 0, by: null, wait: 0, wet: 0, told: null }); b.holes.length = 0; b.p.copy(b.p0); b.q.copy(b.q0); if (was) { show(b, true); settle(b); } }
+      const was = dirty; for (const b of list) { for (const o of b.bits) { drop(o); o.body = null; if (o.used) show(o, false); o.used = false; } Object.assign(b, { gone: b.out, body: null, worn: 0, lit: false, fuse: 0, by: null, wait: 0, wet: 0, told: null }); b.holes.length = 0; b.p.copy(b.p0); b.q.copy(b.q0); if (was && !b.out) { show(b, true); settle(b); } }
       dirty = false; return was;
     },
     /** version: of the walls, which some may be leaning on. */

@@ -1,8 +1,7 @@
-// What the helmet shows, in one green lettering (scripts/font.mjs) and with nothing behind it but a little shade: shield and health, compass, enemy map, the guns he carries with what is left in them, grenades, the way to the ruins, and where a hit came from.
+// What the helmet shows, in one green lettering (scripts/font.mjs) and with nothing behind it but a little shade: shield and health, compass, enemy map, the guns he carries with what is left in them, grenades, what there is to do and the way to it, and where a hit came from.
 import * as THREE from 'three';
 import { clamp, lerp } from '../kit/noise.js';
 import { GUNS } from '../assets/combat.js';
-import { SITE } from '../assets/ruins.js';
 import { createHelmet } from './helmet.js';
 
 const TAU = Math.PI * 2, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -44,33 +43,39 @@ function survey({ groundAt, dirtAt }) {
   pen.putImageData(out, 0, 0); return { image, size };
 }
 
-/** fight: from createFight. squad(): the enemies, or null. coming(): are they on their way? field(): the ground, or null. */
-export function createHud({ box, helmet, scope, camera, fight, squad, field, coming = () => false }) {
+/**
+ * fight: from createFight. squad(): the enemies, or null. field(): the ground, or null.
+ * task(): what there is to do, as { title, line (one more, smaller), fades (whether that line goes after a while), left and most (how many of what there is to deal with), bar (0 to 1: how far along something is, or null),
+ * cheer: { text, age (s) }, a word on something done well, or null; marks: [{ x, z, up (how far above the ground its sign hangs, m), near (closer than this it goes), sign (whether it shows in the view at all), label }] }. The compass and the map have all the marks.
+ */
+export function createHud({ box, helmet, scope, camera, fight, squad, field, task }) {
   const rim = createHelmet(helmet); scope.innerHTML = SCOPE; const distance = scope.querySelector('output');
   box.innerHTML = `<div id="vitals">${['shield', 'health'].map((id) => `<div class="${id}" role="img">${shape(id)}${cells}<b></b></div>`).join('')}<canvas id="compass"></canvas></div><canvas id="map"></canvas>
     <div id="arms"><p id="news"></p><ol>${`<li>${cells}<b></b></li>`.repeat(3)}</ol><div id="bombs">${shape('grenade').repeat(fight.pockets)}</div></div>
-    <div id="order"><strong></strong><p>${'<i></i>'.repeat(5)}</p><span></span></div><div id="goal"><b></b><output></output></div><div id="struck"></div><p id="hint" class="note" hidden></p><p id="take" class="note" hidden><b></b><span></span></p>`;
+    <div id="order"><strong></strong><p></p><div id="along" class="cells"><i></i><i></i></div><span></span></div><div id="goals"></div><div id="struck"></div><p id="cheer" class="note"></p><p id="hint" class="note" hidden></p><p id="take" class="note" hidden><b></b><span></span></p>`;
   const $ = (s) => box.querySelector(s), all = (s) => [...box.querySelectorAll(s)], dpr = Math.min(devicePixelRatio, 2), ratio = (c, w, h) => { c.width = w * dpr; c.height = h * dpr; c.style.width = `${w}px`; c.style.height = `${h}px`; const p = c.getContext('2d'); p.scale(dpr, dpr); return p; };
   const strip = ratio($('#compass'), WIDE, HIGH), map = ratio($('#map'), MAP, MAP), vitals = $('#vitals'), [shield, health] = ['Shield', 'Health'].map((name) => { const row = $(`.${name.toLowerCase()}`), bar = gauge(row.querySelector('.cells')), count = row.querySelector('b'); return (v) => { bar(v); const n = `${Math.ceil(clamp(v) * 100)}`; if (count.textContent !== n) { count.textContent = n; row.setAttribute('aria-label', `${name} ${n}`); } }; });
   const slots = all('#arms li').map((row) => ({ row, id: null, bar: gauge(row.querySelector('.cells')), count: row.querySelector('b') })), bombs = $('#bombs'), pins = all('#bombs svg'), news = $('#news');
-  const [order, tally, note] = $('#order').children, goal = $('#goal'), far = goal.querySelector('output'), struck = $('#struck'), hint = $('#hint'), take = $('#take'), [takeKey, takeWhat] = take.children;
+  const [order, tally, along, note] = $('#order').children, goals = $('#goals'), signs = [], progress = gauge(along), struck = $('#struck'), hint = $('#hint'), cheer = $('#cheer'), take = $('#take'), [takeKey, takeWhat] = take.children;
   const text = (node, v) => { if (node.textContent !== v) node.textContent = v; };
   const spot = new THREE.Vector3(), gate = new THREE.Vector3();
   /** The stones still standing, from above, redrawn when some of them come down. */
   const plan = { of: null, image: Object.assign(document.createElement('canvas'), { width: 288, height: 288 }), size: 26 };
   function drawPlan(ruins) {
-    const now = `${ruins.version}${ruins.object.uuid}`; if (plan.of === now) return; plan.of = now;
-    const pen = plan.image.getContext('2d'), k = 288 / plan.size; pen.setTransform(1, 0, 0, 1, 0, 0); pen.clearRect(0, 0, 288, 288); pen.setTransform(k, 0, 0, k, 144 - SITE.x * k, 144 - SITE.z * k); pen.fillStyle = `rgb(${INK})`;
+    const now = `${ruins.version}${ruins.object.uuid}`; if (plan.of === now) return; plan.of = now; const { site } = field().place; plan.size = field().place.plan ?? 26;
+    const pen = plan.image.getContext('2d'), k = 288 / plan.size; pen.setTransform(1, 0, 0, 1, 0, 0); pen.clearRect(0, 0, 288, 288); pen.setTransform(k, 0, 0, k, 144 - site.x * k, 144 - site.z * k); pen.fillStyle = `rgb(${INK})`;
     for (const { solid: b, part } of ruins.stones) { if (!b || b.low - ruins.base > 0.5 || b.top - ruins.base < 0.42) continue; pen.save(); if (b.kind === 'post') { pen.beginPath(); pen.arc(b.x, b.z, b.r + 0.05, 0, TAU); pen.fill(); } else if (b.kind === 'rock') { pen.beginPath(); pen.arc(b.x, b.z, b.reach * 0.75, 0, TAU); pen.fill(); } else { pen.transform(b.c, -b.s, b.s, b.c, b.x, b.z); pen.fillRect(-b.hx - 0.06, -b.hz - 0.06, b.hx * 2 + 0.12, b.hz * 2 + 0.12); } pen.restore(); }
   }
-  // The marker over the ruins stays below the panel at the top. Measured again when the window changes
+  // Signs in the view stay below the panel at the top. Measured again when the window changes
   let clear = 0; const measure = () => { const r = vitals.getBoundingClientRect(); clear = r.height ? r.bottom + 36 : 0; }; addEventListener('resize', () => { clear = 0; });
   let land = null, landOf = null, range = 70, able = 0, since = 0, turn = 0, lift = 0, was = null, skip = 0;
   strip.font = `15px ${FONT}`; strip.textAlign = 'center';
   /** Fine lines across the map, like a screen's. */
   const rows = (() => { const c = Object.assign(document.createElement('canvas'), { width: 1, height: 3 }), p = c.getContext('2d'); p.fillStyle = 'rgba(0,0,0,.3)'; p.fillRect(0, 0, 1, 1); return map.createPattern(c, 'repeat'); })();
 
-  function drawCompass(yaw, me) {
+  const river = { of: null, path: null }; // one too wide to be missed is on the map
+
+  function drawCompass(yaw, me, marks) {
     const facing = Math.PI - yaw, px = WIDE / (Math.PI * 0.62), at = (b) => WIDE / 2 + wrap(b - facing) * px;
     strip.clearRect(0, 0, WIDE, HIGH);
     const fade = (x) => clamp((WIDE / 2 - Math.abs(x - WIDE / 2)) / 60);
@@ -80,12 +85,12 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, com
       if (main) strip.fillText(POINTS[k / 3], x, 27); strip.fillRect(x - 0.75, 0, 1.5, main ? 10 : 5);
     }
     strip.fillStyle = `rgb(${INK})`; strip.beginPath(); strip.moveTo(WIDE / 2 - 5, 0); strip.lineTo(WIDE / 2 + 5, 0); strip.lineTo(WIDE / 2, 7); strip.fill();
-    // The way to the ruins, held at the end of the strip when it is out of sight
-    const off = clamp(wrap(Math.atan2(SITE.x - me.x, -(SITE.z - me.z)) - facing), -0.92, 0.92), x = WIDE / 2 + off * px;
-    strip.beginPath(); strip.moveTo(x, 4); strip.lineTo(x + 5, 9.5); strip.lineTo(x, 15); strip.lineTo(x - 5, 9.5); strip.closePath(); strip.lineWidth = 3; strip.strokeStyle = 'rgba(2,16,8,.75)'; strip.stroke(); strip.fillStyle = AMBER; strip.fill();
+    // The way to each thing there is to do, held at the end of the strip when it is out of sight
+    for (const m of marks) { const off = clamp(wrap(Math.atan2(m.x - me.x, -(m.z - me.z)) - facing), -0.92, 0.92), x = WIDE / 2 + off * px;
+    strip.beginPath(); strip.moveTo(x, 4); strip.lineTo(x + 5, 9.5); strip.lineTo(x, 15); strip.lineTo(x - 5, 9.5); strip.closePath(); strip.lineWidth = 3; strip.strokeStyle = 'rgba(2,16,8,.75)'; strip.stroke(); strip.fillStyle = AMBER; strip.fill(); }
   }
 
-  function drawMap(yaw, me, men) {
+  function drawMap(yaw, me, men, marks) {
     const R = MAP / 2, s = (R - 6) / range, c = Math.cos(yaw), n = Math.sin(yaw);
     // Facing up: the world is turned so that straight ahead is the top
     const to = (x, z) => { x -= me.x; z -= me.z; return [R + (-c * x + n * z) * s, R - (n * x + c * z) * s]; };
@@ -93,13 +98,15 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, com
     map.fillStyle = DARK; map.fillRect(0, 0, MAP, MAP);
     map.save(); map.translate(R, R); map.transform(-c * s, -n * s, n * s, -c * s, 0, 0); map.translate(-me.x, -me.z); map.globalAlpha = 0.9;
     if (land) map.drawImage(land.image, -land.size / 2, -land.size / 2, land.size, land.size);
-    map.globalAlpha = 0.85; const { ruins } = field() ?? {}; if (ruins) { drawPlan(ruins); map.drawImage(plan.image, SITE.x - plan.size / 2, SITE.z - plan.size / 2, plan.size, plan.size); } map.globalAlpha = 1;
+    const { course, place } = field() ?? {}; if (place?.water) { if (river.of !== course) { river.of = course; river.path = new Path2D(); course.line.forEach((p, i) => { if (i % 5 === 0) river.path.lineTo(p.x, p.z); }); } map.globalAlpha = 1; map.strokeStyle = `rgba(${INK},.2)`; map.lineWidth = course.line[0].w * 2 + 0.6; map.lineJoin = 'round'; map.stroke(river.path); }
+    map.globalAlpha = 0.85; const { ruins } = field() ?? {}; if (ruins) { drawPlan(ruins); const { site } = field().place; map.drawImage(plan.image, site.x - plan.size / 2, site.z - plan.size / 2, plan.size, plan.size); } map.globalAlpha = 1;
     // A grid on the ground, 20 m to a square
     map.strokeStyle = `rgba(${INK},.13)`; map.lineWidth = 1 / s; map.beginPath(); for (let k = Math.ceil(-range / 20); k <= range / 20; k++) { const gx = (Math.round(me.x / 20) + k) * 20, gz = (Math.round(me.z / 20) + k) * 20; map.moveTo(gx, me.z - range); map.lineTo(gx, me.z + range); map.moveTo(me.x - range, gz); map.lineTo(me.x + range, gz); } map.stroke();
     map.restore(); map.fillStyle = rows; map.fillRect(0, 0, MAP, MAP);
     // What is in view
     const wide = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect); map.fillStyle = `rgba(${INK},.1)`; map.beginPath(); map.moveTo(R, R); map.arc(R, R, R, -Math.PI / 2 - wide, -Math.PI / 2 + wide); map.fill();
     map.strokeStyle = `rgba(${INK},.3)`; map.lineWidth = 1; map.beginPath(); map.arc(R, R, R / 2, 0, TAU); map.stroke();
+    for (const m of marks) if (m.plot) { let [x, y] = to(m.x, m.z); const dx = x - R, dy = y - R, d = Math.hypot(dx, dy); if (d > R - 11) { x = R + (dx / d) * (R - 11); y = R + (dy / d) * (R - 11); } map.beginPath(); map.moveTo(x, y - 6); map.lineTo(x + 6, y); map.lineTo(x, y + 6); map.lineTo(x - 6, y); map.closePath(); map.lineWidth = 3; map.strokeStyle = 'rgba(3,14,8,.9)'; map.stroke(); map.fillStyle = AMBER; map.fill(); }
     for (const m of men) {
       const p = m.inst.object.position; let [x, y] = to(p.x, p.z); const dx = x - R, dy = y - R, d = Math.hypot(dx, dy), out = d > R - 11; if (out) { x = R + (dx / d) * (R - 11); y = R + (dy / d) * (R - 11); }
       if (!m.alive) { if (!out) { map.strokeStyle = `rgba(${INK},.5)`; map.lineWidth = 1.5; map.beginPath(); map.moveTo(x - 3, y - 3); map.lineTo(x + 3, y + 3); map.moveTo(x + 3, y - 3); map.lineTo(x - 3, y + 3); map.stroke(); } continue; }
@@ -132,11 +139,13 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, com
   }
 
   return {
+    /** How knocked about the visor is; see helmet.js. */
+    visor(look) { rim.look = look; }, /** Draws the helmet's rim without the rest, for a menu. */ rim() { rim.draw(); helmet.style.transform = ''; },
     /** yaw, pitch: where he looks. first: through his eyes, so the helmet shows. through: how far he is into the rifle's scope, 0 to 1. sticks: playing with a controller. */
     update(dt, { on, first, yaw, pitch, through = 0, sticks = false }) {
       scope.hidden = !through; helmet.classList.toggle('scoped', through > 0.5); box.hidden = !on; helmet.hidden = !(on && first); if (!on) return void (scope.hidden = true);
       const { player } = fight, { inst } = player; if (!inst) return void (box.hidden = helmet.hidden = true);
-      const me = inst.object.position, men = squad()?.men ?? [], ground = field(), left = men.filter((m) => m.alive).length;
+      const me = inst.object.position, men = squad()?.men ?? [], ground = field(), now = task(), { marks, left, most } = now;
       // The helmet lags a touch behind a turn of the head, and rocks with a hit
       if (was && dt > 0) { const k = 1 - Math.exp(-dt * 10); turn += (clamp(wrap(yaw - was[0]) / dt, -3, 3) - turn) * k; lift += (clamp((pitch - was[1]) / dt, -2, 2) - lift) * k; } was = [yaw, pitch];
       if (first) { rim.draw(); helmet.style.transform = `translate3d(${(-turn * 3.2).toFixed(2)}px, ${(-lift * 3.2 + inst.jarred * 7).toFixed(2)}px, 0)`; }
@@ -146,20 +155,23 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, com
       }
       const { offer } = fight; take.hidden = !offer; if (offer) { text(takeKey, sticks ? 'R1' : 'Q'); text(takeWhat, `Pick up the ${NAMES[offer.id].toLowerCase()}`); }
       if (ground && ground !== landOf) { land = survey(ground); landOf = ground; }
-      const nearest = men.reduce((d, m) => (m.alive ? Math.min(d, Math.hypot(m.inst.object.position.x - me.x, m.inst.object.position.z - me.z)) : d), Infinity), to = clamp((nearest < Infinity ? nearest : Math.hypot(SITE.x - me.x, SITE.z - me.z)) * 1.7, 17, 78);
+      const nearest = men.reduce((d, m) => (m.alive ? Math.min(d, Math.hypot(m.inst.object.position.x - me.x, m.inst.object.position.z - me.z)) : d), Infinity), to = clamp((nearest < Infinity ? nearest : marks.length ? Math.min(...marks.map((m) => Math.hypot(m.x - me.x, m.z - me.z))) : 40) * 1.7, 17, 78);
       range = lerp(range, to, 1 - Math.exp(-dt * 1.2));
-      if ((skip = !skip)) { drawCompass(yaw, me); drawMap(yaw, me, men); } // every other frame is plenty
+      if ((skip = !skip)) { drawCompass(yaw, me, marks); drawMap(yaw, me, men, marks); } // every other frame is plenty
 
       const up = player.alive ? player.shield / fight.most.shield : 0, well = Math.max(0, player.health) / fight.most.health;
       shield(up); health(well); vitals.classList.toggle('down', up <= 0); vitals.classList.toggle('hurt', well < 0.4); drawArms(inst);
-      text(order, !men.length ? 'Highland range' : left ? 'Clear the ruins' : 'Ruins cleared');
-      const line = !men.length ? coming() ? 'The raiders are still loading' : 'Enemies are switched off' : !left ? 'Return to start brings the raiders back' : squad().roused ? 'They are after you' : "They won't fight until you attack"; if (note.textContent !== line) { note.textContent = line; since = 0; } since += dt; note.classList.toggle('past', men.length > 0 && left > 0 && since > NOTE); tally.setAttribute('aria-label', `${left} left`);
-      tally.hidden = !men.length; for (let i = 0; i < 5; i++) tally.children[i].classList.toggle('gone', i >= left);
-      // Marker over the ruins until he is there
-      gate.set(SITE.x, (ground?.groundAt(SITE.x, SITE.z) ?? 0) + 7.4, SITE.z); const d = Math.hypot(SITE.x - me.x, SITE.z - me.z); spot.copy(gate).applyMatrix4(camera.matrixWorldInverse); const ahead = spot.z < -1; spot.copy(gate).project(camera);
-      goal.hidden = !ahead || d < 17 || !left || through > 0.5 || Math.abs(spot.x) > 0.93 || Math.abs(spot.y) > 0.9;
-      if (!clear) measure();
-      if (!goal.hidden) { goal.style.transform = `translate(${((spot.x + 1) / 2) * innerWidth}px, ${Math.max(((1 - spot.y) / 2) * innerHeight, clear)}px)`; text(far, `${Math.round(d)} m`); }
+      text(order, now.title); if (note.textContent !== now.line) { note.textContent = now.line; since = 0; } since += dt; note.classList.toggle('past', !!now.fades && since > NOTE); tally.setAttribute('aria-label', `${left} left`);
+      tally.hidden = !most; while (tally.children.length < most) tally.append(document.createElement('i')); for (let i = 0; i < tally.children.length; i++) { const c = tally.children[i]; c.hidden = i >= most; c.classList.toggle('gone', i >= left); }
+      cheer.style.opacity = now.cheer ? clamp((2.8 - now.cheer.age) / 0.5).toFixed(2) : 0; if (now.cheer) text(cheer, now.cheer.text);
+      along.hidden = !(now.bar > 0); if (now.bar > 0) progress(now.bar);
+      // A sign over each thing there is to do, until he is there
+      if (!clear) measure(); while (signs.length < marks.length) { const sign = Object.assign(document.createElement('div'), { className: 'goal', innerHTML: '<b></b><output></output>' }); goals.append(sign); signs.push({ sign, far: sign.querySelector('output') }); }
+      signs.forEach(({ sign, far }, i) => {
+        const m = marks[i]; if (!m?.sign || through > 0.5) return void (sign.hidden = true); const d = Math.hypot(m.x - me.x, m.z - me.z); gate.set(m.x, (m.y ?? ground?.groundAt(m.x, m.z) ?? 0) + m.up, m.z);
+        spot.copy(gate).applyMatrix4(camera.matrixWorldInverse); const ahead = spot.z < -1; spot.copy(gate).project(camera); sign.hidden = !ahead || d < m.near || Math.abs(spot.x) > 0.93 || Math.abs(spot.y) > 0.9; if (sign.hidden) return;
+        sign.style.transform = `translate(${((spot.x + 1) / 2) * innerWidth}px, ${Math.max(((1 - spot.y) / 2) * innerHeight, clear)}px)`; text(far, m.label ? `${m.label} ${Math.round(d)} m` : `${Math.round(d)} m`);
+      });
       // Something he could climb: shown once he has stood at it a moment
       able = inst.gait.ledge && !inst.gait.climb && player.alive ? able + dt : 0; const { dry } = fight, spent = dry.gun < 1.2 ? `${NAMES[inst.weapon] ?? 'Gun'} empty` : dry.bombs < 1.2 ? 'No grenades left' : ''; hint.hidden = !spent && able < 0.25; if (!hint.hidden) text(hint, spent || 'Jump to climb');
       const { from, age } = fight.blow; struck.style.opacity = age < 1.1 ? (1 - age / 1.1).toFixed(2) : 0; if (age < 1.1) struck.style.transform = `rotate(${yaw - from}rad)`;

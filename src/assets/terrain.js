@@ -4,42 +4,38 @@ import { fbm2, noise2, smooth, lerp, clamp } from '../kit/noise.js';
 import { patch } from '../kit/materials.js';
 import { GLSL_SURF, SURF } from '../kit/textures.js';
 import { createCraters } from './craters.js';
-import { SITE, PATH } from './ruins.js';
 import { createCourse } from './water.js';
 
-/** Ground shape. groundAt(x,z) is what characters stand on; dirtAt is 0 (turf) to 1 (bare soil); course: the burn and its pool. */
-export function makeGround({ hills = 1, dirt = 0.5 } = {}) {
+/** Ground shape, for a map (see maps/). groundAt(x,z) is what characters stand on; dirtAt is 0 (turf) to 1 (bare soil); course: the burn and its pool. */
+export function makeGround({ hills = 1, dirt = 0.5 }, place) {
+  const { site, land } = place, [ax, az, bx, bz, cx, cz] = land.shift;
   const trackX = (z) => 0.9 + Math.sin(z * 0.085 + 0.4) * 3.4 - Math.sin(0.4) * 3.4 + Math.sin(z * 0.21) * 0.8;
-  const track = (x, z) => 1 - smooth(0.5, 1.75, Math.abs(x - trackX(z)) + (fbm2(x * 0.8, z * 0.8, 3) - 0.5) * 1.8);
-  // The path up to the ruins, and the level shelf they stand on
-  const trail = (x, z) => {
-    let d = Infinity;
-    for (let i = 1; i < PATH.length; i++) { const [ax, az] = PATH[i - 1], [bx, bz] = PATH[i], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); }
-    return d > 4 ? 0 : 1 - smooth(0.4, 1.5, d + (fbm2(x * 0.8, z * 0.8, 3) - 0.5) * 1.8);
-  };
-  const shelf = (x, z) => 1 - smooth(SITE.level, SITE.fade, Math.hypot(x - SITE.x, z - SITE.z));
+  const track = (x, z) => (land.track ? 1 - smooth(0.5, 1.75, Math.abs(x - trackX(z)) + (fbm2(x * 0.8, z * 0.8, 3) - 0.5) * 1.8) : 0);
+  // The paths, and the level shelf the buildings stand on
+  const trail = (x, z) => { const d = place.offPath(x, z); return d > 4 ? 0 : 1 - smooth(0.4, 1.5, d + (fbm2(x * 0.8, z * 0.8, 3) - 0.5) * 1.8); };
+  const shelf = (x, z) => 1 - smooth(site.level, site.fade, Math.hypot(x - site.x, z - site.z));
   const wild = (x, z) => {
-    const r = Math.hypot(x, z), open = smooth(3, 46, r);
-    let h = (fbm2(x * 0.0135 + 40.2, z * 0.0135 + 11.7, 4) - 0.44) * 44 * hills * open;
-    h += (fbm2(x * 0.05 + 7, z * 0.05 + 3, 3) - 0.5) * 6.5 * hills * (0.35 + 0.65 * open);
-    h += smooth(75, 180, r) * 24 * hills * (0.35 + fbm2(x * 0.02 + 90, z * 0.02, 3));
+    const r = Math.hypot(x, z), open = smooth(...land.open, r);
+    let h = (fbm2(x * 0.0135 + ax, z * 0.0135 + az, 4) - 0.44) * land.rolling * hills * open;
+    h += (fbm2(x * 0.05 + bx, z * 0.05 + bz, 3) - 0.5) * land.bumps * hills * (0.35 + 0.65 * open);
+    h += smooth(75, 180, r) * land.rim * hills * (0.35 + fbm2(x * 0.02 + cx, z * 0.02 + cz, 3));
     h += (fbm2(x * 0.7, z * 0.7, 3) - 0.5) * 0.2 + (noise2(x * 3.1, z * 3.1) - 0.5) * 0.025;
-    return h - Math.max(track(x, z), trail(x, z)) * 0.1;
+    if (land.shape) h = land.shape(h, x, z); return h - Math.max(track(x, z), trail(x, z)) * 0.1;
   };
-  const level = wild(SITE.x, SITE.z), raw = (x, z) => { const h = wild(x, z), k = shelf(x, z); return k ? lerp(h, level + (h - level) * 0.03, k) : h; };
-  const zero = raw(0, 0), natural = (x, z) => raw(x, z) - zero, course = createCourse(natural);
+  const level = wild(site.x, site.z), raw = (x, z) => { const h = wild(x, z), k = shelf(x, z); return k ? lerp(h, level + (h - level) * 0.03, k) : h; };
+  const zero = raw(0, 0), natural = (x, z) => raw(x, z) - zero, course = createCourse(natural, place);
   return {
-    course, groundAt: (x, z) => course.carve(x, z, natural(x, z)),
+    course, mid: place.mid, groundAt: (x, z) => course.carve(x, z, natural(x, z)),
     dirtAt: (x, z) => {
       const patches = smooth(0.72 - dirt * 0.26, 0.8 - dirt * 0.26, fbm2(x * 0.11 + 31, z * 0.11 + 5, 4) - 0.07 * smooth(25, 80, Math.hypot(x, z)));
-      const worn = (1 - smooth(7.5, 12.5, Math.hypot(x - SITE.x, z - SITE.z) + (fbm2(x * 0.35, z * 0.35, 3) - 0.5) * 7)) * 0.9;
+      const worn = (1 - smooth(...site.worn, Math.hypot(x - site.x, z - site.z) + (fbm2(x * 0.35, z * 0.35, 3) - 0.5) * 7)) * 0.9;
       return clamp(Math.max(Math.max(track(x, z), trail(x, z)) * smooth(0, 0.15, dirt), patches, worn));
     },
   };
 }
 
 // Even cells over the part that is played on, growing toward the hills
-const MID = [12, -26], CELL = 0.365, DENSE = 170, OUT = 54, GROW = 1.068, HALF = DENSE + OUT, S = HALF * 2 + 1, NEAR = DENSE * CELL, TILE = 32, STEPS = [1, 2, 4, 8];
+const CELL = 0.365, DENSE = 170, OUT = 54, GROW = 1.068, HALF = DENSE + OUT, S = HALF * 2 + 1, NEAR = DENSE * CELL, TILE = 32, STEPS = [1, 2, 4, 8];
 const at = (k) => { const a = Math.abs(k) - DENSE; return a <= 0 ? k * CELL : Math.sign(k) * (NEAR + (CELL * GROW * (GROW ** a - 1)) / (GROW - 1)); };
 const AT = Float64Array.from({ length: S }, (_, i) => at(i - HALF));
 /** Which cell a coordinate (from the middle) falls in, and how far across it. */
@@ -50,7 +46,7 @@ function cell(v) {
 }
 
 /** trees: [{ x, z, s }], for the litter under them. Returns { mesh, surfaceAt, chart, craters }. */
-export function buildTerrain({ groundAt, dirtAt, course }, trees = []) {
+export function buildTerrain({ groundAt, dirtAt, course, mid: MID }, trees = []) {
   const pos = new Float32Array(S * S * 3), nor = new Float32Array(S * S * 3), mix = new Float32Array(S * S * 4);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const k = i + j * S, x = MID[0] + AT[i], z = MID[1] + AT[j], h = groundAt(x, z); pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z;
@@ -109,6 +105,7 @@ export function buildTerrain({ groundAt, dirtAt, course }, trees = []) {
       float tuft = (1. - soil) * (1. - bed) * (1. - under) * (1. - rocky); cavity = mix(1., s.o, .85) * mix(1., .72, tuft * (1. - smoothstep(10., 40., dist)));
       if (hurt) { base = mix(base, vec3(.013, .0115, .0105) * (.5 + 1.5 * s.h), scar.y * .94); base = mix(base, vec3(.195, .187, .176) * (.5 + .9 * speck.z), scar.z * .55 * smoothstep(.25, .6, s.h)); rough = mix(rough, .97, max(scar.y, scar.z)); cavity *= 1. - .5 * scar.w; } bent = b3;`,
   });
+  Object.assign(mat.defines, { SHADOW_OFF: '-.6', SHADOW_OFF_FAR: '.25' }); // shadows start right where a thing meets the ground (kit/light.js). Below nothing: looked up a little under the surface, or light shows in a line along the foot of a stone
   // In squares, each drawn coarser the farther off it is. Edges keep every point, so squares of different fineness always meet
   const mesh = new THREE.Group(), tiles = [], all = []; mesh.name = 'terrain';
   for (let tj = 0; tj < S - 1; tj += TILE) for (let ti = 0; ti < S - 1; ti += TILE) {
@@ -125,8 +122,9 @@ export function buildTerrain({ groundAt, dirtAt, course }, trees = []) {
     });
     const m = new THREE.Mesh(levels[0], mat); m.receiveShadow = true; m.renderOrder = 3; mesh.add(m); tiles.push({ m, levels, ball, whole: false, size: Math.max(AT[ti + TILE] - AT[ti], AT[tj + TILE] - AT[tj]) / TILE }); // drawn after everything standing on it, so ground that is covered costs nothing
   }
-  /** What the hills cast their long shadows with. */
-  const hills = new THREE.Mesh(shape(all), mat); hills.castShadow = true; hills.layers.set(1); hills.frustumCulled = false; hills.userData.fixed = true;
+  /** What the hills cast their long shadows with. Let down a little where the cells are big (LOW of what they are bigger by), or with the sun low each one shades the next, in stripes. */
+  const LOW = 0.3, cast = shape(all), low = pos.slice(); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) low[(i + j * S) * 3 + 1] -= LOW * (Math.max(AT[Math.min(i + 1, S - 1)] - AT[Math.min(i, S - 2)], AT[Math.min(j + 1, S - 1)] - AT[Math.min(j, S - 2)]) - CELL);
+  cast.setAttribute('position', new THREE.BufferAttribute(low, 3)); const hills = new THREE.Mesh(cast, mat); hills.castShadow = true; hills.layers.set(1); hills.frustumCulled = false; hills.userData.fixed = true;
   const update = (eye) => { for (const { m, levels, ball, size, whole } of tiles) { const k = whole ? 0 : ((eye.distanceTo(ball.center) - ball.radius) * 0.022) / size; m.geometry = levels[k < 2 ? 0 : k < 4 ? 1 : k < 8 ? 2 : 3]; } };
 
   // What the grass needs to know, on the same grid: height, how thick, how dry, how damp
@@ -141,5 +139,6 @@ export function buildTerrain({ groundAt, dirtAt, course }, trees = []) {
   const chart = { texture, x: MID[0], z: MID[1], size: n * CELL }; craters = createCraters({ S, AT, MID, cell, bare, share, mat, chart }); mesh.add(craters.mesh);
   /** Blows a hole; see craters.js. Squares with holes in them are always drawn in full, so the fine cells meet the rest. */
   const dig = (o) => { const made = craters.dig(o), r = o.r * 2.6, side = (S - 1) / TILE, t = (v) => clamp(Math.floor(cell(v)[0] / TILE), 0, side - 1); if (made.dug) for (let j = t(o.z - MID[1] - r); j <= t(o.z - MID[1] + r); j++) for (let i = t(o.x - MID[0] - r); i <= t(o.x - MID[0] + r); i++) tiles[i + j * side].whole = true; return made; };
-  return { mesh, hills, update, surfaceAt, chart, dig, press: craters.press, heal() { craters.heal(); for (const q of tiles) q.whole = false; } };
+  const dispose = () => { for (const { levels } of tiles) for (const g of levels) g.dispose(); hills.geometry.dispose(); texture.dispose(); };
+  return { dispose, mesh, hills, update, surfaceAt, chart, dig, press: craters.press, heal() { craters.heal(); for (const q of tiles) q.whole = false; } };
 }

@@ -7,7 +7,6 @@ import { patch } from '../kit/materials.js';
 import { clamp, lerp, rng } from '../kit/noise.js';
 import { block, rockSolid } from '../kit/world.js';
 import { fragMesh } from './frag.js';
-import { SITE, STORES, fromCamp } from './ruins.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), PI = Math.PI;
 /** size: across, up and deep, without the lid, m. holds: how many rounds. mark: what is stencilled on it. */
@@ -19,10 +18,6 @@ const KINDS = {
   grenade: { size: [0.39, 0.2, 0.25], holds: 3, mark: ['FRAG', 'DELAY'] },
 };
 const NAMES = Object.keys(KINDS), WALL = 0.011, SKID = 0.014, LEAN = 0.24, PARTS = 3; // LEAN: how far back the lid stands, radians. PARTS: in how many lots the contents go
-/** Beside the path, just over the stream: [kind, x, z, which way it faces]. The rest are in the ruins (STORES, ruins.js). */
-const ON_THE_WAY = [['launcher', 20.95, -17.3, 0.5], ['rifle', 21.65, -17.5, 0.72]];
-/** Guns somebody has left lying: [gun, x, z, which way it points]. */
-const LEFT = [['launcher', 20.35, -16.55, 2.2]];
 
 // ── Shapes ────────────────────────────────────────────────────────────────
 const OLIVE = [0.083, 0.088, 0.047], STEEL = [0.27, 0.262, 0.245], BRASS = [0.5, 0.33, 0.11], COPPER = [0.42, 0.19, 0.095], RED = [0.27, 0.026, 0.02], DARK = [0.02, 0.019, 0.017], GOLD = [0.44, 0.29, 0.06], CARD = [0.17, 0.125, 0.075];
@@ -96,8 +91,9 @@ function stencils() {
   NAMES.forEach((n, i) => { const [big, small] = KINDS[n].mark; x.font = '700 84px "Barlow Condensed", "Arial Narrow", Impact, sans-serif'; x.fillText(big, w / 2, h * i + 72); x.font = '600 34px "Barlow Condensed", "Arial Narrow", sans-serif'; x.fillText(small, w / 2, h * i + 110); });
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }
+let marks = null; // painted once, whatever map is up
 const surface = () => patch(new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0 }), {
-  key: 'ammo', uniforms: { uMark: { value: stencils() } },
+  key: 'ammo', uniforms: { uMark: { value: (marks ??= stencils()) } },
   vertexPars: 'attribute vec4 aSkin; attribute vec3 aBake, aTag; varying vec3 vP, vON, vBake, vTag; varying vec4 vSkin; varying float vPick;',
   vertex: 'vPick = 0.; \n#ifdef USE_BATCHING\n vPick = fract(float(getIndirectIndex(gl_DrawID)) * .618);\n#endif\n vP = position; vON = normal; vSkin = aSkin; vBake = aBake; vTag = aTag;',
   fragmentPars: 'varying vec3 vP, vON, vBake, vTag; varying vec4 vSkin; varying float vPick; uniform sampler2D uMark;',
@@ -121,11 +117,14 @@ const surface = () => patch(new THREE.MeshStandardMaterial({ roughness: 0.6, met
 });
 
 /**
- * groundAt: the bare ground. world: gets a solid for each. debris: carries those that are knocked over. moved(at): one has gone from somewhere or come to rest there.
+ * place: the map, for its `stores`, `boxes` and `left`. groundAt: the bare ground. world: gets a solid for each. debris: carries those that are knocked over. moved(at): one has gone from somewhere or come to rest there.
  * Set `fx` to { gone(solid), clang(p, k) }.
  */
-export function buildAmmo({ groundAt, world, debris, moved }) {
-  const places = [...ON_THE_WAY.map(([kind, x, z, yaw]) => ({ kind, x, z, yaw })), ...STORES.map(([kind, cx, cz, yaw]) => { const [x, z] = fromCamp(cx, cz); return { kind, x, z, yaw: SITE.yaw + yaw }; })], used = NAMES.filter((n) => places.some((p) => p.kind === n));
+export function buildAmmo({ place, groundAt, world, debris, moved }) {
+  const places = [...place.boxes.map(([kind, x, z, yaw]) => ({ kind, x, z, yaw })), ...place.stores.map(([kind, cx, cz, yaw]) => { const [x, z] = place.fromCamp(cx, cz); return { kind, x, z, yaw: place.site.yaw + yaw }; })];
+  // room: how many of each kind there may be at once, when they are laid out afresh for each run (arrange)
+  for (const [kind, n] of Object.entries(place.room?.boxes ?? {})) for (let i = places.filter((p) => p.kind === kind).length; i < n; i++) places.push({ kind, out: true });
+  const used = NAMES.filter((n) => places.some((p) => p.kind === n));
   const shapes = Object.fromEntries(used.map((n) => [n, [chest(n), ...Array.from({ length: PARTS }, (_, i) => contents(n, i))]])), all = Object.values(shapes).flat();
   const mesh = new THREE.BatchedMesh(places.length * (1 + PARTS), all.reduce((n, g) => n + g.attributes.position.count, 0), 0, surface()), ids = new Map(all.map((g) => [g, mesh.addGeometry(g)])), m4 = new THREE.Matrix4(), ONE = V(1, 1, 1), tint = new THREE.Color(), any = rng(57), rnd = (n = 1) => (Math.random() * 2 - 1) * n, R1 = (a, b) => lerp(a, b, Math.random());
   mesh.name = 'ammo'; mesh.castShadow = mesh.receiveShadow = true; mesh.renderOrder = 1; mesh.frustumCulled = false; mesh.sortObjects = false; mesh.userData.triangles = places.reduce((n, p) => n + shapes[p.kind].reduce((k, g) => k + g.attributes.position.count / 3, 0), 0);
@@ -135,14 +134,14 @@ export function buildAmmo({ groundAt, world, debris, moved }) {
     const s = Math.sin(yaw), k = Math.cos(yaw), h = (u, w) => groundAt(x + k * u + s * w, z - s * u + k * w), r = h(L / 2, 0), l = h(-L / 2, 0), f = h(0, D / 2), b = h(0, -D / 2), turn = new THREE.Quaternion().setFromAxisAngle(UP, yaw), n = V((l - r) / L, 1, (b - f) / D).normalize();
     return { y: Math.max((r + l + f + b) / 4, (r + l) / 2, (f + b) / 2), q: turn.multiply(new THREE.Quaternion().setFromUnitVectors(UP, n)) };
   }
-  const list = places.map(({ kind, x, z, yaw }) => {
+  const list = places.map(({ kind, x = 0, z = 0, yaw = 0, out = false }) => {
     const { size: [L, H, D], holds } = KINDS[kind], at = stand(x, z, yaw, L, D), half = V(L / 2, H / 2, D / 2), y = [-1, 1].flatMap((u) => [-1, 1].flatMap((v) => [-1, 1].map((w) => [u * half.x, v * half.y, w * half.z]))), tip = D * Math.cos(LEAN), over = -half.z - 0.009 - D * Math.sin(LEAN);
-    const b = { kind, most: holds, left: holds, half, points: [...y, [half.x, half.y + tip, over], [-half.x, half.y + tip, over]], hull: new THREE.BoxGeometry(L, H, D), p0: V(x, at.y - 0.004, z).add(V(0, half.y, 0).applyQuaternion(at.q)), q0: at.q, body: null, solid: null, shown: -1 };
+    const b = { kind, out, most: holds, left: out ? 0 : holds, half, points: [...y, [half.x, half.y + tip, over], [-half.x, half.y + tip, over]], hull: new THREE.BoxGeometry(L, H, D), p0: V(x, at.y - 0.004, z).add(V(0, half.y, 0).applyQuaternion(at.q)), q0: at.q, body: null, solid: null, shown: -1 };
     b.p = b.p0.clone(); b.q = b.q0.clone(); const k = 0.86 + any() * 0.32; tint.setRGB(k * (0.96 + any() * 0.1), k, k * (0.92 + any() * 0.12)); b.ids = shapes[kind].map((g) => { const id = mesh.addInstance(ids.get(g)); mesh.setColorAt(id, tint); return id; }); tint.setRGB(1, 1, 1); for (const id of b.ids.slice(1)) mesh.setColorAt(id, tint); return b;
   });
   const draw = (b) => { m4.compose(b.p, b.q, ONE); for (const id of b.ids) mesh.setMatrixAt(id, m4); };
   /** As much of it as is left, in whole lots. */
-  const fill = (b) => { const n = Math.ceil((PARTS * b.left) / b.most); if (n === b.shown) return; b.shown = n; for (let i = 0; i < PARTS; i++) mesh.setVisibleAt(b.ids[i + 1], i < n); };
+  const fill = (b) => { mesh.setVisibleAt(b.ids[0], !b.out); const n = Math.ceil((PARTS * b.left) / b.most); if (n === b.shown) return; b.shown = n; for (let i = 0; i < PARTS; i++) mesh.setVisibleAt(b.ids[i + 1], i < n); };
   const drop = (b) => { if (b.solid) { world.remove(b.solid); fx?.gone(b.solid); b.solid = null; } };
   /** Solid again, where it lies. Standing up it is walked round, low as it is, not stepped on (fence). */
   function settle(b) {
@@ -155,7 +154,7 @@ export function buildAmmo({ groundAt, world, debris, moved }) {
     b.body = debris.add({ p: b.p, q: b.q, half: b.half, solid: true, bounce: 0.12, points: b.points, size: ONE, v, w, move: (p, q) => { b.p.copy(p); b.q.copy(q); draw(b); }, land: (speed, p) => fx?.clang(p, clamp(speed / 12)), rest: () => { b.body = null; settle(b); moved(b.p); return b.solid; } });
     if (!b.body) settle(b);
   }
-  for (const b of list) { fill(b); settle(b); }
+  for (const b of list) { fill(b); if (!b.out) settle(b); }
   /** What it stands on is still under it, and not all to one side. */
   function steady(b) {
     let n = 0, x = 0, z = 0; const { solid } = b; world.remove(solid);
@@ -164,7 +163,7 @@ export function buildAmmo({ groundAt, world, debris, moved }) {
   return {
     object: mesh, list, steady,
     /** Guns left lying about, [{ id, x, z, yaw }], for whoever looks after loose ones. */
-    left: LEFT.map(([id, x, z, yaw]) => ({ id, x, z, yaw })),
+    left: place.left.map(([id, x, z, yaw]) => ({ id, x, z, yaw })),
     set fx(f) { fx = f; },
     /** n rounds are taken out of one. */
     take(b, n) { b.left = Math.max(0, b.left - n); dirty = true; fill(b); },
@@ -172,17 +171,26 @@ export function buildAmmo({ groundAt, world, debris, moved }) {
     blast(p, power, hit) {
       const k = Math.cbrt(power);
       for (const b of list) {
-        c.copy(b.p).sub(p); const far = Math.max(0, c.length() - b.half.x); if (far > 3.2 * k) continue;
+        if (b.out) continue; c.copy(b.p).sub(p); const far = Math.max(0, c.length() - b.half.x); if (far > 3.2 * k) continue;
         if (far > 0.5 && hit?.solid !== b.solid) { const n = c.length(), w = world.ray(p, d.copy(c).multiplyScalar(1 / n), n - b.half.x); if (w && w.s !== b.solid && !w.s.ammo && !w.s.barrel) continue; } // a wall in between
         const push = (1 - far / (3.2 * k)) * k; if (push < 0.12) continue; c.setY(0); if (c.lengthSq() < 1e-4) c.set(rnd(), 0, rnd()); c.normalize(); d.crossVectors(UP, c).multiplyScalar(push * R1(3, 7)).add(V(0, rnd(3), 0)); topple(b, c.clone().multiplyScalar(push * R1(2.6, 4.2)).setY(push * R1(2.2, 4)), d.clone());
       }
     },
     /** Lets go of any within r of a place that have lost what they stood on. */
     unsettle(p, r) { for (const b of list) if (b.solid && b.p.distanceTo(p) < r + 0.3 && !steady(b)) topple(b, V(), V(rnd(0.3), 0, rnd(0.3))); },
+    /** Lays them out afresh, for a new run: boxes [{ kind, x, z, yaw }] and guns left lying [{ id, x, z, yaw }], in the world. */
+    arrange(spots, guns) {
+      this.reset(); const to = [...spots]; for (const b of list) {
+        const i = to.findIndex((s) => s.kind === b.kind), s = i < 0 ? null : to.splice(i, 1)[0]; drop(b); b.out = !s; b.left = s ? b.most : 0; fill(b); if (!s) { b.p0.y = b.p.y = -1e3; continue; }
+        const { size: [L, H, D] } = KINDS[b.kind], at = stand(s.x, s.z, s.yaw, L, D); b.q0.copy(at.q); b.p0.set(s.x, at.y - 0.004, s.z).add(V(0, H / 2, 0).applyQuaternion(at.q)); b.p.copy(b.p0); b.q.copy(b.q0); settle(b);
+      }
+      this.left.length = 0; this.left.push(...guns); seen = -1;
+    },
+    /** One of them is filled up again. */
+    refill(b) { b.left = b.most; fill(b); },
     /** Full again, and back where they belong. */
-    reset() { const was = dirty; for (const b of list) { b.body = null; b.left = b.most; fill(b); if (was) { b.p.copy(b.p0); b.q.copy(b.q0); settle(b); } } dirty = false; return was; },
+    reset() { const was = dirty; for (const b of list) { b.body = null; b.left = b.out ? 0 : b.most; fill(b); if (was && !b.out) { b.p.copy(b.p0); b.q.copy(b.q0); settle(b); } } dirty = false; return was; },
     /** version: of the walls, which some may be leaning on. */
     update(version) { if (version !== seen) { seen = version; for (const b of list) if (b.solid && !steady(b)) topple(b, V(), V(rnd(0.3), 0, rnd(0.3))); } },
-    dispose() { mesh.dispose(); },
   };
 }

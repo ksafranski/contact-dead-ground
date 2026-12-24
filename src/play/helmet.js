@@ -8,7 +8,9 @@ const TINT = `<svg viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden
   <path d="${OPENING}" fill="url(#glass)"/><path d="M120 150C240 84 420 74 560 70L250 420C170 470 90 400 88 300C88 230 96 180 120 150Z" fill="url(#gleam)"/></svg>`;
 
 
+/** look: { wear (1 as it comes, more for a visor that has been through more), crack }. */
 export function createHelmet(box) {
+  let look = { wear: 1 };
   box.innerHTML = TINT; box.firstChild.classList.add('glass'); const pen = box.appendChild(document.createElement('canvas')).getContext('bitmaprenderer');
   const line = document.createElementNS('http://www.w3.org/2000/svg', 'path'); line.setAttribute('d', OPENING); const long = line.getTotalLength(), round = Float32Array.from({ length: 1800 }, (_, i) => { const p = line.getPointAtLength(((i >> 1) / 900) * long); return i & 1 ? p.y : p.x; });
   const worker = new Worker(new URL('./rim.worker.js', import.meta.url), { type: 'module' }); let asked = '', since = 0;
@@ -16,5 +18,5 @@ export function createHelmet(box) {
   worker.onerror = (e) => console.error('The helmet could not be drawn', e.message);
   addEventListener('resize', () => { since = performance.now(); });
   /** Asks for a new rim if the window has changed, and has stopped changing. The old one is stretched to fit until it comes. */
-  return { draw() { const size = `${innerWidth}x${innerHeight}`; if (size === asked || !innerWidth || !innerHeight || performance.now() - since < 160) return; asked = size; worker.postMessage({ size, vw: innerWidth, vh: innerHeight, ratio: devicePixelRatio, opening: OPENING, round }); } };
+  return { set look(l) { look = l; asked = ''; }, draw() { const size = `${innerWidth}x${innerHeight}`; if (size === asked || !innerWidth || !innerHeight || performance.now() - since < 160) return; asked = size; worker.postMessage({ size, vw: innerWidth, vh: innerHeight, ratio: devicePixelRatio, opening: OPENING, round, wear: look.wear, crack: !!look.crack }); } };
 }

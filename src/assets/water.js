@@ -1,31 +1,24 @@
-// A burn running off the hills, across the path and into a pool below the ruins. Shapes the ground it runs in, and draws the water.
+// A stream running off the hills, and the pool it ends in, if it does. Shapes the ground it runs in, and draws the water.
 import * as THREE from 'three';
 import { clamp, lerp, rng, smooth, fbm2, noise2 } from '../kit/noise.js';
 import { GLSL_SURF, SURF } from '../kit/textures.js';
 import { DAY } from '../kit/light.js';
 import { AIR } from './air.js';
 
-/** Where it runs, [x, z, half width], from the hills down to the pool. */
-const COURSE = [[52, 3, 0.5], [45, -1, 0.7], [37, -3.2, 0.8], [30, -5.2, 0.9], [24, -8.6, 1.0], [18.4, -10.6, 1.35], [13, -11.6, 1.15], [8, -12.6, 1.2], [3.6, -15.4, 1.25], [0.2, -19.2, 1.3], [-2.4, -23, 1.6], [-1, -27, 2.4]];
-/** Where the path crosses, and the burn runs shallow. */
-export const FORD = { x: 18.4, z: -10.9 };
-export const POOL = { x: 1, z: -29.2, rx: 9.6, rz: 6.6, level: -1.72 };
-const DEEP = 0.42;
-
-/** The course as closely spaced points { x, z, w, tx, tz (which way it flows), s (metres along) }. */
-const LINE = (() => {
-  const c = new THREE.CatmullRomCurve3(COURSE.map(([x, z, w]) => new THREE.Vector3(x, w, z)), false, 'centripetal'), n = Math.round(c.getLength() / 0.4), p = c.getSpacedPoints(n);
+/** A stream's course as closely spaced points { x, z, w, tx, tz (which way it flows), s (metres along) }. */
+function lineOf(stream) {
+  const c = new THREE.CatmullRomCurve3(stream.map(([x, z, w]) => new THREE.Vector3(x, w, z)), false, 'centripetal'), n = Math.round(c.getLength() / 0.4), p = c.getSpacedPoints(n);
   return p.map((v, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(n, i + 1)], d = Math.hypot(b.x - a.x, b.z - a.z); return { x: v.x, z: v.z, w: v.y, tx: (b.x - a.x) / d, tz: (b.z - a.z) / d, s: i * (c.getLength() / n) }; });
-})();
-const BOX = LINE.reduce((b, p) => [Math.min(b[0], p.x), Math.min(b[1], p.z), Math.max(b[2], p.x), Math.max(b[3], p.z)], [1e9, 1e9, -1e9, -1e9]);
+}
 
-/** natural(x, z): the land before the water cut into it (same heights as POOL.level). Returns how it changes the ground, and where the water stands. */
-export function createCourse(natural) {
+/** natural(x, z): the land before the water cut into it (same heights as pool.level). place: the map, for its stream, deep, ford and pool. Returns how it changes the ground, and where the water stands. */
+export function createCourse(natural, { stream, deep: DEEP, ford, pool }) {
+  const LINE = lineOf(stream), fords = [ford ?? []].flat(), BOX = LINE.reduce((b, p) => [Math.min(b[0], p.x), Math.min(b[1], p.z), Math.max(b[2], p.x), Math.max(b[3], p.z)], [1e9, 1e9, -1e9, -1e9]), WIDE = Math.max(...LINE.map((p) => p.w)), FAR = Math.max(6, WIDE + 3.6), LEAST = pool?.level ?? -Infinity;
   // The surface drops all the way, and never stands above the land beside it
   let top = Infinity; const n = LINE.length;
   for (const p of LINE) { let low = Infinity; for (const k of [-1.5, -0.8, 0, 0.8, 1.5]) low = Math.min(low, natural(p.x - p.tz * p.w * k, p.z + p.tx * p.w * k)); p.y = low - 0.2; }
   for (let r = 0; r < 6; r++) for (let i = 1; i < n - 1; i++) LINE[i].y = (LINE[i - 1].y + LINE[i].y * 2 + LINE[i + 1].y) / 4;
-  for (const p of LINE) { top = Math.min(top - 0.002, p.y); p.y = Math.max(POOL.level, top); }
+  for (const p of LINE) { top = Math.min(top - 0.002, p.y); p.y = Math.max(LEAST, top); }
   LINE.forEach((p, i) => { const a = LINE[Math.max(0, i - 2)], b = LINE[Math.min(n - 1, i + 2)]; p.fall = (a.y - b.y) / (b.s - a.s); });
   // Where it is steep it goes down in steps: a level stretch, then a drop over a ledge
   const LONG = LINE[n - 1].s, even = LINE.map((p) => p.y), read = (list, s) => { const k = clamp(s / LONG) * (n - 1), i = Math.min(n - 2, Math.floor(k)); return lerp(list[i], list[i + 1], k - i); }, falls = [];
@@ -37,33 +30,33 @@ export function createCourse(natural) {
   /** How high the water stands s metres along. Each level stretch is cut down to where it ends, so it never stands above its banks. */
   const level = (s) => { const d = drops.find((o) => s >= o.s && s < o.to); return d ? lerp(d.top, d.low + 0.03 * (1 - (s - d.s) / (d.to - d.s)), smooth(d.s, d.s + 0.34, s)) : read(even, s); };
   for (const d of drops) { const p = LINE[Math.round((d.s / LONG) * (n - 1))]; falls.push({ s: d.s, x: p.x, z: p.z, w: p.w, tx: p.tx, tz: p.tz, y: d.top, high: d.top - d.low }); }
-  for (const p of LINE) p.y = Math.max(POOL.level, level(p.s));
+  for (const p of LINE) p.y = Math.max(LEAST, level(p.s));
   const near = { p: LINE[0], d: 0 };
   /** The nearest part of the burn within `far` of a point: { p, d }, or null. */
-  function closest(x, z, far = 6) {
+  function closest(x, z, far = FAR) {
     if (x < BOX[0] - far || z < BOX[1] - far || x > BOX[2] + far || z > BOX[3] + far) return null;
     let best = far * far, k = -1; for (let i = 0; i < n; i += 4) { const dx = x - LINE[i].x, dz = z - LINE[i].z, d = dx * dx + dz * dz; if (d < best + 8 * Math.sqrt(best) * 0.2 + 1) { for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { const ex = x - LINE[j].x, ez = z - LINE[j].z, e = ex * ex + ez * ez; if (e < best) { best = e; k = j; } } } }
     if (k < 0) return null; near.p = LINE[k]; near.d = Math.sqrt(best); return near;
   }
-  const inPool = (x, z) => Math.hypot((x - POOL.x) / POOL.rx, (z - POOL.z) / POOL.rz);
+  const inPool = (x, z) => (pool ? Math.hypot((x - pool.x) / pool.rx, (z - pool.z) / pool.rz) : 9);
   return {
-    line: LINE, closest, falls, level: (s) => Math.max(POOL.level, level(s)),
+    line: LINE, closest, falls, pool, ford, level: (s) => Math.max(LEAST, level(s)),
     /** The ground once the water has cut its bed, given its natural height. */
     carve(x, z, h) {
       const q = closest(x, z); if (q) {
-        const { p } = q, rag = (fbm2(x * 0.9 + 4, z * 0.9, 2) - 0.5) * 0.7, d = Math.max(0, q.d + rag), w = p.w, deep = DEEP * lerp(0.75, 1.1, smooth(0.7, 1.4, w)) * lerp(0.4, 1, smooth(1.7, 3.6, Math.hypot(x - FORD.x, z - FORD.z))), last = smooth(LINE[n - 1].s, LINE[n - 1].s - 4, p.s);
+        const { p } = q, rag = (fbm2(x * 0.9 + 4, z * 0.9, 2) - 0.5) * 0.7, d = Math.max(0, q.d + rag), w = p.w, deep = DEEP * lerp(0.75, 1.1, smooth(0.7, 1.4, w)) * fords.reduce((k, f) => Math.min(k, lerp(f.deep ?? 0.4, 1, smooth(...(f.reach ?? [1.7, 3.6]), Math.hypot(x - f.x, z - f.z)))), 1), last = smooth(LINE[n - 1].s, LINE[n - 1].s - 4, p.s);
         const bed = p.y - deep * (1 - smooth(0.1, w, d) * 0.85), side = p.y + (d - w) * 0.62 + 0.02; h = Math.min(h, d < w ? bed : Math.max(bed, side));
         if (d > w * 0.9 && d < w + 1.8 && last > 0) h = lerp(h, Math.max(h, p.y + 0.1 - (d - w) * 0.12), last * (1 - smooth(w + 0.9, w + 1.8, d))); // a lip where the land falls away beside it
       }
-      const o = inPool(x, z); if (o < 1.5) h = Math.min(h, lerp(POOL.level - 0.95, h, smooth(0.15, 1.15, o + (fbm2(x * 0.5, z * 0.5, 2) - 0.5) * 0.35)));
+      const o = inPool(x, z); if (o < 1.5) h = Math.min(h, lerp(pool.level - 0.95, h, smooth(0.15, 1.15, o + (fbm2(x * 0.5, z * 0.5, 2) - 0.5) * 0.35)));
       return h;
     },
     /** 0 dry land to 1 stream bed. */
-    bedAt(x, z, h) { const q = closest(x, z, 4), a = q ? 1 - smooth(q.p.w * 0.85, q.p.w + 0.75, q.d + (fbm2(x * 1.3, z * 1.3, 2) - 0.5) * 0.9) : 0, o = inPool(x, z); return Math.max(a, o < 1.6 ? 1 - smooth(POOL.level + 0.02, POOL.level + 0.3, h + (fbm2(x * 1.3, z * 1.3, 2) - 0.5) * 0.25) : 0); },
+    bedAt(x, z, h) { const q = closest(x, z, FAR - 2), a = q ? 1 - smooth(q.p.w * 0.85, q.p.w + 0.75, q.d + (fbm2(x * 1.3, z * 1.3, 2) - 0.5) * 0.9) : 0, o = inPool(x, z); return Math.max(a, o < 1.6 ? 1 - smooth(pool.level + 0.02, pool.level + 0.3, h + (fbm2(x * 1.3, z * 1.3, 2) - 0.5) * 0.25) : 0); },
     /** How damp the ground is: 1 at the water's edge, fading over a few metres. */
-    dampAt(x, z, h) { const q = closest(x, z, 6), a = q ? 1 - smooth(q.p.w, q.p.w + 4, q.d) : 0, o = inPool(x, z); return Math.max(a, o < 2 ? 1 - smooth(POOL.level, POOL.level + 1.1, h) : 0); },
+    dampAt(x, z, h) { const q = closest(x, z), a = q ? 1 - smooth(q.p.w, q.p.w + 4, q.d) : 0, o = inPool(x, z); return Math.max(a, o < 2 ? 1 - smooth(pool.level, pool.level + 1.1, h) : 0); },
     /** The height of the water's surface at a point, or -Infinity where there is none. */
-    waterAt(x, z) { const o = inPool(x, z), q = closest(x, z, 4); return Math.max(o < 1.45 ? POOL.level : -Infinity, q && q.d < q.p.w + 0.6 ? q.p.y : -Infinity); },
+    waterAt(x, z) { const o = inPool(x, z), q = closest(x, z, FAR - 2); return Math.max(o < 1.45 ? pool.level : -Infinity, q && q.d < q.p.w + 0.6 ? q.p.y : -Infinity); },
   };
 }
 
@@ -71,7 +64,7 @@ export function createCourse(natural) {
 function buildSpray(course, { uTime, uColor }) {
   const r = rng(909), at = [], go = [], kind = [];
   for (const f of course.falls) {
-    const s = f.s + 0.34, y = Math.max(POOL.level, course.level(s + 0.1)), put = (n, mist) => { for (let i = 0; i < n; i++) {
+    const s = f.s + 0.34, y = course.level(s + 0.1), put = (n, mist) => { for (let i = 0; i < n; i++) {
       const a = (r() - 0.5) * 1.7 * f.w, o = 0.26 + r() * 0.3, out = mist ? 0.12 : 0.35 + r() * 0.5, turn = (r() - 0.5) * 2.4, dx = f.tx * Math.cos(turn) - f.tz * Math.sin(turn), dz = f.tz * Math.cos(turn) + f.tx * Math.sin(turn);
       at.push(f.x - f.tz * a + f.tx * o, y + (mist ? 0.05 : 0.01), f.z + f.tx * a + f.tz * o, r()); go.push(dx * out, mist ? 0.16 + r() * 0.12 : (0.75 + r() * 0.95) * Math.sqrt(f.high / 0.36), dz * out, mist ? 1.5 + r() : 0.42 + r() * 0.22); kind.push(mist ? 0.2 + r() * 0.2 : 0.002 + r() * 0.0025, mist ? 1 : 0);
     } }; put(Math.round(40 * f.w), false); put(Math.round(6 * f.w), true);
@@ -96,15 +89,16 @@ function buildSpray(course, { uTime, uColor }) {
 const MIRROR = 1024;
 /** groundAt: the finished ground. world: what stands in it, so the water thins out where it meets a stone. */
 export function buildWater({ course, groundAt, world }) {
+  const { pool } = course;
   const object = new THREE.Group(); object.name = 'water';
   const u = { ...SURF, uTime: { value: 0 }, uMirror: { value: null }, uMirrorAt: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 }, uRings: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, -1)) } };
-  const pos = [], flow = [], foam = [], bed = [], idx = [], L = course.line, ACROSS = 34;
+  const pos = [], flow = [], foam = [], bed = [], idx = [], L = course.line, ACROSS = 34, end0 = L.at(-1).s;
   /** The top of whatever is under the water there: bed or stone. */
   const under = (x, z) => { let h = groundAt(x, z); for (const s of world.around(x, z, 0)) if (s.kind === 'rock') h = Math.max(h, world.topOf(s, x, z)); return h; };
   // The burn: a ribbon a little wider than its bed, so its edges run into the banks, drawn in finer slices than the bed is cut in.
   // For each point: metres across and along, how long water takes to get there, and how much of it there is over the bed or a stone;
   // then how steep it is, how full of air (all of it in a drop, clearing downstream), and how hard it boils where a drop lands
-  const SLICE = 0.115, end = L.at(-1).s, slices = Math.round(end / SLICE), LAND = 0.32; let air = 0, late = 0;
+  const SLICE = end0 > 90 ? 0.3 : 0.115, end = L.at(-1).s, slices = Math.round(end / SLICE), LAND = 0.32; let air = 0, late = 0;
   for (let i = 0; i <= slices; i++) {
     const s = (i / slices) * end, u = (s / end) * (L.length - 1), j = Math.min(L.length - 2, Math.floor(u)), f = u - j, mix = (key) => lerp(L[j][key], L[j + 1][key], f), w = mix('w'), wide = w + 1.1, tx = mix('tx'), tz = mix('tz'), cx = mix('x'), cz = mix('z');
     const steep = clamp(((course.level(s - 0.12) - course.level(s + 0.12)) / 0.24) * 1.4); air = Math.max(steep, air * Math.exp(-SLICE / 1.9), clamp(mix('fall') * 1.1 - 0.1)); late += SLICE / lerp(1, 2.4, Math.max(steep, air * 0.5));
@@ -122,7 +116,7 @@ export function buildWater({ course, groundAt, world }) {
   const ROW = ACROSS + 1, many = pos.length / 3; for (const step of [1, 1, ROW]) { const was = pos.filter((_, i) => i % 3 === 1); for (let i = ROW; i < many - ROW; i++) if (i % ROW && (i + 1) % ROW) pos[i * 3 + 1] = lerp(was[i], (was[i - step] + was[i] * 2 + was[i + step]) / 4, bed[i * 3 + 2]); }
   for (let i = 0; i < many; i++) flow[i * 4 + 3] = Math.min(pos[i * 3 + 1] - bed[i * 3], bed[i * 3 + 1]);
   const start = pos.length / 3, R = 30, C = 64;
-  for (let j = 0; j <= R; j++) for (let i = 0; i < C; i++) { const a = (i / C) * 6.2832, r = (j / R) * 1.45, x = POOL.x + Math.cos(a) * r * POOL.rx, z = POOL.z + Math.sin(a) * r * POOL.rz; pos.push(x, POOL.level, z); flow.push(x, z, 0, POOL.level - under(x, z)); foam.push(0, 0, 0, 2); if (j < R) { const o = start + j * C, k = (i + 1) % C; idx.push(o + i, o + k, o + C + i, o + C + i, o + k, o + C + k); } }
+  if (pool) for (let j = 0; j <= R; j++) for (let i = 0; i < C; i++) { const a = (i / C) * 6.2832, r = (j / R) * 1.45, x = pool.x + Math.cos(a) * r * pool.rx, z = pool.z + Math.sin(a) * r * pool.rz; pos.push(x, pool.level, z); flow.push(x, z, 0, pool.level - under(x, z)); foam.push(0, 0, 0, 2); if (j < R) { const o = start + j * C, k = (i + 1) % C; idx.push(o + i, o + k, o + C + i, o + C + i, o + k, o + C + k); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 4)); g.setAttribute('aFoam', new THREE.Float32BufferAttribute(foam, 4)); g.setIndex(idx); g.computeVertexNormals();
   const mat = new THREE.MeshStandardMaterial({ color: 0x0c0f0b, roughness: 0.06, transparent: true, premultipliedAlpha: true, depthWrite: false, envMapIntensity: 1 });
   mat.defines.HAZE_OVER = ''; mat.customProgramCacheKey = () => 'water';
@@ -184,7 +178,7 @@ export function buildWater({ course, groundAt, world }) {
 
   // The pool reflects what stands round it: the scene drawn again from below, without the small stuff
   const target = new THREE.WebGLRenderTarget(MIRROR, MIRROR * 0.6, { type: THREE.HalfFloatType, samples: 0 }); u.uMirror.value = target.texture;
-  const eye = new THREE.PerspectiveCamera(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q4 = new THREE.Vector4(), look = new THREE.Vector3(), up = new THREE.Vector3(), bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), frustum = new THREE.Frustum(), bounds = new THREE.Sphere(new THREE.Vector3(POOL.x, POOL.level, POOL.z), 11), pv = new THREE.Matrix4();
+  const eye = new THREE.PerspectiveCamera(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q4 = new THREE.Vector4(), look = new THREE.Vector3(), up = new THREE.Vector3(), bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), frustum = new THREE.Frustum(), bounds = pool && new THREE.Sphere(new THREE.Vector3(pool.x, pool.level, pool.z), 11), pv = new THREE.Matrix4();
   let ring = 0, skip = false;
   return {
     object,
@@ -199,14 +193,15 @@ export function buildWater({ course, groundAt, world }) {
     },
     /** hide: what to leave out of the reflection. Call before drawing the picture. */
     mirror(renderer, scene, camera, hide) {
-      frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const d = camera.position.distanceTo(bounds.center), y = camera.position.y - POOL.level;
+      if (!pool) return;
+      frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const d = camera.position.distanceTo(bounds.center), y = camera.position.y - pool.level;
       u.uMirrorOn.value = 1 - smooth(44, 60, d); if (d > 60 || y < 0.05 || !frustum.intersectsSphere(bounds)) return void (u.uMirrorOn.value = d > 60 ? 0 : u.uMirrorOn.value);
       if (d > 9 && (skip = !skip)) return; camera.getWorldDirection(look); up.set(0, 1, 0).applyQuaternion(camera.quaternion);
-      eye.position.copy(camera.position).setY(2 * POOL.level - camera.position.y); eye.up.set(up.x, -up.y, up.z); eye.lookAt(eye.position.x + look.x, eye.position.y - look.y, eye.position.z + look.z);
+      eye.position.copy(camera.position).setY(2 * pool.level - camera.position.y); eye.up.set(up.x, -up.y, up.z); eye.lookAt(eye.position.x + look.x, eye.position.y - look.y, eye.position.z + look.z);
       eye.near = camera.near; eye.far = camera.far; eye.updateMatrixWorld(); eye.projectionMatrix.copy(camera.projectionMatrix); eye.projectionMatrix.elements[8] *= -1; eye.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
       u.uMirrorAt.value.copy(bias).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
       // Cut off everything under the surface
-      plane.setFromNormalAndCoplanarPoint(up.set(0, 1, 0), look.set(0, POOL.level - 0.03, 0)).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const P = eye.projectionMatrix.elements;
+      plane.setFromNormalAndCoplanarPoint(up.set(0, 1, 0), look.set(0, pool.level - 0.03, 0)).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const P = eye.projectionMatrix.elements;
       q4.set((Math.sign(clip.x) + P[8]) / P[0], (Math.sign(clip.y) + P[9]) / P[5], -1, (1 + P[10]) / P[14]); clip.multiplyScalar(2 / clip.dot(q4)); P[2] = clip.x; P[6] = clip.y; P[10] = clip.z + 1; P[14] = clip.w;
       const seen = hide.map((o) => o.visible); for (const o of hide) o.visible = false; object.visible = false;
       const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto;

@@ -18,13 +18,16 @@ export function createChase({ camera, canvas, groundAt, reach, onFire, onSteady 
   const hold = (on) => { c.held = mouse = on; if (!on) { loose = false; edge = 0; onFire(false); onSteady(false); } document.body.classList.toggle('aiming', on); };
   const release = () => { if (document.pointerLockElement) document.exitPointerLock(); hold(false); };
 
+  /** Takes hold of the mouse. Only does so while the browser is dealing with a click or a key. */
+  function grab() {
+    const free = () => { if (c.on && !document.pointerLockElement) { loose = true; hold(true); } };
+    try { const p = canvas.requestPointerLock?.(); if (p?.catch) p.catch(free); else if (!canvas.requestPointerLock) free(); } catch { free(); }
+  }
   canvas.addEventListener('mousedown', (e) => {
     if (c.on && mouse && e.button === 2) return onSteady(true);
     if (!c.on || e.button) return;
     if (mouse) return onFire(true);
-    // The first click takes hold of the mouse; after that, clicks fire
-    const free = () => { if (c.on && !document.pointerLockElement) { loose = true; hold(true); } };
-    try { const p = canvas.requestPointerLock?.(); if (p?.catch) p.catch(free); else if (!canvas.requestPointerLock) free(); } catch { free(); }
+    grab(); // the first click takes hold of the mouse; after that, clicks fire
   });
   window.addEventListener('mouseup', (e) => { if (!e.button) onFire(false); if (e.button === 2) onSteady(false); });
   canvas.addEventListener('contextmenu', (e) => { if (c.on) e.preventDefault(); });
@@ -39,7 +42,7 @@ export function createChase({ camera, canvas, groundAt, reach, onFire, onSteady 
   canvas.addEventListener('wheel', (e) => { if (c.on) c.far = clamp(c.far * Math.exp(e.deltaY * 0.001), 2.4, 7); }, { passive: true });
 
   return Object.assign(c, {
-    release,
+    release, grab,
     /** A controller takes over the aim, and turns it by yaw and pitch (radians). */
     take() { if (!c.on || c.held) return; c.held = true; document.body.classList.add('aiming'); },
     turn(yaw, pitch) { if (!c.on) return; edge = 0; c.yaw = wrap(c.yaw + yaw); tip(pitch); },

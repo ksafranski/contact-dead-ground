@@ -133,7 +133,7 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     fx.strike(kind, point, normal, dir, { solid: stone ?? solid ?? null, thin, flesh: !!who && !(who.shield > 0), head: part === 'head', far: man?.inst.core().distanceTo(point) ?? 0 });
     if (kind === 'water') field().water.ring(point.x, point.z, 0.35 + 0.35 * thin);
     if (kind === 'stone' || kind === 'rock') scatterChips(point.clone().addScaledVector(normal, 0.03), normal.clone().multiplyScalar(2.6).sub(dir), thin < 0.8 ? 1 : 3, 0.022, kind === 'rock' ? grit : chips);
-    if (stone) field().ruins.chip(stone, point, dir, damage); else if (kind === 'wood') field().timber.chop(solid, point, dir, damage);
+    if (stone) field().ruins.chip(stone, point, dir, damage); else if (solid?.board) field().boards.chip(solid.board, point, dir, damage); else if (kind === 'wood') field().timber.chop(solid, point, dir, damage);
   }
 
   const HIT = { stone: 'hit-stone', rock: 'hit-stone', metal: 'hit-metal', wood: 'hit-wood', water: 'hit-water', body: 'hit-body' }, SHOT = { handgun: 'pistol', rifle: 'rifle', shotgun: 'shotgun', launcher: 'launcher' };
@@ -162,9 +162,9 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
       const thin = gun.pellets > 1 ? 0.55 : 1, hurts = gun.damage * power * weak;
       fx.shot(pos, d, hit.t, { thin, hot: man.side === 'player' ? [17, 9, 3] : [17, 5, 1.8], smoke: (gun.pellets > 1 ? 0.13 : 0.26) * haze, speed: gun.fast, hit: hit.what ? () => strike(hit, d, hurts, thin, man) : null });
       if (!past) { const by = sound.ear.clone().sub(pos), along = by.dot(d); if (along > 3 && along < hit.t && by.addScaledVector(d, -along).length() < 1.7) { past = true; hear('whizz', pos.clone().addScaledVector(d, along), { delay: Math.max(0, along / (gun.fast ?? 210) - 0.06) }); } }
-      if (hit.who) { const h = hits.get(hit.who) ?? { hit, sum: 0 }; const part = gun.pierce ? hit.deep : hit.part; h.sum += gun.damage * power * weak * (part === 'head' ? HEAD : part === 'limb' ? LIMB : 1); hits.set(hit.who, h); }
+      if (hit.who) { const h = hits.get(hit.who) ?? { hit, sum: 0, part: null }; const part = gun.pierce ? hit.deep : hit.part; h.sum += gun.damage * power * weak * (part === 'head' ? HEAD : part === 'limb' ? LIMB : 1); h.part = h.part === 'head' ? 'head' : part; hits.set(hit.who, h); }
     }
-    for (const [who, { sum }] of hits) if (who.alive) who.hurt(sum, to, man);
+    for (const [who, { sum, part, hit }] of hits) if (who.alive) who.hurt(sum, to, man, 0, { by: 'shot', gun: man.inst.weapon, part, far: hit.t });
     return true;
   }
 
@@ -240,7 +240,7 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     for (const m of people()) {
       if (!m.alive) m.inst.shove?.(p, k); else if (by && !fuel && m.side === by.side && m !== by) continue;
       const c = m.inst.core(), d = c.distanceTo(p), near = 1 - d / radius; if (near < 0 || !clear(p.clone().setY(Math.max(p.y, floor + 0.3)), c)) continue;
-      if (m.alive) m.hurt(harm * (m === by ? 0.5 : 1) * (1 - smooth(0.8, radius, d)), c.sub(p).normalize(), by, near); wreck(m, near, p, k, fuel);
+      if (m.alive) m.hurt(harm * (m === by ? 0.5 : 1) * (1 - smooth(0.8, radius, d)), c.sub(p).normalize(), by, near, { by: fuel ? 'fuel' : 'blast' }); wreck(m, near, p, k, fuel);
     }
     if (wet && low) { for (let i = 0; i < 4; i++) f.water.ring(p.x + rnd(0.5), p.z + rnd(0.5), 1.5); for (let i = 0; i < 7; i++) { const a = random() * 6.283, d = 0.5 + random() * 2.2; drips.push({ t: 0.7 + random() * 1.3, x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d }); } }
     if (stone) scatterChips(p, hit.normal.clone().multiplyScalar(5), 14, 0.06, hit.solid.stone ? chips : grit); if (!f) return;
@@ -279,12 +279,14 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     for (let i = fires.length - 1; i >= 0; i--) {
       const f = fires[i]; if ((f.left -= dt) <= 0) { fires.splice(i, 1); continue; } const k = Math.min(1, f.left / 1.6); f.p.y = groundAt(f.p.x, f.p.z);
       for (f.wait -= dt; f.wait < 0; f.wait += 0.045) { const a = random() * 6.283, d = Math.sqrt(random()) * f.r * k; fx.flame(V(f.p.x + Math.cos(a) * d, f.p.y + 0.04, f.p.z + Math.sin(a) * d), V(0, 0.25 + 0.4 * random(), 0), (0.75 + f.r * 1.7) * (0.35 + 0.65 * k) * (0.6 + 0.6 * random())); }
-      if ((f.bite -= dt) < 0) { f.bite = 0.45; for (const m of people()) { const at = m.inst.object.position, dx = at.x - f.p.x, dz = at.z - f.p.z, d = Math.hypot(dx, dz); if (m.alive && d < f.r + 0.25 && Math.abs(at.y - f.p.y) < 0.6) m.hurt(5, V(dx / (d || 1), 0, dz / (d || 1)), f.by); } }
+      if ((f.bite -= dt) < 0) { f.bite = 0.45; for (const m of people()) { const at = m.inst.object.position, dx = at.x - f.p.x, dz = at.z - f.p.z, d = Math.hypot(dx, dz); if (m.alive && d < f.r + 0.25 && Math.abs(at.y - f.p.y) < 0.6) m.hurt(5, V(dx / (d || 1), 0, dz / (d || 1)), f.by, 0, { by: 'fuel' }); } }
     }
     // The lamp serves for firelight too, by the nearest fire, whenever no shot or blast needs it more
-    let near = null, best = 30, lift = 0; for (const { p, glow: at = null } of [...fires, ...torches, ...(field()?.barrels.lit ?? [])]) { const d = p.distanceTo(eye); if (d < best) { best = d; near = at ?? p; lift = at ? 0.1 : 0.5; } }
-    sound?.hum('fire', near ? Math.min(1, (fires.length ? 0.55 : 0.4) + 0.09 * fires.length) : 0, near);
-    ember += ((near ? 6 + 1.6 * Math.sin(jolt.t * 17) + Math.sin(jolt.t * 41 + 1) : 0) - ember) * (1 - Math.exp(-dt * 9)); if (near && glow < ember) { hearth.copy(near).y += lift; lamp.position.lerp(hearth, glow > 0.5 ? 1 : 1 - Math.exp(-dt * 6)); glow = 0; lamp.intensity = ember; }
+    // Campfires: they are only drawn from near enough to see, and an explosion puts one out
+    const hearths = (field()?.hearths ?? []).filter((h) => !h.out); for (const h of hearths) { const far = h.p.distanceTo(eye); if (far > 70) continue; for (h.wait -= dt; h.wait < 0; h.wait += far > 30 ? 0.09 : 0.05) { const a = random() * 6.283, d = Math.sqrt(random()) * 0.17; fx.flame(V(h.p.x + Math.cos(a) * d, h.p.y + 0.1, h.p.z + Math.sin(a) * d), V(0, 0.35 + 0.5 * random(), 0), 1.1 + 0.9 * random()); } }
+    let near = null, best = hearths.length ? 48 : 30, lift = 0, warm = 1; for (const { p, glow: at = null } of [...fires, ...torches, ...(field()?.barrels.lit ?? []), ...hearths]) { const d = p.distanceTo(eye); if (d < best) { best = d; near = at ?? p; lift = at ? 0.1 : 0.5; warm = hearths.some((h) => h.p === p) ? 2.6 : 1; } }
+    sound?.hum('fire', near ? Math.min(1, (fires.length ? 0.55 : warm > 1 ? 0.25 : 0.4) + 0.09 * fires.length) : 0, near);
+    ember += ((near ? warm * 6 + 1.6 * Math.sin(jolt.t * 17) + Math.sin(jolt.t * 41 + 1) : 0) - ember) * (1 - Math.exp(-dt * 9)); if (near && glow < ember) { hearth.copy(near).y += lift; lamp.position.lerp(hearth, glow > 0.5 ? 1 : 1 - Math.exp(-dt * 6)); glow = 0; lamp.intensity = ember; }
   }
   const hearth = V(); let ember = 0;
 

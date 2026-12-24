@@ -1,55 +1,25 @@
-// A ruined stone outpost on the ridge: the raiders' camp. Every stone is its own solid thing, so walls can be climbed, shot through where
+// Whatever is built of stone on a map (see maps/): the ruined outpost on the ridge, a bridge, a mill. Every stone is its own solid thing, so walls can be climbed, shot through where
 // there are gaps, and knocked down a stone at a time. Also finds the way round whatever is still standing.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, rng, noise3, smooth } from '../kit/noise.js';
 import { block, post, rockSolid } from '../kit/world.js';
 import { pieceGeometry, plain } from './rubble.js';
+import { FLAG, createCloth } from './flag.js';
 
-/** Where it stands, which way its gate faces (toward the start), and how far out the ground is level. */
-export const SITE = { x: 26, z: -53, yaw: Math.atan2(-26, 53), level: 10, fade: 19 };
-/** The worn path from the start up to the gate, [x, z]. */
-export const PATH = [[1, -5.5], [6, -6], [13, -7.5], [22, -14], [29, -18.5], [32, -24], [31, -31], [26.5, -37], [22, -41.5], [22.6, -46]];
-/** Where the boxes of ammunition stand (ammo.js): [kind, x, z, which way it faces], in camp coordinates. No rubble lies there. */
-export const STORES = [
-  ['shotgun', -5.3, 6.62, 0.06], // outside, left of the gate
-  ['handgun', -6.9, 4.25, Math.PI / 2 + 0.1], // inside, to the west
-  ['shotgun', 3.2, -1.02, -0.05], // behind the low wall
-  ['rifle', 6.84, -4.3, -Math.PI / 2 - 0.12], // in the far corner
-  ['grenade', -6.62, -5.4, 0.1], // in the tower room
-];
-const cs = Math.cos(SITE.yaw), sn = Math.sin(SITE.yaw);
-/** Camp coordinates (x across, z toward the gate, from the middle) to the world and back. */
-export const fromCamp = (x, z) => [SITE.x + cs * x + sn * z, SITE.z - sn * x + cs * z];
-export const toCamp = (x, z) => { x -= SITE.x; z -= SITE.z; return [cs * x - sn * z, sn * x + cs * z]; };
-
-const COURSE = 0.34, THICK = 0.62, PIECES = 340, LUMP = 0.1; // PIECES: how many bits of broken stone can lie about. LUMP: those no thicker than this, twice over, are only crumbs
-/**
- * Walls in camp coordinates. tops: heights along the wall, evenly spaced. slits: windows, metres along.
- * doors: [from, to] in metres, open to the sky.
- */
-const WALLS = [
-  { a: [-7.5, 6], b: [-1.3, 6], tops: [3.6, 2.9, 2.6, 1.6, 2.4, 3.3, 2.7], slits: [2.1] },
-  { a: [1.3, 6], b: [7.5, 6], tops: [2.7, 3.0, 2.2, 1.1, 0.7, 0.8, 1.5] },
-  { a: [7.5, 6], b: [7.5, -6], tops: [1.5, 1.2, 0.7, 0, 0, 0.8, 1.7, 2.7, 3.2] },
-  { a: [7.5, -6], b: [-7.5, -6], tops: [3.2, 3.5, 3.7, 2.9, 1.9, 1.1, 0, 0, 1.3, 3.1, 4.6, 5.3], slits: [2.6] },
-  { a: [-7.5, -6], b: [-7.5, 6], tops: [5.3, 4.9, 4.1, 2.6, 1.2, 0.9, 1.7, 3, 3.6], slits: [2.6, 9.6] },
-  { a: [-3.9, -6], b: [-3.9, -2.1], tops: [4.6, 4.2, 3.1, 2.3] },
-  { a: [-3.9, -2.1], b: [-7.5, -2.1], tops: [2.3, 2.7, 3.4, 4.1], doors: [[0.75, 2.5]] },
-  { a: [1.2, -1.6], b: [5, -1.6], tops: [0.7, 1.4, 2.0, 1.5, 0.6] },
-];
-const COLUMNS = [[-2.7, 3, 2.7], [2.7, 3, 1.0], [-2.7, 0, 0.55], [5.2, 1.6, 1.9]], GATE = { r: 1.3, spring: 2.05 };
+export const COURSE = 0.34, THICK = 0.62, PIECES = 340, LUMP = 0.1; // PIECES: how many bits of broken stone can lie about. LUMP: those no thicker than this, twice over, are only crumbs
 const SILL = 3, LINTEL = 6; // courses
 
 const lengthOf = (w) => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
 const along = (w, s) => { const k = s / lengthOf(w); return [lerp(w.a[0], w.b[0], k), lerp(w.a[1], w.b[1], k)]; };
 const topAt = (w, s) => { const u = clamp(s / lengthOf(w)) * (w.tops.length - 1), i = Math.min(w.tops.length - 2, Math.floor(u)); return lerp(w.tops[i], w.tops[i + 1], u - i); };
 
-/** Every stone in camp coordinates: { kind (which shape), x, y, z, yaw, scale, tip, part }. y is above the level ground. Always comes out the same. */
-function layout() {
+/** Every stone of a map's buildings, in camp coordinates: { kind (which shape), x, y, z, yaw, scale, tip, part }. y is above the level ground. Always comes out the same. */
+function layout(place) {
+  const { gate } = place;
   const list = [], r = rng(431), any = () => Math.floor(r() * 5), jit = (n) => (r() - 0.5) * n;
   const put = (part, kind, x, y, z, yaw, scale, tip = [0, 0], more) => list.push({ part, kind, x, y, z, yaw, scale, tip, ...more });
-  for (const w of WALLS) {
+  for (const w of place.walls) {
     const len = lengthOf(w), yaw = Math.atan2(-(w.b[1] - w.a[1]), w.b[0] - w.a[0]);
     for (let c = -1; c * COURSE < 5.6; c++) {
       const gaps = [...(w.doors ?? []).filter(() => c >= 0), ...(w.slits ?? []).filter(() => c >= SILL && c <= LINTEL).map((s) => (c === LINTEL ? [s - 0.72, s + 0.72] : [s - 0.4, s + 0.4]))];
@@ -64,38 +34,44 @@ function layout() {
     }
   }
   // The gate's arch, with its keystone still up
-  for (let i = 0; i < 11; i++) { const a = ((i + 0.5) / 11) * Math.PI, d = GATE.r + 0.21, key = i === 5 ? 1.18 : 1; put('arch', any(), -Math.cos(a) * d, GATE.spring + Math.sin(a) * d, 6, 0, [0.44 * key, 1.18, 1.1], [0, Math.PI - a + jit(0.03)]); }
-  for (const side of [-1, 1]) for (let c = 0; c < 6; c++) put('wall', any(), side * (GATE.r + 0.22), (c + 0.5) * COURSE, 6, jit(0.03), [0.5, 1, 1.14]);
-  for (const [x, z, h] of COLUMNS) { const t = COURSE * 1.6; for (let k = 0; k * t < h; k++) put('drum', 5 + (k & 1), x + jit(0.03), (k + 0.5) * t - 0.03, z + jit(0.03), r() * 6.28, [0.66, 1, 0.66], (k + 1) * t >= h ? [jit(0.09), jit(0.09)] : [0, 0]); put('base', any(), x, 0.03, z, 0.4, [0.86, 0.5, 1.38]); }
+  if (gate) for (let i = 0; i < 11; i++) { const a = ((i + 0.5) / 11) * Math.PI, d = gate.r + 0.21, key = i === 5 ? 1.18 : 1; put('arch', any(), -Math.cos(a) * d, gate.spring + Math.sin(a) * d, gate.z, 0, [0.44 * key, 1.18, 1.1], [0, Math.PI - a + jit(0.03)]); }
+  if (gate) for (const side of [-1, 1]) for (let c = 0; c < 6; c++) put('wall', any(), side * (gate.r + 0.22), (c + 0.5) * COURSE, gate.z, jit(0.03), [0.5, 1, 1.14]);
+  place.masonry?.(put, { any, jit, r });
+  for (const [x, z, h] of place.columns) { const t = COURSE * 1.6; for (let k = 0; k * t < h; k++) put('drum', 5 + (k & 1), x + jit(0.03), (k + 0.5) * t - 0.03, z + jit(0.03), r() * 6.28, [0.66, 1, 0.66], (k + 1) * t >= h ? [jit(0.09), jit(0.09)] : [0, 0]); put('base', any(), x, 0.03, z, 0.4, [0.86, 0.5, 1.38]); }
   // Drums and stones where they fell
-  for (const [x, z, yaw] of [[-1.4, -1.2, 0.5], [-0.75, -1.65, 0.8], [3.9, 3.9, 2.1]]) put('loose', 5, x, 0.3, z, yaw, [0.64, 1, 0.64], [Math.PI / 2 + jit(0.1), jit(0.1)]);
+  for (const [x, z, yaw] of place.drums) put('loose', 5, x, 0.3, z, yaw, [0.64, 1, 0.64], [Math.PI / 2 + jit(0.1), jit(0.1)]);
   const litter = (x, z, n, spread, big) => { for (let i = 0; i < n; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * spread, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, k = r(); if (k < 0.3) put('loose', any(), px, 0.1 + jit(0.08), pz, r() * 6.28, [0.35 + r() * 0.4, 0.8, 0.7], [jit(0.7), jit(0.7)]); else { const s = 0.05 + r() * r() * big; put('litter', 7 + (i % 3), px, s * 0.3, pz, r() * 6.28, [s, s, s], [jit(1), jit(1)]); } } };
-  for (const [x, z, n, d] of [[7.9, 1.2, 34, 1.7], [-1, -6.3, 34, 1.7], [-7.9, -0.3, 22, 1.4], [6, 6.5, 22, 1.4], [-4.6, 6.6, 14, 1.2], [3, -1.2, 14, 1.3], [-5.6, -4, 14, 1.4], [-2.7, 0.4, 10, 0.9], [0, 0, 26, 8]]) litter(x, z, n, d, 0.24);
-  return list.filter((s) => !(s.part === 'loose' || s.part === 'litter') || !STORES.some(([, x, z]) => Math.hypot(s.x - x, s.z - z) < (s.part === 'loose' ? 0.6 : 0.42)));
+  for (const [x, z, n, d] of place.litter) litter(x, z, n, d, 0.24);
+  const clear = [...place.stores.map(([, x, z]) => [x, z, 0.42]), ...(place.clearings ?? [])]; // nothing lies where boxes and the like are put
+  return list.filter((s) => !(s.part === 'loose' || s.part === 'litter') || !clear.some(([x, z, r]) => Math.hypot(s.x - x, s.z - z) < r + (s.part === 'loose' ? 0.18 : 0)));
 }
 
 // ── Finding a way round ───────────────────────────────────────────────────
-const CELL = 0.6, N = 70, HALF = (N * CELL) / 2, index = (x, z) => [Math.floor((x - SITE.x + HALF) / CELL), Math.floor((z - SITE.z + HALF) / CELL)];
-const middle = (i, j) => [SITE.x - HALF + (i + 0.5) * CELL, SITE.z - HALF + (j + 0.5) * CELL];
-/** A map of where a man can walk among the ruins. survey() draws it again after something has moved. */
-function createPaths(world) {
-  const shut = new Uint8Array(N * N);
-  const survey = (cx = SITE.x, cz = SITE.z, r = HALF * 1.5) => { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const [x, z] = middle(i, j); if (Math.abs(x - cx) > r || Math.abs(z - cz) > r) continue; const [u, v] = world.push(x, z, 0.44, world.ground(x, z)); shut[i + j * N] = Math.hypot(u - x, v - z) > 1e-6 ? 1 : 0; } };
+const CELL = 0.6;
+/** A map of where a man can walk about the site, N squares each way. survey() draws it again after something has moved. */
+function createPaths(world, { site, cells: N }, waterAt) {
+  const HALF = (N * CELL) / 2, index = (x, z) => [Math.floor((x - site.x + HALF) / CELL), Math.floor((z - site.z + HALF) / CELL)], middle = (i, j) => [site.x - HALF + (i + 0.5) * CELL, site.z - HALF + (j + 0.5) * CELL];
+  const shut = new Uint8Array(N * N), deck = new Uint8Array(N * N), high = new Float32Array(N * N), slow = new Uint8Array(N * N); // deck: up on a bridge; high: how high one stands there; slow: deep water
+  /** The top of a bridge over a place, if it has one. */
+  const bridge = (x, z) => { let h = -Infinity; for (const s of world.around(x, z, 0)) if (s.stone?.part === 'deck' && !s.stone.fallen) h = Math.max(h, world.topOf(s, x, z)); return h > -999 ? h : null; };
+  const survey = (cx = site.x, cz = site.z, r = HALF * 1.5) => { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const [x, z] = middle(i, j); if (Math.abs(x - cx) > r || Math.abs(z - cz) > r) continue; const k = i + j * N, bare = world.ground(x, z), over = bridge(x, z), y = over ?? bare, [u, v] = world.push(x, z, over === null ? 0.44 : 0.38, y); shut[k] = Math.hypot(u - x, v - z) > 1e-6 ? 1 : 0; deck[k] = over === null ? 0 : 1; high[k] = y; slow[k] = over === null && waterAt(x, z) > bare + 0.5 ? 1 : 0; } };
+  /** Whether one can step from one square to the next: not off the side of a bridge, or up onto it. */
+  const level = (k, m) => !(deck[k] || deck[m]) || Math.abs(high[k] - high[m]) < 0.44;
   const open = (i, j) => i >= 0 && j >= 0 && i < N && j < N && !shut[i + j * N];
-  const direct = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / (CELL * 0.5)); for (let k = 1; k <= n; k++) { const [i, j] = index(lerp(x0, x1, k / n), lerp(z0, z1, k / n)); if (i >= 0 && j >= 0 && i < N && j < N && shut[i + j * N]) return false; } return true; };
+  const direct = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / (CELL * 0.5)); let was = -1; for (let k = 0; k <= n; k++) { const [i, j] = index(lerp(x0, x1, k / n), lerp(z0, z1, k / n)), m = i >= 0 && j >= 0 && i < N && j < N ? i + j * N : -1; if (m >= 0) { if (k && (shut[m] || (slow[m] && !slow[was >= 0 ? was : m]))) return false; if (was >= 0 && m !== was && !level(was, m)) return false; } was = m; } return true; };
   const AROUND = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
   /** A map of walking distances to one place, drawn up the first time something is in the way. */
   function mapTo(gx, gz, most) {
-    const cost = new Float64Array(N * N).fill(Infinity), heap = [];
-    const push = (c, k) => { let i = heap.push([c, k]) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= c) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { let m = 2 * i + 1; if (m >= heap.length) break; if (m + 1 < heap.length && heap[m + 1][0] < heap[m][0]) m++; if (heap[m][0] >= heap[i][0]) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    const cost = new Float64Array(N * N).fill(Infinity), HC = [], HK = []; let top = 0; // the queue: how far, and which square
+    const push = (c, k) => { let i = HC.length; HC.push(c); HK.push(k); while (i) { const p = (i - 1) >> 1; if (HC[p] <= c) break; HC[i] = HC[p]; HK[i] = HK[p]; i = p; } HC[i] = c; HK[i] = k; };
+    const pop = () => { top = HC[0]; const k = HK[0], c = HC.pop(), l = HK.pop(), n = HC.length; if (n) { let i = 0; for (;;) { let m = 2 * i + 1; if (m >= n) break; if (m + 1 < n && HC[m + 1] < HC[m]) m++; if (HC[m] >= c) break; HC[i] = HC[m]; HK[i] = HK[m]; i = m; } HC[i] = c; HK[i] = l; } return k; };
     // A goal outside the mapped square is reached from the nearest point on its edge
     let [i0, j0] = index(gx, gz).map((v) => clamp(v, 0, N - 1)), best = Infinity;
     if (!open(i0, j0)) { const [si, sj] = [i0, j0]; for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) if (open(si + a, sj + b) && a * a + b * b < best) { best = a * a + b * b; i0 = si + a; j0 = sj + b; } }
     cost[i0 + j0 * N] = 0; push(0, i0 + j0 * N);
-    while (heap.length) {
-      const [c, k] = pop(); if (c > most) break; if (c > cost[k]) continue; const i = k % N, j = (k / N) | 0;
-      for (const [a, b, w] of AROUND) { const u = i + a, v = j + b; if (!open(u, v) || (a && b && (!open(i + a, j) || !open(i, j + b)))) continue; const m = u + v * N; if (c + w < cost[m]) { cost[m] = c + w; push(c + w, m); } }
+    while (HC.length) {
+      const k = pop(), c = top; if (c > most) break; if (c > cost[k]) continue; const i = k % N, j = (k / N) | 0;
+      for (const [a, b, w] of AROUND) { const u = i + a, v = j + b; if (!open(u, v) || (a && b && (!open(i + a, j) || !open(i, j + b)))) continue; const m = u + v * N, far = c + w * (slow[m] ? 3.2 : 1); if (far < cost[m] && level(k, m)) { cost[m] = far; push(far, m); } }
     }
     return cost;
   }
@@ -110,7 +86,7 @@ function createPaths(world) {
         let [i, j] = index(x, z); if (i < 0 || j < 0 || i >= N || j >= N) return [gx, gz];
         let to = null;
         for (let n = 0; n < 7; n++) {
-          let low = cost[i + j * N], u = i, v = j; for (const [a, b] of AROUND) if (open(i + a, j + b) && cost[i + a + (j + b) * N] < low) { low = cost[i + a + (j + b) * N]; u = i + a; v = j + b; }
+          let low = cost[i + j * N], u = i, v = j; for (const [a, b] of AROUND) if (open(i + a, j + b) && cost[i + a + (j + b) * N] < low && level(i + j * N, i + a + (j + b) * N)) { low = cost[i + a + (j + b) * N]; u = i + a; v = j + b; }
           if (u === i && v === j) break; i = u; j = v; const p = middle(i, j); if (!to || direct(x, z, ...p)) to = p; else break;
         }
         return to ?? [gx, gz];
@@ -184,16 +160,16 @@ function solidOf(p, q, half, extra) {
 }
 
 /**
- * groundAt: the bare ground. world: gets a solid for every stone. debris: carries the ones that come loose. material: for the stone. rock(seed): a small boulder shape, for rubble.
+ * place: the map. groundAt: the bare ground. world: gets a solid for every stone. debris: carries the ones that come loose. material: for the stone. rock(seed): a small boulder shape, for rubble.
  * Set `fx` to { dust(p, size), chips(p, v, n, kind), gone(stone), knock, crumble, crack, fall } to show and sound what breaking them does (combat.js).
  */
-export function buildRuins({ groundAt, world, debris, material, rock }) {
-  const object = new THREE.Group(), base = groundAt(SITE.x, SITE.z); object.name = 'ruins';
-  const kinds = [...[1, 2, 3, 4, 5].map((s) => plain(stone(s))), plain(drum(1)), plain(drum(2)), ...[5, 6, 9].map((s) => plain(rock(s))), shard(1), shard(2), shard(3), shard(4, { both: true }), shard(5, { corner: true }), shard(6, { corner: true }), halfDrum(3), chunk(51), chunk(52), chunk(53)], list = layout(), sum = (f) => kinds.reduce((n, g, i) => n + f(g, list.filter((s) => s.kind === i).length), 0);
+export function buildRuins({ place, groundAt, waterAt = () => -Infinity, world, debris, material, rock }) {
+  const { site, gate, fromCamp } = place, object = new THREE.Group(), base = groundAt(site.x, site.z); object.name = 'ruins';
+  const kinds = [...[1, 2, 3, 4, 5].map((s) => plain(stone(s))), plain(drum(1)), plain(drum(2)), ...[5, 6, 9].map((s) => plain(rock(s))), shard(1), shard(2), shard(3), shard(4, { both: true }), shard(5, { corner: true }), shard(6, { corner: true }), halfDrum(3), chunk(51), chunk(52), chunk(53)], list = layout(place), sum = (f) => kinds.reduce((n, g, i) => n + f(g, list.filter((s) => s.kind === i).length), 0);
   const mesh = new THREE.BatchedMesh(list.length + PIECES, sum((g) => g.attributes.position.count), sum((g) => g.index.count), material), room = list.length, ids = kinds.map((g) => mesh.addGeometry(g)), m4 = new THREE.Matrix4(), tint = new THREE.Color(), shade = rng(9);
   list.forEach((s, i) => {
     const [x, z] = fromCamp(s.x, s.z); s.i = i; s.id = mesh.addInstance(ids[s.kind]); s.size = V(...s.scale);
-    s.p0 = V(x, base + s.y, z); s.q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(s.tip[0], SITE.yaw + s.yaw, s.tip[1], 'YXZ')); s.p = s.p0.clone(); s.q = s.q0.clone();
+    s.p0 = V(x, (s.part === 'loose' || s.part === 'litter' ? groundAt(x, z) : base) + s.y, z); s.q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(s.tip[0], site.yaw + s.yaw, s.tip[1], 'YXZ')); s.p = s.p0.clone(); s.q = s.q0.clone();
     s.half = s.kind < 5 ? V(s.scale[0] / 2, SIZE[0] * s.scale[1], SIZE[1] * s.scale[2]) : s.kind < 7 ? V(0.5 * s.scale[0], COURSE * 0.8, 0.5 * s.scale[2]) : V(s.scale[0] * 0.8, s.scale[1] * 0.62, s.scale[2] * 0.8);
     s.tough = clamp(s.half.x * s.half.y * s.half.z * 8 * 900, 40, 170) * (s.crown ? 0.55 : 1);
     mesh.setMatrixAt(s.id, m4.compose(s.p, s.q, s.size)); const k = 0.86 + shade() * 0.3, warm = (shade() - 0.5) * 0.1; mesh.setColorAt(s.id, tint.setRGB(k * (1 + warm), k, k * (1 - warm))); s.tint = tint.clone();
@@ -221,8 +197,7 @@ export function buildRuins({ groundAt, world, debris, material, rock }) {
     s.on = ACROSS.map((k) => { at.set(k * s.half.x * 2, 0, 0).applyQuaternion(s.q).add(s.p); const y = at.y - s.half.y - 0.07; if (y < groundAt(at.x, at.z)) return true; for (const o of world.around(at.x, at.z, 0)) if (o.stone && o.stone !== s && y < o.top + 0.03 && y > o.low) { const dx = at.x - o.x, dz = at.z - o.z; if (o.kind === 'post' ? Math.hypot(dx, dz) < o.r : Math.abs(o.c * dx - o.s * dz) < o.hx + 0.02 && Math.abs(o.s * dx + o.c * dz) < o.hz + 0.02) return o.stone; } return null; });
     s.always = !holds(s); // odd ones out, wedged in some way this doesn't see
   }
-  const pier = [-1, 1].map((side) => list.filter((s) => s.part === 'wall' && Math.abs(s.x - side * (GATE.r + 0.22)) < 0.02 && Math.abs(s.z - 6) < 0.02).sort((p, q) => q.y - p.y)[0]);
-  if (arch.length) { arch[0].lean[0] = pier[0]; arch.at(-1).lean[1] = pier[1]; }
+  if (arch.length) { const pier = [-1, 1].map((side) => list.filter((s) => s.part === 'wall' && Math.abs(s.x - side * (gate.r + 0.22)) < 0.02 && Math.abs(s.z - gate.z) < 0.02).sort((p, q) => q.y - p.y)[0]); arch[0].lean[0] = pier[0]; arch.at(-1).lean[1] = pier[1]; }
   /** Does it still have something under both ends, or under its middle? */
   function holds(s) {
     if (s.lean) return s.lean.every((o) => o && !o.fallen);
@@ -230,7 +205,7 @@ export function buildRuins({ groundAt, world, debris, material, rock }) {
     return first <= 2 && last >= 2;
   }
 
-  const paths = createPaths(world); paths.survey();
+  const paths = createPaths(world, place, waterAt); paths.survey();
   const changed = []; let due = 0, version = 0, broken = false;
   const api = {
     object, base, stones: list, bits, wayTo: paths.wayTo, direct: paths.direct, fx: null,
@@ -255,7 +230,7 @@ export function buildRuins({ groundAt, world, debris, material, rock }) {
         const away = s.p.clone().sub(p), k = 1 - d / reach; away.y += 0.25; away.normalize();
         const thrown = () => away.clone().multiplyScalar(2 + 4.5 * k).add(V((Math.random() - 0.5) * 1.5, 0.6 + Math.random() * 1.4, (Math.random() - 0.5) * 1.5));
         if (d < 0.55 && burst < 9) { burst++; if (s.bit || s.half.x < 0.17 || spare.length < 6) crumble(s, away.multiplyScalar(3.5)); else split(s, thrown(), V(), 1.7 + k * 0.5); continue; }
-        if (s.p0.y - base < 0 && s.p.equals(s.p0)) continue; // footings stay put
+        if (s.p0.y - base < 0 && s.part !== 'deck' && s.p.equals(s.p0)) continue; // footings stay put
         if (!s.bit && s.kind < 7 && d < 1.1 && spare.length > 20 && Math.random() < k * 0.9) { split(s, thrown(), V(), 1); continue; }
         if (Math.random() < k * 2.2) loosen(s, away.multiplyScalar(2 + 5.5 * k).add(V((Math.random() - 0.5) * 1.5, 0.6 + Math.random() * 1.6, (Math.random() - 0.5) * 1.5)), null);
         else s.worn = (s.worn ?? 0) + s.tough * k;
@@ -266,7 +241,7 @@ export function buildRuins({ groundAt, world, debris, material, rock }) {
     reset() {
       if (!broken) return; broken = false; for (const b of bits) if (b.used) free(b);
       for (const s of list) if (s.fallen || s.moving || s.worn || !s.p.equals(s.p0)) { s.fallen = s.moving = false; s.worn = 0; s.p.copy(s.p0); s.q.copy(s.q0); mesh.setVisibleAt(s.id, true); draw(s); settle(s); }
-      mast.position.copy(foot); mast.quaternion.identity(); mastUp = true; slack.value = 1; paths.survey(); version++;
+      mast.position.copy(foot); mast.quaternion.identity(); mastUp = !!place.mast; slack.value = 1; paths.survey(); version++;
     },
   };
   const stir = (p) => { due = 0.3; if (!changed.some((q) => q.distanceTo(p) < 2.5)) changed.push(p.clone()); }, touched = (p) => { broken = true; stir(p); };
@@ -335,18 +310,16 @@ export function buildRuins({ groundAt, world, debris, material, rock }) {
       for (const s of next) { n++; mid.add(s.p); } for (const s of next) loosen(s, V((Math.random() - 0.5) * 0.3, 0, (Math.random() - 0.5) * 0.3), null, 0.02 + round * 0.03 + Math.random() * 0.06);
     }
     if (n > 7) api.fx?.fall(mid.divideScalar(n), n);
-    if (mastUp && holder.fallen) {
+    if (mastUp && holder?.fallen) {
       mastUp = false; slack.value = 0.15;
       debris.add({ p: mast.position.clone(), q: mast.quaternion.clone(), half: V(0.05, 2.1, 0.05), solid: true, v: V(0.6, 0, 0.4), w: V(0.5, 0, -0.6), wait: 0.15, move: (p, q) => { mast.position.copy(p); mast.quaternion.copy(q); } });
     }
   }
 
   // The raiders' colors on the tower
-  const time = { value: 0 }, slack = { value: 1 }, [px, pz] = fromCamp(-7.2, -5.7), flag = new THREE.PlaneGeometry(1.7, 1.05, 24, 10).translate(0.85, 0, 0), cloth = new THREE.MeshStandardMaterial({ color: 0x6b211a, roughness: 0.95, side: THREE.DoubleSide });
-  cloth.customProgramCacheKey = () => 'flag';
-  cloth.onBeforeCompile = (s) => { s.uniforms.uTime = time; s.uniforms.uSlack = slack; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uSlack;').replace('#include <beginnormal_vertex>', 'float fw = position.x / 1.7; vec3 objectNormal = normalize(vec3(-(cos(position.x * 5.2 - uTime * 5.) * .68 + cos(position.x * 2.3 + position.y * 2. - uTime * 3.1) * .23) * fw * uSlack, 0., 1.));').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.z += (sin(position.x * 5.2 - uTime * 5.) * .13 + sin(position.x * 2.3 + position.y * 2. - uTime * 3.1) * .1) * fw * uSlack; transformed.y -= fw * fw * (.22 + .5 * (1. - uSlack));'); };
-  const mast = new THREE.Group(), foot = V(px, base + 6.6, pz), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 4.2, 8), new THREE.MeshStandardMaterial({ color: 0x3a3128, roughness: 0.9 })), banner = new THREE.Mesh(flag, cloth);
-  banner.position.set(0, 1.45, 0); banner.rotation.y = -0.4; banner.castShadow = pole.castShadow = true; mast.add(pole, banner); mast.position.copy(foot); object.add(mast);
-  let mastUp = true; const holder = list.filter((s) => s.part === 'wall' && Math.hypot(s.p.x - px, s.p.z - pz) < 0.8).sort((a, b) => b.p.y - a.p.y)[0];
+  const { material: cloth, time, slack } = createCloth(0x6b211a), [mx, mz, my] = place.mast ?? [0, 0, 0], [px, pz] = fromCamp(mx, mz);
+  const mast = new THREE.Group(), foot = V(px, base + my, pz), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 4.2, 8), new THREE.MeshStandardMaterial({ color: 0x3a3128, roughness: 0.9 })), banner = new THREE.Mesh(FLAG, cloth);
+  banner.position.set(0, 1.45, 0); banner.rotation.y = -0.4; banner.castShadow = pole.castShadow = true; mast.add(pole, banner); mast.position.copy(foot); if (place.mast) object.add(mast);
+  let mastUp = !!place.mast; const holder = list.filter((s) => s.part === 'wall' && Math.hypot(s.p.x - px, s.p.z - pz) < 0.8).sort((a, b) => b.p.y - a.p.y)[0];
   return api;
 }

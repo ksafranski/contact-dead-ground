@@ -792,6 +792,8 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
       kick.v += 17 * 1.75; since = 0;
       return { pos, dir };
     },
+    /** Where the front of his scope is and which way it looks, in the world, or null when he hasn't a scope in his hands. */
+    scope() { const w = arsenal[active]; return active === 'rifle' && drawn === 1 && !doll ? { pos: toWorld(V(0, 0.151, 0.27).applyQuaternion(w.rot).add(w.pos)), dir: V(0, 0, 1).applyQuaternion(w.rot).applyQuaternion(root.quaternion) } : null; },
     /** Rocks him with a hit travelling along dir. */
     jolt(dir, force) { const d = dir.clone().applyQuaternion(root.quaternion.clone().invert()); hitX.v += d.x * 17 * force; hitZ.v += d.z * 17 * force; },
     detail,

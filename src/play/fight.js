@@ -23,7 +23,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
     inst: null, side: 'player', alive: true, shield: SHIELD, health: HEALTH, safe: 9,
     hurt(damage, dir, by, blast = 0) {
       this.safe = 0; blow.from = Math.atan2(-dir.x, -dir.z); blow.age = 0; feel(clamp(damage / 50, 0.2, 0.9), 140); red = Math.min(1, red + damage / 45);
-      const past = Math.max(0, damage - this.shield), had = this.shield; this.shield = Math.max(0, this.shield - damage); this.health -= past; sound?.stop('shield-up');
+      const past = Math.max(0, damage - this.shield), had = this.shield; this.shield = Math.max(0, this.shield - damage); this.health -= past; worst = Math.min(worst, Math.max(0, this.health / HEALTH)); sound?.stop('shield-up');
       if (had > 0) sound?.play(this.shield ? 'shield-hit' : 'shield-down', null, { vol: clamp(0.45 + damage / 40) }); if (past > 0 && this.health > 0) sound?.play('hurt', null, { vol: clamp(0.5 + past / 40) });
       if (this.health > 0) return this.inst.jolt(dir, clamp(damage / 60, 0.12, 0.8));
       this.alive = false; held = false; shot = 0; sound?.play('dying');
@@ -36,7 +36,8 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
   const loose = createLoose({ faces, knock: (p, speed) => combat.dropped(p, speed) }); scene.add(loose.object);
   let offer = null, want = null; // the gun on the ground he could have: { id, gun } or, off a fallen raider, { id, man }; and the one he has asked for
   // What he has left: rounds for each gun, by id, and grenades. dry: seconds since he last pulled the trigger on an empty gun, or reached for a grenade he hasn't got. news: what he has just been given, as [gun or 'grenade', how many]
-  const rounds = {}, taken = new Map(), news = { got: [], age: 9 }, dry = { gun: 9, bombs: 9 }; let bombs = POCKETS, clicked = false;
+  const rounds = {}, taken = new Map(), news = { got: [], age: 9 }, dry = { gun: 9, bombs: 9 }; let bombs = POCKETS, clicked = false, spent = 0, lobbed = 0, worst = 1; // spent, lobbed: shots and grenades so far. worst: how low his health has been, 0 to 1
+  let load = { share: 1, endless: false }; // what he sets out with: the share of all he can carry, and whether it never runs out
   let due = null, rest = 0; // due: a slam of the gun or a throw asked for while his hands were busy, { what, left (seconds it is still wanted, not counting a change of weapon) }; rest: seconds before the next
   let held = false, shot = 0, idle = 9, cool = 0, red = 0, mark = 0, last = 0, wide = 0, pip = 0, foe = false, range = null; // pip: seconds to the next warning; foe: the sight is on someone; range: how far off what it is on is, m
 
@@ -73,7 +74,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
       const { who } = hit, to = who.inst.core().sub(c).setY(0).normalize(), at = who.inst.core().addScaledVector(to, -0.2); at.y += 0.12;
       const sneak = !who.alert && who.health === who.most; combat.hear(armed ? 'check' : 'punch', at);
       combat.fx.dust(at, 0.16, [0.3, 0.27, 0.24], to.clone().negate()); combat.rock(at, armed ? 0.42 : 0.25); feel(armed ? 0.9 : 0.75, 120); player.inst.jolt(to, armed ? -0.16 : -0.08);
-      who.hurt(sneak ? CHECK.sneak : CHECK.harm, to, player, 0.1); who.next = Math.max(who.next, 0.9); if (who.alive) { who.inst.jolt(to, CHECK.stagger); who.inst.gait.vel.x += to.x * CHECK.shove; who.inst.gait.vel.y += to.z * CHECK.shove; } squad()?.rouse(at, 6); return true;
+      who.hurt(sneak ? CHECK.sneak : CHECK.harm, to, player, 0.1, { by: 'check' }); who.next = Math.max(who.next, 0.9); if (who.alive) { who.inst.jolt(to, CHECK.stagger); who.inst.gait.vel.x += to.x * CHECK.shove; who.inst.gait.vel.y += to.z * CHECK.shove; } squad()?.rouse(at, who.alive ? 6 : 2.5); return true;
     }
     const from = s?.first ? s.from : c, wall = combat.trace(from, s?.first ? s.dir : ahead, 0.92, { bodies: false }); if (!wall.what || (wall.what === 'ground' && wall.normal.y > 0.8)) return false;
     const { solid } = wall, { point } = wall; combat.hear(solid?.barrel || solid?.metal ? 'drum-knock' : solid?.wood ? 'hit-wood' : armed ? 'stone-knock' : 'punch', point, { vol: solid?.wood ? 0.5 : 0.7 }); if (armed && !solid?.barrel && !solid?.metal) combat.hear('frag-knock', point, { vol: 0.8, pitch: 0.75 });
@@ -86,7 +87,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
     const v = Math.min(fast, (d - to) * 9), now = gait.vel.x * toward.x + gait.vel.y * toward.z; if (v > now) { gait.vel.x += toward.x * (v - now) * 0.5; gait.vel.y += toward.z * (v - now) * 0.5; }
   }
   function thrown(from) {
-    bombs = Math.max(0, bombs - 1); const s = sight(), at = s ? look(s).point : from.clone().add(new THREE.Vector3(Math.sin(player.inst.gait.heading), 0, Math.cos(player.inst.gait.heading)).multiplyScalar(12)); feel(0.2, 60);
+    lobbed++; if (!load.endless) bombs = Math.max(0, bombs - 1); const s = sight(), at = s ? look(s).point : from.clone().add(new THREE.Vector3(Math.sin(player.inst.gait.heading), 0, Math.cos(player.inst.gait.heading)).multiplyScalar(12)); feel(0.2, 60);
     combat.lob(player, combat.clear(player.inst.core(), from, player) ? from : player.inst.core(), at);
   }
   /** What he has been asked to do besides shooting, as soon as his hands are free for it. */
@@ -103,7 +104,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
   // ── Guns on the ground ──────────────────────────────────────────────────
   const mid = new THREE.Vector3();
   /** What is still to be had from a fallen raider: { rounds, bombs }. */
-  const purse = (m) => { let p = taken.get(m); if (!p) taken.set(m, p = { rounds: GUNS[m.post.weapon].found, bombs: 1 }); return p; };
+  const purse = (m) => { let p = taken.get(m); if (p?.life !== m.life) taken.set(m, p = { life: m.life, rounds: GUNS[m.post.weapon].found, bombs: 1 }); return p; };
   /** How many more of these he has room for: rounds for a gun he carries, or grenades. None for a gun he hasn't got. */
   const room = (id) => (id === 'grenade' ? POCKETS - bombs : player.inst.kit.includes(id) ? GUNS[id].rounds - rounds[id] : 0);
   /** Walking past, he helps himself to rounds for the guns he carries, and to grenades if he has room for them: off the fallen, from guns on the ground, and out of the boxes. */
@@ -157,7 +158,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
         lined = inst.ready();
         const gun = GUNS[inst.weapon]; if (!pull || cool > 0 || !lined) return; if (!(rounds[inst.weapon] > 0)) { shot = 0; if (!clicked) { clicked = true; dry.gun = 0; sound?.play('empty'); } return; }
         if (!combat.fire(player, on.point, { shaky: (gun.hip ?? 0) * (s.first ? 1 - inst.view.steady : 0.35), haze: 1 - 0.8 * (s.scope ?? 0) })) return;
-        rounds[inst.weapon]--; cool = gun.every; shot = 0; wide = 1; feel(inst.weapon === 'handgun' ? 0.25 : inst.weapon === 'rifle' ? 0.75 : 0.55, inst.weapon === 'handgun' ? 60 : 110);
+        spent++; if (!load.endless) rounds[inst.weapon]--; cool = gun.every; shot = 0; wide = 1; feel(inst.weapon === 'handgun' ? 0.25 : inst.weapon === 'rifle' ? 0.75 : 0.55, inst.weapon === 'handgun' ? 60 : 110);
         // Shooting at the raiders, or right beside them, is what starts the fight
         squad()?.rouse(on.point, on.who ? 3 : 6); squad()?.rouse(inst.object.position, 18);
         if (inst.weapon !== 'launcher') { const c = inst.core(), to = on.point.clone().sub(c), far = to.length(); squad()?.menace(c, to.multiplyScalar(1 / far), far); }
@@ -187,11 +188,10 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
     hurt.style.opacity = red.toFixed(3);
   }
   /** Everything he can carry. */
-  const stock = () => { for (const id in GUNS) rounds[id] = GUNS[id].rounds; bombs = POCKETS; taken.clear(); news.age = dry.gun = dry.bombs = 9; };
-  function reset() { stock(); Object.assign(player, { alive: true, shield: SHIELD, health: HEALTH, safe: 9 }); held = false; due = null; rest = 0; idle = blow.age = 9; shot = cool = red = mark = last = 0; player.inst?.aimAt(null); combat.reset(); loose.clear(); laid = false; offer = want = null; }
+  const stock = () => { for (const id in GUNS) rounds[id] = Math.max(1, Math.round(GUNS[id].rounds * load.share)); bombs = Math.round(POCKETS * load.share); taken.clear(); news.age = dry.gun = dry.bombs = 9; };
+  function reset() { stock(); spent = lobbed = 0; worst = 1; Object.assign(player, { alive: true, shield: SHIELD, health: HEALTH, safe: 9 }); held = false; due = null; rest = 0; idle = blow.age = 9; shot = cool = red = mark = last = 0; player.inst?.aimAt(null); combat.reset(); loose.clear(); laid = false; offer = want = null; }
   return {
     player, combat, loose, update, reset, blow, most: { shield: SHIELD, health: HEALTH },
-    /** How far along the weapon is toward its next shot, 0 to 1. */
     /** Whether the sight is on someone. */
     get onFoe() { return foe; }, get range() { return range; },
     /** The gun on the ground he could pick up, as { id }, or null. take(): does so, dropping the one in hand. Says whether there was one. */
@@ -199,6 +199,8 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
     check() { if (player.alive && player.inst) due = { what: 'check', left: 0.45 }; },
     grenade() { if (!player.alive || !player.inst) return; if (!bombs) { dry.bombs = 0; return void sound?.play('empty'); } due = { what: 'throw', left: 0.6 }; },
     /** What he has left, for the display: rounds by gun, and grenades (bombs, of pockets). dry, news: see above. */
+    /** What he sets out with from the next reset on: { share, endless }. */
+    set load(l) { load = { share: 1, endless: false, ...l }; }, get spent() { return spent; }, get lobbed() { return lobbed; }, get worst() { return worst; },
     rounds, news, dry, pockets: POCKETS, get bombs() { return bombs; },
     /** Pressing always gets one shot off, once he is lined up, however brief the press. */
     trigger(on) {

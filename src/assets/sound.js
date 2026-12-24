@@ -23,6 +23,8 @@ export const SOUNDS = {
   gear: S(6, 0.012, 1.6, { gap: 0.1 }), jump: S(4, 0.07, 2), land: S(4, 0.11, 2.6), climb: S(4, 0.18, 2.2), 'body-fall': S(3, 0.34, 4),
   // The suit
   'shield-hit': S(3, 0.36, 3, { most: 3, gap: 0.07 }), 'shield-down': S(2, 0.4, 3, { most: 1 }), 'shield-up': S(2, 0.24, 3, { most: 1, vary: 0 }), warning: S(1, 0.15, 3, { vary: 0 }), clear: S(1, 0.26, 3, { most: 1, vary: 0 }),
+  // The run: a horn far off when more are coming, the flag going up its pole, and the last seconds counted down
+  horn: S(3, 0.34, 26, { most: 1, gap: 2, vary: 0.02 }), flag: S(2, 0.3, 4, { most: 1, gap: 2, vary: 0.03 }), tick: S(1, 0.1, 3, { most: 1, vary: 0 }),
   // Voices
   hurt: S(3, 0.36, 3, { most: 1, gap: 0.45, vary: 0.03 }), dying: S(2, 0.42, 3, { most: 1, vary: 0.02 }), 'raider-hurt': S(4, 0.42, 6, { most: 3, gap: 0.16, vary: 0.03 }), 'raider-dying': S(3, 0.46, 7, { most: 3, gap: 0.12, vary: 0.03 }), 'raider-shout': S(4, 0.5, 8, { most: 2, gap: 0.7, vary: 0.03 }),
 };

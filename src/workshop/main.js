@@ -2,22 +2,21 @@ import '@fontsource/barlow/latin-400.css';
 import '@fontsource/barlow/latin-500.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import './style.css';
+import '../play/hud.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ASSETS, defaults } from '../assets/index.js';
 import { KIT } from '../assets/characters.js';
 import { createSquad } from '../assets/squad.js';
-import '../kit/light.js';
-import { createStage } from './stage.js';
-import { createPicture } from './picture.js';
-import { createMovePad } from './movepad.js';
-import { createFight } from './fight.js';
-import { createChase } from './chase.js';
-import { createHud } from './hud.js';
-import { SITE } from '../assets/ruins.js';
+import { PLACES } from '../maps/index.js';
+import { createScreen } from '../play/screen.js';
+import { createSights } from '../play/sights.js';
+import { createMovePad } from '../play/movepad.js';
+import { createFight } from '../play/fight.js';
+import { createChase } from '../play/chase.js';
+import { createHud } from '../play/hud.js';
 import { createSound, surroundings } from '../assets/sound.js';
-import { createGamepad, LAYOUT } from './gamepad.js';
-import { useSurfaces } from '../kit/textures.js';
+import { createGamepad, LAYOUT } from '../play/gamepad.js';
 import { exportGLB } from './export.js';
 
 const $ = (id) => document.getElementById(id);
@@ -39,15 +38,11 @@ const sound = createSound({ volume: kept >= 0 ? kept : level });
 function setVolume(v) { sound.volume = v; if (v > 0) level = v; try { localStorage.setItem(LOUD, v); } catch { /* storage unavailable */ } if ($('volume')) $('volume').value = v; }
 
 // ── Renderer ──────────────────────────────────────────────────────────────
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 1, 0.03, 1500);
+const screen = createScreen($('view')), { renderer, scene, camera, stage, picture } = screen;
 const controls = new OrbitControls(camera, renderer.domElement);
 Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 0.12, maxDistance: 70, zoomToCursor: true });
-const stage = createStage(renderer, scene), picture = createPicture(renderer);
 
-const state = { asset: null, inst: null, field: null, squad: null, enemies: true, mode: 'field', first: true, menu: false, // first: play through his eyes. menu: the workshop panels are up while playing
+const state = { place: PLACES[new URLSearchParams(location.search).get('map')] ?? PLACES.range, asset: null, inst: null, field: null, squad: null, enemies: true, mode: 'field', first: true, menu: false, // first: play through his eyes. menu: the workshop panels are up while playing
   look: 'shaded', hour: 9.2, spin: false };
 const clay = new THREE.MeshStandardMaterial({ color: 0xb5aca0, roughness: 0.75 });
 const wire = new THREE.MeshStandardMaterial({ color: 0x9c9488, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
@@ -88,34 +83,30 @@ async function refine() {
   try { await inst.detail(full ? 0 : 1); } catch (e) { console.error(e); toast("Couldn't load the full model. See the browser console."); }
   busy(false); if (inst === state.inst) { applyLook(); stats(); }
 }
-/** Draws everything once, in view or not, so nothing has to be prepared in the middle of a fight. */
-async function warmUp() {
-  const { squad } = state, { sample } = fight.combat, culled = [], hidden = [];
-  squad.object.visible = true; renderer.setRenderTarget(picture.target); const ready = renderer.compileAsync(scene, camera).catch(() => {}); renderer.setRenderTarget(null); await ready;
-  squad.object.traverse((o) => { if (o.isMesh && o.frustumCulled) { culled.push(o); o.frustumCulled = false; } if (!o.visible) { hidden.push(o); o.visible = true; } });
-  sample.visible = true; sample.frustumCulled = false; picture.render(scene, camera); sample.visible = false;
-  for (const o of culled) o.frustumCulled = true; for (const o of hidden) o.visible = false; squad.object.visible = false;
-}
-
 function buildField() {
   if (state.field) { scene.remove(state.field.object); free(state.field.object); state.field.dispose(); }
-  state.field = byId.field.create(settingsFor('field'));
+  state.field = byId.field.create(settingsFor('field'), state.place); stage.over(state.place);
   state.field.object.visible = state.mode === 'field';
   state.field.people = () => fight.combat.people(); scene.add(state.field.object); stage.recast();
 }
 
 // Enemies stand in the field against the trooper and the mech
+/** Those who belong on this map, each at the first point of his round. */
+const posts = () => state.place.posts.map(({ beat, ...post }) => { const world = beat.map((p) => state.place.fromCamp(...p)); return { ...post, at: world[0], beat: world }; });
+/** Enough raiders for this map, with the guns it asks for. */
+const garrison = () => { const need = {}; for (const { weapon } of state.place.posts) need[weapon] = (need[weapon] ?? 0) + 1; return state.squad.ready(need); };
+const warm = async () => { const { sample } = fight.combat; state.squad.object.visible = false; await screen.warm(state.squad.object, sample); };
 const facingEnemies = () => state.enemies && state.mode === 'field' && ['trooper', 'mech', 'field'].includes(state.asset.id);
 let mustering = null;
 async function muster() {
   if (facingEnemies() && !state.squad) {
-    mustering ??= createSquad({ groundAt, faces, collide: onField, ledge, headroom, waterAt, ruins: () => state.field.ruins, around: (x, z, r) => state.field.world.around(x, z, r), settingsFor, target: () => (state.squad && fight.player.inst ? fight.player : null), combat: () => fight.combat, sound, onClear: () => { sound.play('clear', null, { delay: 1.1 }); toast('All raiders down. Return to start brings them back.'); } });
-    try { state.squad = await mustering; } catch (e) { console.error(e); mustering = null; return toast("Couldn't load the enemies. See the browser console."); }
-    scene.add(state.squad.object); await warmUp();
+    mustering ??= createSquad({ groundAt, faces, collide: onField, ledge, headroom, waterAt, ruins: () => state.field.ruins, around: (x, z, r) => state.field.world.around(x, z, r), middle: () => { const { x, z } = state.place.site; return [x, z]; }, settingsFor, target: () => (state.squad && fight.player.inst ? fight.player : null), combat: () => fight.combat, sound, onClear: () => { sound.play('clear', null, { delay: 1.1 }); toast('All raiders down. Return to start brings them back.'); } });
+    try { state.squad = await mustering; await garrison(); } catch (e) { console.error(e); mustering = null; return toast("Couldn't load the enemies. See the browser console."); }
+    scene.add(state.squad.object); await warm();
   }
   if (!state.squad) return;
   const show = facingEnemies(), was = state.squad.object.visible;
-  state.squad.object.visible = show; if (show !== was) { fight.reset(); if (show) state.squad.reset(); }
+  state.squad.object.visible = show; if (show !== was) { fight.reset(); if (show) state.squad.reset(posts()); }
 }
 
 /** The trooper and the mech set out with the same guns every time. Whatever else he had in hand is put away for one of those. quiet: he isn't there yet. */
@@ -136,7 +127,7 @@ async function buildAsset() {
   scene.add(inst.object);
   fight.attach(asset.category === 'Characters' ? inst : null);
   followed.copy(inst.object.position); pad.attach(asset.category === 'Characters' ? inst.gait : null);
-  if (asset.category === 'Characters') { setOut(); state.squad?.reset(); }
+  if (asset.category === 'Characters') { setOut(); state.squad?.reset(posts()); }
   applyLook(); stats(); refine(); muster();
 }
 
@@ -156,31 +147,26 @@ function follow(dt) {
 }
 /** At the start, facing the ruins. */
 function setOut() {
-  const { inst } = state, ahead = state.mode === 'field' ? Math.atan2(SITE.x, SITE.z) : Math.PI;
+  const { inst } = state, ahead = state.mode === 'field' ? state.place.toward(state.place.starts[0].at, [state.place.site.x, state.place.site.z]) : Math.PI;
+  const [x, z] = state.mode === 'field' ? state.place.starts[0].at : [0, 0]; inst.object.position.set(x, groundAt(x, z), z);
   if (inst.view) Object.assign(inst.view, { yaw: ahead, pitch: 0 }); inst.gait.heading = ahead; inst.snap(); inst.update(0, 0); followed.copy(inst.object.position); chase.behind(ahead);
 }
 function returnToStart() {
   if (!state.inst?.gait) return;
-  pad.stop(); state.inst.gait.reset(); equip(); setOut(); if (!chase.on) frame('front', true); fight.reset(); state.field?.reset(); state.squad?.reset();
+  pad.stop(); state.inst.gait.reset(); equip(); setOut(); if (!chase.on) frame('front', true); fight.reset(); state.field?.reset(); state.squad?.reset(posts());
 }
 const pad = createMovePad($('move'), camera, { onReturn: returnToStart, onFire: (on) => fight.trigger(on), onCheck: () => fight.check(), onGrenade: () => fight.grenade(), onWeapon: (n, exact) => weapon(n, exact) });
 const fight = createFight({ renderer, scene, camera, groundAt, faces, onTake: (id) => hold(id), makeGun: (id) => byId[id].create(settingsFor(id)).object, onDown: returnToStart, say: toast, sound, hurrying: () => pad.hurrying(), feel: (strength, ms) => gamepad.buzz(strength, ms),
-  sight: () => (chase.on ? { from: camera.position, dir: chase.look, start: chase.lead, held: chase.held, first: !!state.inst?.view, scope } : null),
+  sight: () => (chase.on ? { from: camera.position, dir: chase.look, start: chase.lead, held: chase.held, first: !!state.inst?.view, scope: sights.scope } : null),
   field: () => outside() ?? null, squad: () => (state.squad?.object.visible ? state.squad : null) });
 
 // The camera follows a character from behind until a fixed view is picked
 /** The trooper and the mech have the field to play in; everything else is for looking at. */
 const playable = () => state.mode === 'field' && ['trooper', 'mech'].includes(state.asset?.id) && chase.on;
-/** The rifle is in his hands, so steadying the aim brings the scope up, from third person as well. */
-const scoped = () => state.inst?.weapon === 'rifle' && !state.inst.changing;
-const seeing = () => playable() && (state.first || ((zooming || scope > 0.02) && scoped())) && !!state.inst?.gait && fight.player.alive;
 let shown = null;
 /** Panels or helmet display, and whose eyes: whatever fits what is going on now. */
 function settle() {
-  const { inst } = state, eyes = seeing(), play = playable() && !state.menu, key = `${eyes}${play}`;
-  if (inst?.gait && !!inst.view !== eyes) { inst.aimAt(null); inst.view = eyes ? { yaw: chase.yaw, pitch: chase.pitch, steady: 0, low: false, lob: 0, block: 0 } : null; }
-  if (inst?.view) Object.assign(inst.view, { yaw: chase.yaw, pitch: chase.pitch, steady: zoom });
-  if (inst?.gait) inst.object.visible = scope < 0.45; // his own arms and rifle would only be a blur in front of the glass
+  const eyes = sights.settle(), play = playable() && !state.menu, key = `${eyes}${play}`;
   if (key === shown) return; shown = key;
   chase.eyes = eyes; document.body.classList.toggle('play', play); resize();
 }
@@ -195,12 +181,20 @@ addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'v' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, select, textarea')) switchView();
 });
 $('view').addEventListener('mousedown', (e) => { if (!e.button) setMenu(false); });
-const hud = createHud({ box: $('hud'), helmet: $('helmet'), scope: $('scope'), camera, fight, squad: () => (state.squad?.object.visible ? state.squad : null), field: () => (state.mode === 'field' ? state.field : null), coming: () => state.enemies && !state.squad });
-const chase = createChase({ onSteady: (on) => { zooming = on; }, camera, canvas: renderer.domElement, groundAt, onFire: (on) => fight.trigger(on), reach: (from, dir, far) => fight.combat.trace(from, dir, far, { bodies: false }).t });
+/** What the display says there is to do. */
+function task() {
+  const men = state.squad?.object.visible ? state.squad.men : [], left = men.filter((m) => m.alive).length, { site } = state.place;
+  return { title: !men.length ? state.place.name : left ? 'Clear the ruins' : 'Ruins cleared', left, most: men.length, fades: men.length > 0 && left > 0,
+    line: !men.length ? (state.enemies && !state.squad ? 'The raiders are still loading' : 'Enemies are switched off') : !left ? 'Return to start brings the raiders back' : state.squad.roused ? 'They are after you' : "They won't fight until you attack",
+    marks: [{ x: site.x, z: site.z, up: 7.4, near: 17, sign: left > 0 }] };
+}
+const hud = createHud({ box: $('hud'), helmet: $('helmet'), scope: $('scope'), camera, fight, squad: () => (state.squad?.object.visible ? state.squad : null), field: () => (state.mode === 'field' ? state.field : null), task });
+const chase = createChase({ onSteady: (on) => sights.steady(on), camera, canvas: renderer.domElement, groundAt, onFire: (on) => fight.trigger(on), reach: (from, dir, far) => fight.combat.trace(from, dir, far, { bodies: false }).t });
+const sights = createSights({ camera, chase, inst: () => state.inst, may: playable, first: () => state.first, alive: () => fight.player.alive, relax: () => gamepad.relax() });
 function follows(on) { chase.set(on); controls.enabled = !on; fly = null; resize(); if (on) chase.behind(state.inst?.gait?.heading ?? Math.PI); drawToolbar(); refine(); }
 
 // ── Controller ────────────────────────────────────────────────────────────
-let zoom = 0, zooming = false, scope = 0, cardTimer; // zoom: how far he has steadied his aim, 0 to 1. scope: how far he is into the rifle's scope
+let cardTimer;
 $('controls').append(el('h2', { className: 'title', textContent: 'Controller' }), el('dl', {}, ...LAYOUT.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })])));
 const showCard = (on, ms) => { clearTimeout(cardTimer); $('controls').hidden = !on; if (on && ms) cardTimer = setTimeout(() => showCard(false), ms); };
 const playing = () => state.asset?.category === 'Characters' && !!state.inst?.gait;
@@ -212,12 +206,12 @@ function weapon(n, exact = false) {
   const { kit } = state.inst, i = kit.indexOf(settingsFor(state.asset.id).weapon), to = exact ? kit[n] : kit[i < 0 ? 0 : (i + n + kit.length) % kit.length]; if (to) hold(to);
 }
 const gamepad = createGamepad({
-  slow: () => (fight.onFoe ? 0.6 : 1) * (1 - 0.6 * scope), // eases off as the sight crosses someone
+  slow: () => (fight.onFoe ? 0.6 : 1) * (1 - 0.6 * sights.scope), // eases off as the sight crosses someone
   on: {
     move: (right, up) => playing() && pad.push(right, up),
     look: (yaw, pitch) => { if (playing()) chase.turn(yaw, pitch); },
     take: () => { if (playing()) { chase.take(); setMenu(false); } }, view: switchView,
-    steady: (on) => { zooming = on; },
+    steady: (on) => sights.steady(on),
     fire: (on) => { if (!playing()) return; if (on && !chase.on) follows(true); fight.trigger(on); },
     jump: () => playing() && pad.jump(),
     check: () => playing() && fight.check(), grenade: () => { if (!playing()) return; if (!chase.on) follows(true); fight.grenade(); },
@@ -227,19 +221,6 @@ const gamepad = createGamepad({
     gone() { pad.sticks = false; showCard(false); chase.release(); toast('Controller disconnected'); },
   },
 });
-let gripped = null, slamming = false; // the gun he had, or was reaching for, a moment ago; and whether he was hitting somebody with it
-/** Steadying the aim brings the view a little closer. Taking up another gun ends that, however he came by it, and so does hitting somebody with the one he has: he has to ask for it again. */
-function zoomIn(dt) {
-  const { inst } = state, gun = inst?.wanted ?? inst?.weapon, slam = inst?.acting === 'check'; if (gun !== gripped || (slam && !slamming)) { zooming = false; gamepad.relax(); } gripped = gun; slamming = slam;
-  const to = zooming && chase.on ? 1 : 0;
-  zoom += (to - zoom) * (1 - Math.exp(-dt * 10)); if (Math.abs(to - zoom) < 0.004) zoom = to;
-  // Through the glass only once it is up to his eye. When he puts it away the glass goes at once, but not between one frame and the next
-  const glass = inst?.view && scoped() ? THREE.MathUtils.smoothstep(zoom * inst.raised, 0.62, 0.96) : 0; scope = inst?.view && seeing() ? Math.max(glass, scope - dt * 8) : 0;
-  if (scope) { drift += dt * (1 + inst.gait.move); const k = scope * (0.0011 + 0.0032 * inst.gait.move); chase.waver = [k * (Math.sin(drift * 0.83) + 0.45 * Math.sin(drift * 2.1 + 1)), k * (Math.sin(drift * 1.27 + 2) + 0.4 * Math.sin(drift * 2.9))]; } else chase.waver = [0, -0.17 * (inst?.stooped ?? 0)]; // or he looks down at what he is picking up
-  chase.slow = (1 - 0.45 * zoom) * (1 - 0.55 * scope); const fov = fieldOfView(); if (fov !== camera.fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
-}
-let drift = 0; // his breathing, which moves the scope a little
-const fieldOfView = () => (state.inst?.view ? THREE.MathUtils.lerp(64 - 22 * zoom, GLASS, scope) : chase.on ? 48 - 14 * zoom : 36), GLASS = 12; // GLASS: what the scope shows, degrees top to bottom
 
 // ── Camera framing ────────────────────────────────────────────────────────
 const VIEWS = { front: [0.42, 0.13], side: [Math.PI / 2, 0.06], back: [Math.PI + 0.45, 0.16], detail: [0.35, 0.05] };
@@ -264,13 +245,13 @@ controls.addEventListener('start', () => { fly = null; });
 async function select(id, instant) {
   state.asset = byId[id];
   if (id === 'field' && state.mode !== 'field') setMode('field');
-  history.replaceState(null, '', `#${id}`);
+  history.replaceState(null, '', `${location.search}#${id}`);
   drawCatalog(); drawInspector(); pad.stop();
   if (state.asset.category === 'Characters') follows(true); else { follows(false); frame('front', instant); }
   await buildAsset();
 }
 function drawCatalog() {
-  const box = $('catalog'); box.replaceChildren(el('h1', { textContent: 'Asset workshop' }));
+  const box = $('catalog'), maps = el('select', { id: 'map-pick', onchange: () => openMap(maps.value) }, ...Object.values(PLACES).map((p) => el('option', { value: p.id, textContent: p.name, selected: p === state.place }))); box.replaceChildren(el('h1', { textContent: 'Asset workshop' }), el('label', { className: 'maps', htmlFor: 'map-pick' }, 'Map', maps));
   for (const cat of [...new Set(ASSETS.map((a) => a.category))]) {
     box.append(el('h2', { textContent: cat }));
     for (const a of ASSETS.filter((x) => x.category === cat)) {
@@ -280,6 +261,13 @@ function drawCatalog() {
     }
   }
 }
+/** Goes to another map, with whoever belongs there. */
+async function openMap(id) {
+  const url = new URL(location.href); if (id === 'range') url.searchParams.delete('map'); else url.searchParams.set('map', id); history.replaceState(null, '', url); state.place = PLACES[id];
+  $('map-pick').blur(); busy(true, 'Shaping terrain', 0.3); await new Promise((r) => setTimeout(r, 40)); buildField(); setHour(state.place.hour ?? 9.2); if (state.squad) await garrison(); busy(false); if (state.mode !== 'field') setMode('field'); drawToolbar();
+  if (state.inst?.gait) returnToStart(); else state.squad?.reset(posts()); stats();
+}
+const setHour = (h) => { state.hour = h; stage.setTime(h, state.place.air); };
 function segmented(label, options, value, onpick) {
   const g = el('div', { className: 'seg', role: 'group', ariaLabel: label });
   for (const [v, text] of options) {
@@ -353,7 +341,7 @@ function setMode(m) {
 }
 function drawToolbar() {
   const time = el('input', { type: 'range', min: 6.3, max: 17.7, step: 0.05, id: 'hour' }); time.value = state.hour;
-  time.oninput = () => { state.hour = +time.value; stage.setTime(state.hour); };
+  time.oninput = () => setHour(+time.value);
   const loud = el('input', { type: 'range', min: 0, max: 1, step: 0.01, id: 'volume', title: 'M turns it off and on' }); loud.value = sound.volume; loud.oninput = () => setVolume(+loud.value);
   const spin = el('button', { textContent: 'Turntable', onclick: () => { state.spin = !state.spin; spin.setAttribute('aria-pressed', state.spin); } }); spin.setAttribute('aria-pressed', state.spin);
   const behind = state.asset?.category === 'Characters' ? [...(state.mode === 'field' && state.asset.id !== 'raider' ? [el('button', { textContent: 'First person', title: 'Through his eyes (V)', onclick: () => { state.first = true; follows(true); } })] : []), el('button', { textContent: 'Follow', title: 'Camera behind the character, with a sight (V)', onclick: () => { state.first = false; follows(true); } })] : [];
@@ -371,39 +359,18 @@ function drawToolbar() {
 const narrow = () => innerWidth < 820;
 const viewShare = () => (narrow() ? 1 : Math.max(0.4, (innerWidth - 480) / innerWidth));
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false); picture.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight;
+  screen.size(innerWidth, innerHeight);
   // Keep the subject centred in the space the panels leave free
   const [x, y] = document.body.classList.contains('play') ? [0, 0] : narrow() ? [0, innerHeight * 0.14] : [38, 14];
   camera.setViewOffset(innerWidth, innerHeight, x, y, innerWidth, innerHeight);
-  camera.fov = fieldOfView();
+  camera.fov = sights.fov();
   $('sight').style.transform = `translate(${innerWidth / 2 - x}px, ${innerHeight / 2 - y}px)`;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 const timer = new THREE.Timer(), focus = new THREE.Vector3();
-// Trade resolution for a steady frame rate. Frames that miss the screen's rhythm come out uneven, which looks jumpy even when the average is high
-const sharp = Math.min(devicePixelRatio, 2), LEAST = 0.75;
-let ratio = sharp, pace = 1 / 60, sum = 0, count = 0, quick = 0;
-let ceiling = sharp, calm = 0, wait = 60; // ceiling: the most that has held up. Tried higher again after a wait, longer each time
-/** How often the screen refreshes, timed before there is anything to draw. Anything past 60 a second counts as 60. */
-async function timeScreen() {
-  const gaps = []; let last = 0, done = false;
-  await Promise.race([new Promise((r) => setTimeout(r, 600)), (async () => { while (!done && gaps.length < 16) { const t = await new Promise(requestAnimationFrame); if (last) gaps.push(t - last); last = t; } })()]);
-  done = true; if (gaps.length > 7) pace = THREE.MathUtils.clamp(gaps.sort((a, b) => a - b)[gaps.length >> 1] / 1000, 1 / 60, 1 / 30);
-}
-function adapt(dt) {
-  if (document.hidden || dt > 0.25 || $('loading').classList.contains('on')) { sum = count = 0; return; }
-  if ((calm += dt) > wait) { ceiling = sharp; calm = 0; wait *= 2; }
-  sum += dt; if (++count < 40) return;
-  const mean = sum / count; sum = count = 0; quick = mean < pace * 1.04 ? quick + 1 : 0;
-  let next = ratio;
-  if (mean > pace * 1.1) { next = Math.max(LEAST, Math.min(ratio - 0.125, Math.floor(ratio * Math.sqrt((pace * 0.95) / mean) * 8) / 8)); ceiling = next; calm = 0; } // straight to what should fit, not in steps
-  // No change for the better in the middle of a fight
-  else if (quick > 7 && !(state.squad?.object.visible && state.squad.men.some((m) => m.alive && m.alert))) next = Math.min(ceiling, ratio + 0.25);
-  if (next !== ratio) { ratio = next; quick = 0; picture.setScale(ratio); }
-}
 function tick(now) {
-  timer.update(now); const raw = timer.getDelta(); adapt(raw);
+  timer.update(now); const raw = timer.getDelta(); screen.adapt(raw, { loading: $('loading').classList.contains('on'), fighting: !!state.squad?.object.visible && state.squad.roused });
   advance(Math.min(raw, 0.05), timer.getElapsed());
 }
 function advance(dt, t) {
@@ -411,7 +378,7 @@ function advance(dt, t) {
     const k = 1 - Math.exp(-dt * 6); camera.position.lerp(fly.p, k); controls.target.lerp(fly.t, k);
     if (camera.position.distanceTo(fly.p) < 0.002) fly = null;
   }
-  gamepad.update(dt); zoomIn(dt); settle();
+  gamepad.update(dt); sights.update(dt); settle();
   state.inst?.update?.(dt, t); state.squad?.update(dt, t, camera); fight.update(dt, picture.height); follow(dt); pad.update();
   const { inst } = state;
   if (inst?.view) chase.see(dt, inst.eyes(), inst.jarred, 0);
@@ -422,7 +389,7 @@ function advance(dt, t) {
   if (state.mode === 'field') { camera.updateMatrixWorld(); state.field?.update(dt, t, stage.sunDir, camera); }
   focus.copy(state.inst?.object.position ?? focus.set(0, 0, 0)); focus.y += state.asset.category === 'Weapons' ? 0 : 0.9;
   stage.focus(focus, state.asset.length); stage.update(t, camera);
-  hud.update(dt, { on: playable() && !state.menu, first: !!inst?.view, yaw: chase.yaw, pitch: chase.pitch, through: scope, sticks: pad.sticks });
+  hud.update(dt, { on: playable() && !state.menu, first: !!inst?.view, yaw: chase.yaw, pitch: chase.pitch, through: sights.scope, sticks: pad.sticks });
   camera.updateMatrixWorld(); surroundings(sound, outside()?.course, dt); sound.update(dt, camera);
   outside()?.prepare(renderer, scene, camera);
   const now = outside()?.version ?? 0; if (now !== stood) { stood = now; stage.recast(); }
@@ -430,13 +397,13 @@ function advance(dt, t) {
 }
 let stood = 0;
 
-renderer.setPixelRatio(sharp); picture.setScale(ratio); useSurfaces(renderer); stage.setTime(state.hour); stage.setMode('field'); resize();
+setHour(state.place.hour ?? 9.2); stage.setMode('field'); resize();
 const wanted = location.hash.slice(1);
 state.asset = byId[wanted] ?? ASSETS[0];
 drawToolbar(); drawCatalog(); drawInspector(); busy(true, 'Shaping terrain', 0);
-await timeScreen();
+await screen.time();
 buildField();
 renderer.setAnimationLoop(tick);
 await select(state.asset.id, true);
 sound.load();
-if (import.meta.env.DEV) window.workshop = { sound, get ratio() { return ratio; }, state, camera, controls, renderer, picture, stage, scene, frame, select, fight, chase, pad, gamepad, hud, setMenu, tick: advance };
+if (import.meta.env.DEV) window.workshop = { sound, get ratio() { return screen.ratio; }, state, camera, controls, renderer, picture, stage, scene, frame, select, fight, chase, pad, gamepad, hud, setMenu, tick: advance };

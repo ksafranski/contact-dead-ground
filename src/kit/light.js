@@ -36,6 +36,17 @@ ShaderChunk.shadowmap_pars_fragment += /* glsl */ `
   #endif
 #endif`;
 
+// To keep a thing from shading itself, what it receives is looked up a little off its surface, toward the sun. That also parts a shadow from what casts it,
+// by more than a pebble is wide. The land has no need of it nearby, where only the sides of things turned from the sun cast: SHADOW_OFF is how much of it is
+// used close by, SHADOW_OFF_FAR in the wide map
+ShaderChunk.shadowmap_pars_vertex += `
+#ifndef SHADOW_OFF
+  #define SHADOW_OFF 1.
+  #define SHADOW_OFF_FAR 1.
+#endif`;
+ShaderChunk.shadowmap_pars_fragment += ShaderChunk.shadowmap_pars_vertex.slice(ShaderChunk.shadowmap_pars_vertex.lastIndexOf('\n#ifndef SHADOW_OFF'));
+ShaderChunk.shadowmap_vertex = ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', 'directionalLightShadows[ i ].shadowNormalBias * ( UNROLLED_LOOP_INDEX == 0 ? SHADOW_OFF : SHADOW_OFF_FAR )');
+
 // One sun. The second directional light, when there is one, only carries the wide shadow map
 const from = ShaderChunk.lights_fragment_begin, a = from.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'), b = from.indexOf('#pragma unroll_loop_end', a), c = from.indexOf('#endif', b) + 6;
 ShaderChunk.lights_fragment_begin = `${from.slice(0, a)}
@@ -46,13 +57,13 @@ ShaderChunk.lights_fragment_begin = `${from.slice(0, a)}
       DirectionalLightShadow near = directionalLightShadows[ 0 ]; float lit = 1.;
       #if ( NUM_DIR_LIGHT_SHADOWS > 1 ) && defined( USE_FOG )
         vec2 rim = abs( vDirectionalShadowCoord[ 0 ].xy - .5 ) * 2.; float wide = smoothstep( .78, .96, max( rim.x, rim.y ) );
-        if ( wide < 1. ) lit = vViewPosition.z < 1.4 ? closeShadow( directionalShadowMap[ 0 ], near.shadowMapSize, near.shadowIntensity, near.shadowBias, near.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : getShadow( directionalShadowMap[ 0 ], near.shadowMapSize, near.shadowIntensity, near.shadowBias, near.shadowRadius, vDirectionalShadowCoord[ 0 ] );
-        if ( wide > 0. ) { DirectionalLightShadow far = directionalLightShadows[ 1 ]; lit = mix( lit, getShadow( directionalShadowMap[ 1 ], far.shadowMapSize, far.shadowIntensity, far.shadowBias, far.shadowRadius, vDirectionalShadowCoord[ 1 ] ), wide ); }
+        if ( wide < 1. ) lit = vViewPosition.z < 1.4 ? closeShadow( directionalShadowMap[ 0 ], near.shadowMapSize, near.shadowIntensity, near.shadowBias * SHADOW_OFF, near.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : getShadow( directionalShadowMap[ 0 ], near.shadowMapSize, near.shadowIntensity, near.shadowBias * SHADOW_OFF, near.shadowRadius, vDirectionalShadowCoord[ 0 ] );
+        if ( wide > 0. ) { DirectionalLightShadow far = directionalLightShadows[ 1 ]; lit = mix( lit, getShadow( directionalShadowMap[ 1 ], far.shadowMapSize, far.shadowIntensity, far.shadowBias * SHADOW_OFF_FAR, far.shadowRadius, vDirectionalShadowCoord[ 1 ] ), wide ); }
         // Clouds passing over: broad and soft
         vec2 sk = ( cameraPosition.xz + vHaze.xz ) * .021 - vec2( .9, .5 ) * uHaze[ 10 ] * .045; float cl = sin( sk.x + sin( sk.y * 1.3 ) * 1.2 ) + sin( sk.y * 1.7 - sk.x * .6 + 2.1 ) * .8 + sin( sk.x * 2.9 + sk.y * 2.3 ) * .3;
         lit *= 1. - uHaze[ 11 ] * smoothstep( .35, 1.25, cl );
       #else
-        lit = getShadow( directionalShadowMap[ 0 ], near.shadowMapSize, near.shadowIntensity, near.shadowBias, near.shadowRadius, vDirectionalShadowCoord[ 0 ] );
+        lit = getShadow( directionalShadowMap[ 0 ], near.shadowMapSize, near.shadowIntensity, near.shadowBias * SHADOW_OFF, near.shadowRadius, vDirectionalShadowCoord[ 0 ] );
       #endif
       directLight.color *= lit;
     }

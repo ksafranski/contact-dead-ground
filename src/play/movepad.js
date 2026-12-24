@@ -11,7 +11,7 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
   const knob = el('i', { className: 'knob' }), walk = el('i', { className: 'ring' }), needle = el('i', { className: 'facing' });
   const pad = el('div', { className: 'pad', tabIndex: 0 }, walk, needle, knob);
   pad.setAttribute('role', 'application');
-  pad.setAttribute('aria-label', 'Movement pad. Drag to steer; further from the centre is faster. Arrow keys also move, Shift runs, Space jumps, F fires, E hits with the gun, G throws a grenade, Q changes weapon or picks one up, 1 to 3 pick one he carries. Click the scene to aim with the mouse.');
+  pad.setAttribute('aria-label', 'Movement pad. Drag to steer; further from the centre is faster. Arrow keys or W, A, S and D also move, Shift runs, Space jumps, F fires, E hits with the gun, G throws a grenade, Q changes weapon or picks one up, 1 to 3 pick one he carries. Click the scene to aim with the mouse.');
   const speed = el('output'), name = el('span');
   const toggle = (group, v) => [...group.children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v));
   const facing = el('div', { className: 'seg', role: 'group', ariaLabel: 'Facing' });
@@ -44,8 +44,8 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
   pad.onpointermove = (e) => dragging && fromPointer(e);
   pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = () => { if (!dragging) return; dragging = false; if (!keep) stop(); };
 
-  // Keyboard, from anywhere on the page: arrows move, Shift runs, Space jumps
-  const held = new Set(); let fast = false;
+  // Keyboard, from anywhere on the page: arrows or W, A, S and D move, Shift runs, Space jumps
+  const held = new Set(), WASD = { w: 'ArrowUp', a: 'ArrowLeft', s: 'ArrowDown', d: 'ArrowRight' }, way = (e) => (/^Arrow(Up|Down|Left|Right)$/.test(e.key) ? e.key : WASD[e.key.toLowerCase()]); let fast = false;
   const jump = () => gait?.jump();
   const keys = () => {
     const step = fast ? 1 : 0.42, x = held.has('ArrowRight') - held.has('ArrowLeft'), y = held.has('ArrowUp') - held.has('ArrowDown'), n = Math.hypot(x, y);
@@ -58,13 +58,13 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
     fast = e.shiftKey;
     if (!gait || e.metaKey || e.ctrlKey || e.altKey || busy(e)) return;
     if (e.key === ' ') { e.preventDefault(); if (!e.repeat) jump(); }
-    if (/^Arrow(Up|Down|Left|Right)$/.test(e.key)) { e.preventDefault(); if (!e.repeat) { held.add(e.key); keys(); } }
+    const to = way(e); if (to) { e.preventDefault(); if (!e.repeat) { held.add(to); keys(); } }
     if (e.key === 'Shift' && held.size) keys();
     if (e.key.toLowerCase() === 'f' && !e.repeat) onFire(true);
     if (e.key.toLowerCase() === 'e' && !e.repeat) onCheck(); if (e.key.toLowerCase() === 'g' && !e.repeat) onGrenade();
     if (e.key.toLowerCase() === 'q' && !e.repeat) onWeapon(1); if (/^[1-3]$/.test(e.key) && !e.repeat) onWeapon(e.key - 1, true);
   });
-  window.addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'f') onFire(false); fast = e.shiftKey; if (held.delete(e.key) || (e.key === 'Shift' && held.size)) keys(); });
+  window.addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'f') onFire(false); fast = e.shiftKey; if (held.delete(way(e)) || (e.key === 'Shift' && held.size)) keys(); });
   window.addEventListener('blur', release);
   // Clicking a button or slider shouldn't leave it holding on to Space and the arrows
   window.addEventListener('pointerup', () => setTimeout(() => { const a = document.activeElement; if (a?.matches?.('button, input[type=range]')) a.blur(); }));
@@ -84,7 +84,7 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
       const a = yaw(), s = Math.sin(a), c = Math.cos(a);
       knob.style.transform = `translate(calc(-50% + ${(s * dir.y - c * dir.x) * 56}px), calc(-50% - ${(s * dir.x + c * dir.y) * 56}px))`;
       needle.style.transform = `rotate(${a - gait.heading}rad)`;
-      speed.textContent = `${gait.speed.toFixed(1)} m/s`; const j = gait.lastJump; note.textContent = j ? `Last jump ${j.distance.toFixed(1)} m long, ${j.height.toFixed(1)} m high` : sticks ? 'Left stick moves, right stick aims, R2 fires, L2 throws a grenade, A hits with the gun, L1 and R1 change weapon' : 'Arrows move, Shift runs, Space jumps, click fires, E hits with the gun, G throws a grenade, Q changes weapon';
+      speed.textContent = `${gait.speed.toFixed(1)} m/s`; const j = gait.lastJump; note.textContent = j ? `Last jump ${j.distance.toFixed(1)} m long, ${j.height.toFixed(1)} m high` : sticks ? 'Left stick moves, right stick aims, R2 fires, L2 throws a grenade, A hits with the gun, L1 and R1 change weapon' : 'Arrows or WASD move, Shift runs, Space jumps, click fires, E hits with the gun, G throws a grenade, Q changes weapon';
       name.textContent = gait.airborne ? 'Jump' : NAMES.find(([v]) => gait.speed < v)[1];
     },
   };

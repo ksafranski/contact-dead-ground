@@ -137,7 +137,7 @@ export function createTimber({ object, world, standing, bark, leaf, shade, raw, 
   function strike(l) {
     for (const m of people()) {
       if (!m.alive || l.hurt.has(m)) continue; const p = m.inst.core(); if (p.distanceTo(l.p) > l.long / 2 + 1) continue;
-      for (const k of l.points) if (!k.soft) { const r = c.copy(k.at).applyQuaternion(l.q); if (Math.hypot(l.p.x + r.x - p.x, l.p.z + r.z - p.z) > 0.42 + k.r || Math.abs(l.p.y + r.y - p.y) > 0.9) continue; const v = a.crossVectors(l.w, r).add(l.v), s = v.length(); if (s > 2.4) { l.hurt.add(m); m.hurt(clamp(s * 9 * clamp(k.r / 0.12, 0.4, 1), 0, 70), v.clone().normalize(), null, 0.2); } break; }
+      for (const k of l.points) if (!k.soft) { const r = c.copy(k.at).applyQuaternion(l.q); if (Math.hypot(l.p.x + r.x - p.x, l.p.z + r.z - p.z) > 0.42 + k.r || Math.abs(l.p.y + r.y - p.y) > 0.9) continue; const v = a.crossVectors(l.w, r).add(l.v), s = v.length(); if (s > 2.4) { l.hurt.add(m); m.hurt(clamp(s * 9 * clamp(k.r / 0.12, 0.4, 1), 0, 70), v.clone().normalize(), null, 0.2, { by: 'tree' }); } break; }
     }
   }
 
@@ -172,7 +172,7 @@ export function createTimber({ object, world, standing, bark, leaf, shade, raw, 
     fx?.splinters(at, V(0, 3, 0), 30); fx?.dust(at, 1, 'wood'); fx?.snap(at, 0.8); return { at, size: near.r, gone: true };
   }
   return {
-    logs, stumps, standing,
+    logs, stumps, standing, /** How many trees are down. */ get felled() { return standing.filter((t) => t.down).length; },
     set fx(f) { fx = f; },
     /** A log that was there from the start. group: what it is drawn with till something breaks it. */
     adopt({ src, group, solids }) { lying = { src, group, solids, whole: true }; },
