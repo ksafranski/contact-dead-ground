@@ -8,7 +8,7 @@ const GRAVITY = 9.81, LONGEST = 1 / 58, MOST = 320, ROUNDS = 8, MARGIN = 0.02, S
 /** How well things grip: stone on earth, on stone, on somebody. */
 const EARTH = 0.8, STONE = 0.62, CLOTH = 0.7;
 const REACH = 0.3; // how near a stone's side has to come to the middle of a man to catch him, m
-/** How little, m, it must have shifted, and for how long, before it counts as lying still. */
+/** How little, m, it must have shifted, and for how long, before it counts as lying still: what is longer than a metre, more by as much. */
 const STILL = 0.02, WHILE = 0.4;
 const CORNERS = [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => [x, y, z])));
 /** For each contact: which way it faces and two ways across, how a push along each of the three turns both bodies, and what has been pushed so far. */
@@ -102,7 +102,7 @@ export function createDebris({ world, people = () => [] }) {
       const b = bodies[i]; if (b.wait > 0) continue; const { p } = b, reach = b.far;
       if (p.y - reach - 0.5 < world.ground(p.x, p.z)) points(b, null, b.id * 1048576);
       near.length = 0; for (const s of world.around(p.x, p.z, reach)) if (!s.soft && s.top > p.y - reach - MARGIN && s.low < p.y + reach + MARGIN) near.push(s);
-      for (const s of near) { const q = b.solid ? boxOf(s) : null, key = b.id * 1048576 + (name(s) % 1048576); if (!q) { points(b, s, key); continue; } const x = q.x - p.x, y = q.y - p.y, z = q.z - p.z, d = q.r + b.box.r + MARGIN; if (x * x + y * y + z * z < d * d) boxes(q, b.box, null, b, s, key); }
+      for (const s of near) { if (b.skip?.has(s)) continue; const q = b.solid ? boxOf(s) : null, key = b.id * 1048576 + (name(s) % 1048576); if (!q) { points(b, s, key); continue; } const x = q.x - p.x, y = q.y - p.y, z = q.z - p.z, d = q.r + b.box.r + MARGIN; if (x * x + y * y + z * z < d * d) boxes(q, b.box, null, b, s, key); }
       for (const { at, limbs } of crowd) { if (at.distanceToSquared(p) > (1.5 + reach) ** 2) continue; for (const l of limbs) { const x = l.x - p.x, y = l.y - p.y, z = l.z - p.z, d = l.r + b.box.r + 0.3; if (x * x + y * y + z * z < d * d) body(l, b, h, b.id * 1048576 + (name(l) % 1048576)); } }
       if (b.solid) for (let j = 0; j < live; j++) {
         const c = bodies[j], held = c.wait > 0; if (j === i || !c.solid || (j < i && !held)) continue; const x = c.p.x - p.x, y = c.p.y - p.y, z = c.p.z - p.z, d = b.box.r + c.box.r + MARGIN; if (x * x + y * y + z * z > d * d) continue;
@@ -119,7 +119,7 @@ export function createDebris({ world, people = () => [] }) {
     for (let i = 0; i < n; i++) {
       const o = i * SIZE, a = A[i], b = B[i], s = S[i]; if ((K[o + PUSH] <= 0 && K[o + GAP] > 0) || a?.ghost) continue; b.on = true; if (s?.limb) { b.lies = s; continue; } if (a) a.on = true; else if (s?.wake && K[o + SPEED] < -0.8 && K[o + PUSH] > 0.3 * (s.mass ?? 0)) knocked.push([s, -K[o] * K[o + PUSH], -K[o + 1] * K[o + PUSH], -K[o + 2] * K[o + PUSH], K[o + AT], K[o + AT + 1], K[o + AT + 2], -K[o + SPEED]]);
     }
-    for (const b of bodies) if (!(b.wait > 0)) { b.off = b.on ? 0 : b.off + h; if (shift(b, b.p1, b.q1) > (b.age > 14 ? 5 : b.age > 9 ? 2 : 1) * STILL || b.off > 0.15) { b.p1.copy(b.p); b.q1.copy(b.q); b.still = 0; } else b.still += h; b.calm = b.still; b.under = Infinity; if (b.left && shift(b, b.p0, b.q0) > STILL) { freed.push(b.left); b.left = null; } }
+    for (const b of bodies) if (!(b.wait > 0)) { b.off = b.on ? 0 : b.off + h; if (shift(b, b.p1, b.q1) > (b.age > 14 ? 5 : b.age > 9 ? 2 : 1) * STILL * Math.max(1, 2 * b.far) || b.off > 0.15) { b.p1.copy(b.p); b.q1.copy(b.q); b.still = 0; } else b.still += h; b.calm = b.still; b.under = Infinity; if (b.left && shift(b, b.p0, b.q0) > STILL) { freed.push(b.left); b.left = null; } }
     // One comes to rest once what holds it up has, or it would be left hanging
     for (let more = true, k = 0; more && k < 40; k++) {
       more = false; for (let i = 0; i < n; i++) { const a = A[i], b = B[i], o = i * SIZE; if (!a || a.ghost || a.calm === b.calm) continue; const up = K[o + 1]; if (Math.abs(up) < 0.3 && K[o + PUSH] <= 0 && K[o + GAP] > 0) continue; if (up > -0.3 && a.calm < b.calm) { b.calm = a.calm; more = true; } else if (up < 0.3 && b.calm < a.calm) { a.calm = b.calm; more = true; } }
@@ -173,13 +173,13 @@ export function createDebris({ world, people = () => [] }) {
     /** Too much is coming down already for anything that can wait. */
     get full() { return bodies.length >= MOST - 20; },
     /**
-     * half: half sizes. solid: a block, which other blocks land on; without it, it holds nothing up and only makes way. points, size: where it touches the ground, if not at the corners, and how large it is drawn. thin: a plate, which soon stops rattling. bounce: how much of its speed it springs back with.
+     * half: half sizes. solid: a block, which other blocks land on; without it, it holds nothing up and only makes way. points, size: where it touches the ground, if not at the corners, and how large it is drawn. thin: a plate, which soon stops rattling. bounce: how much of its speed it springs back with. skip: solids it takes no notice of, a Set.
      * v, w: how it moves and spins. wait: seconds before it is let go. move(p, q) draws it; land(speed, p, soft, b) when it hits hard, soft if that was earth; it may take b away again and put pieces in its place. rest(p, q) is called once it lies still, and may give back the solid it has become: if that has a `wake`, which adds it here again and returns the body, it is let go when it is struck or loses what it lies on.
      * Returns the body, or false if there are too many already. (near, in it: how close two places on it count as the same one from one moment to the next.)
      */
-    add({ p, q, half, solid = false, points, size, thin = false, bounce = 0.04, v, w, move, rest, land, wait = 0 }) {
+    add({ p, q, half, solid = false, points, size, thin = false, bounce = 0.04, skip = null, v, w, move, rest, land, wait = 0 }) {
       if (bodies.length >= MOST) return false; const mass = Math.max(0.004, 8 * half.x * half.y * half.z), x = half.x ** 2, y = half.y ** 2, z = half.z ** 2, k = 3 / mass, pts = points ?? CORNERS, s = points ? size : half;
-      const b = { id: marks++, p: p.clone(), q: q.clone(), p0: p.clone(), q0: q.clone(), p1: p.clone(), q1: q.clone(), left: null, half, solid, pts, size: s, far: Math.max(half.length(), points ? Math.max(...points.map((c) => Math.hypot(c[0] * s.x, c[1] * s.y, c[2] * s.z))) : 0), near: Math.min(0.05, 0.4 * Math.min(half.x, half.y, half.z)), thin, bounce, mass, im: 1 / mass, ii: [k / (y + z), k / (x + z), k / (x + y)], iw: new Float64Array(6), box: boxAt(p, q, half), v: v.clone(), went: v.clone(), w: w.clone(), move, rest, land, wait, on: false, still: 0, age: 0, hard: 0, hurt: false, done: false, calm: 0, under: Infinity, tries: 0, off: 1, soft: false, lies: null }; bodies.push(b); return b;
+      const b = { id: marks++, p: p.clone(), q: q.clone(), p0: p.clone(), q0: q.clone(), p1: p.clone(), q1: q.clone(), left: null, half, solid, pts, size: s, far: Math.max(half.length(), points ? Math.max(...points.map((c) => Math.hypot(c[0] * s.x, c[1] * s.y, c[2] * s.z))) : 0), near: Math.min(0.05, 0.4 * Math.min(half.x, half.y, half.z)), thin, bounce, skip, mass, im: 1 / mass, ii: [k / (y + z), k / (x + z), k / (x + y)], iw: new Float64Array(6), box: boxAt(p, q, half), v: v.clone(), went: v.clone(), w: w.clone(), move, rest, land, wait, on: false, still: 0, age: 0, hard: 0, hurt: false, done: false, calm: 0, under: Infinity, tries: 0, off: 1, soft: false, lies: null }; bodies.push(b); return b;
     },
     remove(b) { const i = bodies.indexOf(b); if (i >= 0) bodies.splice(i, 1); if (b.left) freed.push(b.left); },
     clear() { bodies.length = freed.length = rested.length = leaning.length = crowd.length = 0; pairs.clear(); old.clear(); },

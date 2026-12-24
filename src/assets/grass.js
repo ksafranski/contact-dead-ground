@@ -12,10 +12,12 @@ const RINGS = [
   { size: 16, tufts: 760, blades: 7, segs: 1, wide: 0.05, spread: 0.4, from: [31, 39, 74, 92] },
 ];
 
+const SHARE = [0.25, 0.5, 0.75, 1];
+
 function patchOf({ size, tufts, blades, segs, wide, spread }, seed) {
-  const r = rng(seed), root = [], blade = [], idx = [];
+  const r = rng(seed), root = [], blade = [], idx = [], ids = Array.from({ length: tufts }, r).sort((a, b) => a - b); // those that grow where it is thinnest come first
   for (let t = 0; t < tufts; t++) {
-    const x = (r() - 0.5) * size, z = (r() - 0.5) * size, id = r();
+    const x = (r() - 0.5) * size, z = (r() - 0.5) * size, id = ids[t];
     for (let b = 0; b < blades; b++) {
       const a = r() * 6.283, d = Math.sqrt(r()) * spread, bx = x + Math.cos(a) * d, bz = z + Math.sin(a) * d, face = r() * 6.283, lean = 0.1 + r() * 0.75, h = 0.55 + r() * 0.6, w = wide * (0.7 + r() * 0.6), start = root.length / 4;
       for (let s = 0; s <= segs; s++) { const v = s / segs, ww = w * (1 - v ** 1.8) * 0.5; for (const side of s < segs ? [-1, 1] : [0]) { root.push(bx, bz, face, id); blade.push(side * ww, v, lean, h); } }
@@ -41,17 +43,17 @@ function material(chart, near) {
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);')
       .replace('#include <begin_vertex>', `
         float c = cos(aPatch.z), n = sin(aPatch.z); vec2 at = aPatch.xy + vec2(c * aRoot.x + n * aRoot.y, c * aRoot.y - n * aRoot.x);
-        float id = fract(aRoot.w + aPatch.w), id2 = fract(id * 37.31), id3 = fract(aRoot.z * 17.13 + id * 5.7);
+        float grow = aRoot.w, id = fract(aRoot.w + aPatch.w), id2 = fract(id * 37.31), id3 = fract(aRoot.z * 17.13 + id * 5.7);
         vec2 cuv = (at - uChartAt.xy) / uChartAt.z + .5; vec4 land = textureLod(uChart, cuv, 0.);
         float d = distance(at, cameraPosition.xz), near = smoothstep(aRing.x, aRing.y, d - id2 * .8) , far = 1. - smoothstep(aRing.z, aRing.w, d + id2 * 2.), thick = land.y * uThick;
-        float burnt = clamp(-land.w * 1.25 + (id2 - .5) * .35 * step(land.w, -.01), 0., 1.), keep = step(id, thick) * near * far * step(.001, cuv.x) * step(cuv.x, .999) * step(.001, cuv.y) * step(cuv.y, .999) * step(burnt, .5 + id3 * .6); land.w = max(land.w, 0.);
+        float burnt = clamp(-land.w * 1.25 + (id2 - .5) * .35 * step(land.w, -.01), 0., 1.), keep = step(grow, thick) * near * far * step(.001, cuv.x) * step(cuv.x, .999) * step(.001, cuv.y) * step(cuv.y, .999) * step(burnt, .5 + id3 * .6); if (keep <= 0.) { gl_Position = vec4(0., 0., 2., 1.); return; } land.w = max(land.w, 0.); // most don't grow, so nothing more is worked out for them
         float clump = textureLod(uColor, vec3(at * .043, 7.), 0.).g, tall = mix(.13, .46, smoothstep(.36, .68, clump) * .72 + id2 * .28) * (.4 + .6 * min(1., land.y * 1.25)) * (1. + land.w * .55);
         float h = tall * aBlade.w * keep * (1. - .55 * burnt), v = aBlade.y, gust = gustAt(at);
         // Which way it leans: its own habit, the wind, and whatever is pushing it over
         vec2 face = vec2(cos(aRoot.z), sin(aRoot.z)), bend = face * aBlade.z * (.7 + .3 * id3); float shiver = sin(uTime * (5. + 3. * id3) + id * 40. + at.x * 3.) * (.05 + .16 * gust); bend += uWind * (gust * 1.15 + .08 + shiver) + vec2(-uWind.y, uWind.x) * shiver * .5;
         float press = 0.;
         #ifdef WADED
-        for (int i = 0; i < MEN; i++) { vec2 o = at - uMen[i].xz; float l = length(o), k = (1. - smoothstep(.12, uMen[i].w, l)) * step(abs(land.x - uMen[i].y), .9); bend += o / max(l, .03) * k * 1.7; press = max(press, k); }
+        if (d < 24.) for (int i = 0; i < MEN; i++) { vec2 o = at - uMen[i].xz; float l = length(o), k = (1. - smoothstep(.12, uMen[i].w, l)) * step(abs(land.x - uMen[i].y), .9); bend += o / max(l, .03) * k * 1.7; press = max(press, k); }
         for (int i = 0; i < BLASTS; i++) if (uBlasts[i].w > 0.) { vec2 o = at - uBlasts[i].xz; float l = length(o), wave = uBlasts[i].w * 17., k = exp(-pow((l - wave) * .42, 2.)) * exp(-uBlasts[i].w * 2.6) * step(l, 24.); bend += o / max(l, .1) * k * 2.4; }
         #endif
         // Bent as an arc, so it keeps its length
@@ -83,10 +85,17 @@ function material(chart, near) {
 /** heightAt: the ground, for telling which patches are in view. */
 export function createGrass({ chart, heightAt, amount = 1 }) {
   const object = new THREE.Group(), mats = [material(chart, true), material(chart, false)], frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), ball = new THREE.Sphere(); object.name = 'grass'; for (const m of mats) m.userData.own.uThick.value = amount;
+  // Patches where little grows are drawn with only the first part of their tufts (SHARE), and those where none does not at all
+  const { data, width: side } = chart.texture.image, lush = Float32Array.from({ length: side * side }, (_, k) => data[k * 4 + 1]);
+  const thickest = (cx, cz, half) => { const f = (v, m) => ((v - m) / chart.size + 0.5) * side, a = Math.max(0, Math.floor(f(cx - half, chart.x)) - 1), b = Math.min(side - 1, Math.ceil(f(cx + half, chart.x)) + 1), c = Math.max(0, Math.floor(f(cz - half, chart.z)) - 1), d = Math.min(side - 1, Math.ceil(f(cz + half, chart.z)) + 1); let m = 0; for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) m = Math.max(m, lush[i + j * side]); return m * amount; };
   const rings = RINGS.map((ring, i) => {
-    const g = patchOf(ring, 11 + i * 7), most = Math.ceil((2 * ring.from[3]) / ring.size + 2) ** 2, at = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); at.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('aPatch', at); g.setAttribute('aRing', new THREE.InstancedBufferAttribute(new Float32Array(ring.from), 4, false, 1e6)); g.instanceCount = 0;
-    const m = new THREE.Mesh(g, mats[i < 2 ? 0 : 1]); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 2; m.userData.fixed = true; object.add(m); return { ...ring, g, at, mesh: m, heights: new Map() };
+    const whole = patchOf(ring, 11 + i * 7), most = Math.ceil((2 * ring.from[3]) / ring.size + 2) ** 2, edge = new THREE.InstancedBufferAttribute(new Float32Array(ring.from), 4, false, 1e6);
+    const parts = SHARE.map((share) => {
+      const g = new THREE.InstancedBufferGeometry(), at = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); at.setUsage(THREE.DynamicDrawUsage); for (const [k, a] of Object.entries(whole.attributes)) g.setAttribute(k, a);
+      g.setIndex(whole.index); g.setDrawRange(0, (whole.index.count / ring.tufts) * Math.ceil(ring.tufts * share)); g.setAttribute('aPatch', at); g.setAttribute('aRing', edge); g.instanceCount = 0;
+      const m = new THREE.Mesh(g, mats[i < 2 ? 0 : 1]); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = 2; m.userData.fixed = true; object.add(m); return { share, g, at, mesh: m, n: 0 };
+    });
+    return { ...ring, parts, heights: new Map() };
   });
   const hash = (i, j) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   return {
@@ -95,15 +104,15 @@ export function createGrass({ chart, heightAt, amount = 1 }) {
     update(camera) {
       frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const { x, z } = camera.position;
       for (const r of rings) {
-        const { size, from } = r, out = from[3], i0 = Math.floor((x - out) / size), i1 = Math.floor((x + out) / size), j0 = Math.floor((z - out) / size), j1 = Math.floor((z + out) / size); let n = 0;
+        const { size, from } = r, out = from[3], i0 = Math.floor((x - out) / size), i1 = Math.floor((x + out) / size), j0 = Math.floor((z - out) / size), j1 = Math.floor((z + out) / size); for (const p of r.parts) p.n = 0;
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
           const cx = (i + 0.5) * size, cz = (j + 0.5) * size, d = Math.hypot(cx - x, cz - z), half = size * 0.71; if (d - half > out || d + half < from[0]) continue;
           if (Math.abs(cx - chart.x) > chart.size / 2 + half || Math.abs(cz - chart.z) > chart.size / 2 + half) continue;
-          const k = i * 4096 + j; let h = r.heights.get(k); if (!h) { let lo = Infinity, hi = -Infinity; for (const a of [-0.5, 0, 0.5]) for (const b of [-0.5, 0, 0.5]) { const y = heightAt(cx + a * size, cz + b * size); lo = Math.min(lo, y); hi = Math.max(hi, y); } r.heights.set(k, (h = [(lo + hi) / 2 + 0.2, Math.hypot(half, (hi - lo) / 2 + 0.4)])); }
+          const k = i * 4096 + j; let h = r.heights.get(k); if (!h) { let lo = Infinity, hi = -Infinity; for (const a of [-0.5, 0, 0.5]) for (const b of [-0.5, 0, 0.5]) { const y = heightAt(cx + a * size, cz + b * size); lo = Math.min(lo, y); hi = Math.max(hi, y); } r.heights.set(k, (h = [(lo + hi) / 2 + 0.2, Math.hypot(half, (hi - lo) / 2 + 0.4), thickest(cx, cz, size / 2 + r.spread)])); } if (h[2] <= 0) continue;
           ball.center.set(cx, h[0], cz); ball.radius = h[1]; if (!frustum.intersectsSphere(ball)) continue;
-          const u = hash(i, j); r.at.setXYZW(n++, cx, cz, Math.floor(u * 4) * 1.5708, u);
+          const u = hash(i, j), p = r.parts.find((q) => h[2] <= q.share) ?? r.parts.at(-1); p.at.setXYZW(p.n++, cx, cz, Math.floor(u * 4) * 1.5708, u);
         }
-        r.g.instanceCount = n; r.mesh.visible = n > 0; r.at.clearUpdateRanges(); r.at.addUpdateRange(0, n * 4); r.at.needsUpdate = true;
+        for (const { g, mesh, at, n } of r.parts) { g.instanceCount = n; mesh.visible = n > 0; if (n) { at.clearUpdateRanges(); at.addUpdateRange(0, n * 4); at.needsUpdate = true; } }
       }
     },
   };

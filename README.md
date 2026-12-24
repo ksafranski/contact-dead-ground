@@ -1,4 +1,4 @@
-# Pick a Fight
+# Kontakt
 
 Quick fights in the browser. Run `npm run dev` and open http://localhost:5180.
 
@@ -24,6 +24,9 @@ a launcher to wreck as much as you can; the first dare you manage opens it. Furt
 - `src/game/run.js`: how each kind of goal goes, step by step. `score.js`: what earns style points.
 - `src/game/records.js`: bests, dares and what they open (`GIFTS`), kept in this browser only.
 - `src/game/screens.js` and `game.css`: the front screen, briefing, pause and result.
+- `src/game/opener.js`: the opener, each time the page is loaded. КОНТАКТ turns into CONTACT a letter at a time, with DEAD GROUND under it, and then the
+  menu comes. Any key, click or button skips it. `opener.worker.js` draws it, on a thread of its own because the soldiers are being made at the same time;
+  when each letter turns, and how long it all lasts, is at the top (`TURN`, `LAST`, `SUB`, `END`).
 - How soon raiders notice you in the woods is `keen` in `lights.js`: how far they see and hear, and how long before they give up.
 
 ## Where things live
@@ -51,21 +54,23 @@ weapons without a browser, and warns if a sculpt is clipped by its bounds.
 
 ## Drawing weapons
 
-He carries three guns, `KIT` at the top of `src/assets/characters.js`: handgun, rifle and shotgun to begin with. Changing weapon or stance plays a
+He carries three guns, `KIT` at the top of `src/assets/characters.js`: handgun, assault rifle and shotgun to begin with. Changing weapon or stance plays a
 draw: the hand reaches the mount (the handgun on the right thigh, long guns over either shoulder; `HOME` says which goes where), brings the weapon
 round, and the other hand joins. Putting away is the same motion backwards, and a swap does one then the other. Timing and paths are in `DRAW`.
 
-The rifle is worked by hand: after each shot he reaches for the bolt and draws it back (`cycle` in `src/assets/weapons.js`).
+The assault rifle fires three rounds to a pull, and goes on in threes while the trigger is held (`burst`, `every` and `pause` in `GUNS`, `src/assets/combat.js`).
+The sniper rifle is worked by hand: after each shot he reaches for the bolt and draws it back (`cycle` in `src/assets/weapons.js`).
 
 ## Picking up guns
 
 Standing over a gun he doesn't have, on the ground or by a fallen raider, he is offered it, and the button that changes weapon (L1, R1 or the top
 button; Q on the keyboard) takes it. The gun in his hand is dropped and the new one takes its place among the three. How near he has to be (`NEAR`) and
 how long before a gun he has just dropped is offered again (`AGAIN`) are at the top of `src/play/fight.js`.
+A sniper rifle lies near every start with a box of rounds beside it (`rifle` in each map's `starts`), except in Rampage.
 `src/assets/loose.js` is how a gun falls and lies. Explosions throw them about. Return to start puts everything back.
 
 Rounds run out, but there is no reloading. Taking them needs no button: walking past a fallen raider, a dropped gun of a kind he already has or a box
-of ammunition tops up the guns he carries, never one he doesn't. Each raider also has one grenade. A gun he drops keeps the rounds it had. How near he
+of ammunition tops up the guns he carries, never one he doesn't. Each raider also has one grenade and `SPARE` rifle rounds on him, whatever he was shooting with. A gun he drops keeps the rounds it had. How near he
 has to pass is `REACH` (`STORE` for a box) in `src/play/fight.js`. Return to start refills all.
 
 The boxes are in `src/assets/ammo.js`: `KINDS` says how much each holds. Where they stand on the practice field, and which guns are lying about from the start, are `stores`, `boxes` and
@@ -88,14 +93,18 @@ The Trooper and Mech pages in the field are the play test: walk up the path from
   (`tuck` keeps the elbows down out of the way). Parts he sees up close keep their full detail: `close` in the table at the end of `trooper.parts.js`.
   The left hand is a fist, except on the shotgun's pump: there everyone uses `cradle`, a hand laid out on the gun itself with the fingers slanting forward (`src/assets/hold.js`). V, or down on the
   D-pad, switches to third person. Holding the right mouse button raises the sights; a click of the right stick raises them until the next click.
-- With the rifle that is the scope: a narrow view (`GLASS` in `src/play/sights.js`, degrees), slower turning, a slight drift, and the distance shown.
+- With the assault rifle he looks along the rail: a ring at the back, a post at the front, nothing drawn on the screen but a dot.
+- With the sniper rifle that is the scope: a narrow view (`GLASS` in `src/play/sights.js`, degrees), slower turning, a slight drift, and the distance shown.
 - Changing guns, or picking one up, always brings the view back out. To aim again, press again.
   The glass itself is drawn in `src/play/hud.js`.
+- Each gun has its own marker in the middle of the screen (`#sight[data-gun=…]` in `src/play/hud.css`), as wide as the gun really shoots. It turns red only
+  when the shot would hit somebody and he is near enough for it to count: `sure` in `GUNS`, in metres (two numbers: from the hip, and with the sights up).
 - `src/play/hud.js`: what the helmet shows: shield, health and compass at the top, the guns with their rounds and the grenades at the
   lower right, the map at the lower left. On the map, raiders are hollow while at ease and solid once they are after you. Colors are at the top of
   the `#hud` block in `src/play/hud.css` (`--lit` is the green, `--low` and `--bad` the warnings). Gun and grenade outlines are `SHAPES`,
   traced from the models; a new gun needs an outline there and a name in `NAMES` and `GIFTS`.
   There are no boxes behind anything, only a soft shade: `--shade` is how dark. The line under the order goes after `NOTE` seconds.
+- A red grenade beside the sight points to one of theirs lying near enough to hurt you (`#frag`; `DANGER` in `hud.js` is how much further out it warns).
 - Everything on it is in one lettering, `public/fonts/visor.ttf`, made by `node scripts/font.mjs` from the strokes listed there. It has capitals,
   figures and common marks; small letters come out as capitals.
 - `src/play/helmet.js` and `rim.worker.js`: the inside of the helmet, drawn again for each window size. `FIT` is how much of the window the visor
@@ -106,26 +115,39 @@ The Trooper and Mech pages in the field are the play test: walk up the path from
 
 Raiders are the regular enemy infantry: grey camo fatigues with light armor, on the same rig as the trooper. Five of them hold the ruins
 (the Enemies button hides them), each walking a short beat. They ignore you, however close you come, until you hit one, shoot at or beside
-them, fire within 18 m of one, or set off a barrel within 15 m of one. Then all of them fight. They give up if you get 80 m away, and go back to their posts.
+them, fire within 18 m of one, or set off a barrel within 15 m of one. Then all of them fight. A shot that strikes within `QUIET` (7.5 m) of one who had no idea
+makes him duck, turn towards it and go for cover. They give up if you get 80 m away, and go back to their posts.
 
 Two of the five charge, one works round you from wall to wall, and the other two (one has the launcher) keep behind cover. Who is who changes
 every time you return to start. In a fight each man is always doing one thing, and `tactics.js` has them all:
 
 - **Cover**: runs bent low to something solid between you and him, goes down on one knee, comes up or steps out to shoot, and drops back when
-  shots land close. After a burst or a few he moves on, and he moves at once if you get round his side.
+  shots land close. He stays there as long as it does its job: `stay` is how many times he shoots before he thinks of moving, and he doesn't go back to a
+  place he has just left (`BACK`, seconds). He moves at once if you get round his side.
+  With a trunk or a wall right in front of him he draws his gun in across his chest, upright in a corner, and raises it once he has stepped clear
+  (`cramp` and the `near` holds in `characters.js`).
+- **Standing his ground**: with no cover worth having he goes down on one knee, or stands, and shoots from there.
+- **Grenades**: one or two each (`frags`), thrown from behind cover, over it if he must, or as he steps out. `TOSS` says from how far, how often for all of them together,
+  how far wide, how strong and how long until it goes off.
 - **Charge**: comes in by bounds, a run with the gun held across him and then a few slow steps with it up, shooting, and works round you up close.
   No more than two at a time.
-- **Dodge**: a sidestep, a sprint or a jump out of the way, when shots pass close, when you hold the sight on him nearby, or when a grenade is coming.
+- **Dodge**: down on one knee, a sidestep, a sprint or now and then a jump out of the way, when shots pass close, when you hold the sight on him nearby, or when a grenade is coming.
 - **From far off** (more than `FAR`, 32 m) their guns are no use, so they get out of sight and work their way in, two at a time, from cover to cover.
   The one with the launcher lobs from up to `LOB`, 54 m.
 - The last man left comes out to fight.
 
-`TEMPERS` at the top of `tactics.js` sets how each kind behaves: how easily he flinches, how long he hides, how often he jumps. To make fights
+`TEMPERS` at the top of `tactics.js` sets how each kind behaves: how easily he flinches, how long he hides and stays, how often he jumps, how many grenades he has. To make fights
 easier or harder all round, change `WEAK` (their damage) or `shaky` in `DRILL` (their aim) in `squad.js`.
 
 They are built and move like ordinary men, unlike the trooper and the mech: step timing, how long a foot stays down, bounce and sway follow typical
 human figures and are the `human` values under `raider` in `characters.js`. They lean to get going and to stop, shift their weight, look about and get
 out of breath. `MANNERS` in `squad.js` makes each of the five a little different (size, pace, hunch, restlessness).
+
+They stand and aim upright; at a run the upper back rounds and the head goes down over the gun, with the hips under him (`fore`, the whole trunk, and `curl`, the upper back, in
+`update()` in `characters.js`). Where their legs go in a jump is `LEAP` in `locomotion.js`.
+
+What they shout is in `src/assets/voices.js`: fourteen lines in Russian (`LINES` has the words), each recorded by four men. Every raider keeps one of the four voices for his
+lines and his own cries; the shorter grunts, and the sounds they make as they go down, are shared. `QUIET`, `AGAIN` and `OWN` keep them from talking over one another. An explosion leaves them no time to make a sound.
 
 Posts, weapons, health, damage and distances are at the top of `src/assets/squad.js`. Colors and wear set on the Raider page apply to all of them.
 Further away they switch to lighter models (`LEVELS` in `characters.js`).
@@ -135,11 +157,13 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
 - `src/play/chase.js`: the first and third person cameras and the mouse. The first click takes the mouse, Esc frees it. The Front, Side, Back
   and Detail buttons leave this view; First person and Follow return to it.
 - `src/play/fight.js`: the player's trigger, shield, health and sight.
-  How many grenades he can carry is `POCKETS`; hitting somebody with the side of the gun (`CHECK`: reach, the step he takes into it, harm, and more for a man who has not noticed you)
+  How many grenades he can carry is `POCKETS`; hitting somebody with the side of the gun (`CHECK`: reach, `lunge`, the step he takes into it from as far as 2.8 m, harm, and more for a man who has not noticed you)
   and the wait between throws (`TOSS`) are at the top. How the gun swings is `MOVES.check` in `characters.js`; with no gun out he uses his fist.
 - `src/assets/combat.js`: bullets, grenades and damage, and what each hit sets off. Rate of fire, spread and damage per weapon are in `GUNS`,
   and so are `rounds` (what you set out with, and the most you can carry) and `found` (what is left in one taken off a raider). Raiders never run out.
-  `hip` is how much wider a gun shoots without its sights up. A rifle round goes through an arm into the body behind it.
+  `hip` is how much wider a gun shoots without its sights up. A sniper's round goes through an arm into the body behind it.
+  Barrels smoke after firing, more the longer it goes on (`barrels` and `cool`). The raiders' sniper gives himself away with a wink of his scope just before he fires
+  (`WINK` in `src/game/run.js`).
   The grenade thrown by hand is `HAND`: `speed` sets how far it goes (about 20 m at most, half what the launcher does), `fuse` when it goes off.
   It leaves no smoke, bounces and rolls. Its model is `frag.js`; the arm movements of both are `MOVES` in `characters.js`.
 - `src/assets/effects.js`: what it looks like. `muzzle`, `shot` (tracer and vapor), `wake` (grenade smoke), `strike` (one kind for each of stone,
@@ -155,10 +179,17 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
   simple shape that only casts the shadow. The fixed views, Wire and Export GLB use the full model.
 - Ground, trees and pebbles are split into squares, and boulders are checked one by one, so what is out of view is skipped. Ground and boulders
   get coarser with distance; grass thins out and stops where the turf texture can stand in for it.
+- `src/kit/slim.js` takes triangles out of a finished shape where nobody can tell. Characters, trees, boulders and what guns cast shadows with go through it.
+  Everybody carrying the same gun shares one set of shapes (`SHAPES` in `src/assets/weapons.js`).
 - What never moves casts its shadows once, into a wide map (`far` in `src/play/stage.js`), drawn again only when something breaks or the sun moves.
+  The sharp map round the player fades out a little way behind whatever casts into it (`SHARP` in `light.js`), and hills stop its shadows, so yours can't turn up again further down the slope.
+  The crowns of the trees have a map of their own (`crowns`), drawn again only when a tree comes down.
   Raiders too far off for the sharp map round the player have one of their own (`folk`), drawn every frame; `ABOUT` is how far it reaches.
 - An explosion's heavier work (carving, digging, singeing the grass) is done a piece a frame, behind the flash (`soon` in `field.js`).
-- Resolution adjusts itself to keep up with the screen (`adapt` in `src/play/screen.js`).
+- While a map loads, the game times a few frames flat out and picks how sharp the picture can be (`gauge` in `src/play/screen.js`). In play it only
+  gets less sharp if frames really come late, and sharpens again by itself (`adapt`).
+- The worst fight should cost the graphics chip no more than about 12 ms a frame; on a MacBook Air M5 it is 8 to 10 ms now. Something new (a weapon,
+  a map) is best measured by switching it on and off by turns, since the chip changes its own speed.
 
 ## The land
 
@@ -194,6 +225,14 @@ can have its own `power`, a barrel is 1.5, and a rocket would call the same thin
 
 Return to start puts everything back.
 
+## Things made of wood
+
+`boards.js` has the roofs, sheds, fences, log piles and the mill wheel, a plank or a pole at a time; `src/maps/woodwork.js` builds them. Each piece knows what holds it
+up and where along it: other pieces (`on`), stones and the ground. It needs something on both sides of its middle, so when a post is shot away or a wall is blown out,
+whatever lay on that swings down from the end that is still held, and what lay on it follows. One that comes to rest with nothing under one side works loose and falls on (`shrug`).
+Shots wear a piece down (`tough`), and so does a blow with a gun. Bullets and grenades meet a roof as it slopes (`plank` in `world.js`), but nobody bumps his head on it.
+In a new map, look at the `firm` pieces after it is laid out: those are held up by nothing.
+
 ## Breaking the ruins
 
 Every stone in the ruins is its own piece. Shots wear one down until it is knocked out (`tough` in `ruins.js`), grenades burst the nearest and
@@ -211,8 +250,10 @@ The raiders and the map keep up with the changes. Return to start puts everythin
 with the view, fade and dull with distance, and arrive late from far off. Nothing plays until the first click or key press, because browsers don't allow it.
 M turns the sound off and on, and the Sound slider in the workshop sets the volume.
 To swap one, replace its file in `public/sounds/`, keeping the name. To add a version, save it with the next number and raise `files` in the list.
-The recordings were made with ElevenLabs, in the flows "Game sound effects" and "Game sound effects, part 2" (horn, flag, tick), which have more takes of each.
-The `pin` was made for the thrown grenade. `swing`, `punch`, `check`, `frag-knock`, `frag-soft`, `rifle`, `bolt` and `empty` were cut from recordings that were already there.
+The recordings were made with ElevenLabs, in the flows "Game sound effects", "Game sound effects, part 2" (horn, flag, tick) and "Raider voices", which have more takes of each.
+The `ru-` files are the raiders' lines, numbered by voice; `raider-cry` goes by voice too, and `CRIES` in `voices.js` says how many each has.
+The `rifle` shots were made for the assault rifle.
+The `pin` was made for the thrown grenade. `swing`, `punch`, `check`, `frag-knock`, `frag-soft`, `sniper`, `bolt` and `empty` were cut from recordings that were already there.
 The `stone-thud`, `stone-knock`, `stone-crumble`, `rubble` and `collapse` files were cut from its `stone-fall`, `stone-break` and `debris`, which are no longer played.
 
 ## Picture

@@ -76,8 +76,8 @@ export const RANGE = {
 
   // And in the world's
   /** More boxes, on the way: beside the path, just over the stream. */
-  boxes: [['launcher', 20.95, -17.3, 0.5], ['rifle', 21.65, -17.5, 0.72]],
+  boxes: [['launcher', 20.95, -17.3, 0.5], ['rifle', 21.65, -17.5, 0.72], ['sniper', 2.96, -6.45, 6.04]],
   /** Guns somebody has left lying: [gun, x, z, which way it points]. */
-  left: [['launcher', 20.35, -16.55, 2.2]],
+  left: [['launcher', 20.35, -16.55, 2.2], ['sniper', 2.86, -5.84, 4.04]],
 };
 export const range = makePlace(RANGE);

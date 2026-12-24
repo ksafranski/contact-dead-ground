@@ -47,16 +47,21 @@ function rockRim(s, dx, dz, h) {
   return lerp(lerp(at(i, m), at(i, m + 1), l - m), lerp(at(i + 1, m), at(i + 1, m + 1), l - m), a - i);
 }
 
+/** A plank or a pole up in a roof, turned any way: only what flies meets it (rays), so nobody bumps his head on it or climbs it. m: the matrix elements of how it is turned. */
+export const plank = (p, m, half, extra) => {
+  const a = [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]], h = [half.x, half.y, half.z], wide = (i) => Math.abs(a[i]) * h[0] + Math.abs(a[i + 3]) * h[1] + Math.abs(a[i + 6]) * h[2], hy = wide(1);
+  return { kind: 'plank', over: true, x: p.x, y: p.y, z: p.z, a, h, low: p.y - hy, top: p.y + hy, reach: Math.max(wide(0), wide(2)), ...extra };
+};
 // A solid may have a `fence`: people walk round it as if it were that tall, instead of stepping up onto it.
 export const block = (x, z, yaw, hx, hz, low, top, extra) => ({ kind: 'block', x, z, c: Math.cos(yaw), s: Math.sin(yaw), hx, hz, low, top, reach: Math.hypot(hx, hz), ...extra });
 export const post = (x, z, r, low, top, extra) => ({ kind: 'post', x, z, r, low, top, reach: r, ...extra });
 
 /** ground(x, z): the bare earth. edge: how far from the middle of the map one may go. */
 export function createWorld({ ground, edge = 150 }) {
-  const cells = new Map(), near = []; let stamp = 0, told = null, loose = null;
+  const cells = new Map(), high = new Map(), near = []; let stamp = 0, told = null, loose = null;
   const span = (s, f) => { for (let j = Math.floor((s.z - s.reach) / CELL); j <= Math.floor((s.z + s.reach) / CELL); j++) for (let i = Math.floor((s.x - s.reach) / CELL); i <= Math.floor((s.x + s.reach) / CELL); i++) f(key(i, j)); };
-  const add = (s) => { s.seen = 0; s.there = true; span(s, (k) => { const c = cells.get(k); if (c) c.push(s); else cells.set(k, [s]); }); return s; };
-  const remove = (s) => { s.there = false; span(s, (k) => { const c = cells.get(k), i = c ? c.indexOf(s) : -1; if (i >= 0) { c[i] = c[c.length - 1]; c.pop(); } }); told?.(s); };
+  const add = (s) => { s.seen = 0; s.there = true; span(s, (k) => { const to = s.over ? high : cells, c = to.get(k); if (c) c.push(s); else to.set(k, [s]); }); return s; };
+  const remove = (s) => { s.there = false; span(s, (k) => { const c = (s.over ? high : cells).get(k), i = c ? c.indexOf(s) : -1; if (i >= 0) { c[i] = c[c.length - 1]; c.pop(); } }); if (!s.over) told?.(s); };
   /** Everything whose square comes within r of a point. The list is reused by the next call. */
   function around(x, z, r) {
     near.length = 0; stamp++;
@@ -157,6 +162,14 @@ export function createWorld({ ground, edge = 150 }) {
   // ── Rays ────────────────────────────────────────────────────────────────
   function strike(s, o, d, far, res) {
     const dx = o.x - s.x, dz = o.z - s.z;
+    if (s.kind === 'plank') {
+      const { a, h } = s, dy = o.y - s.y; let t0 = 0, t1 = far, axis = -1, sign = 1;
+      for (let i = 0; i < 3; i++) {
+        const k = i * 3, p = dx * a[k] + dy * a[k + 1] + dz * a[k + 2], v = d.x * a[k] + d.y * a[k + 1] + d.z * a[k + 2]; if (Math.abs(v) < 1e-9) { if (Math.abs(p) > h[i]) return; continue; }
+        const n = (-Math.sign(v) * h[i] - p) / v, m = (Math.sign(v) * h[i] - p) / v; if (n > t0) { t0 = n; axis = k; sign = v > 0 ? -1 : 1; } if (m < t1) t1 = m; if (t0 > t1) return;
+      }
+      if (axis < 0 || t0 >= res.t) return; res.t = t0; res.s = s; res.nx = a[axis] * sign; res.ny = a[axis + 1] * sign; res.nz = a[axis + 2] * sign; return; // one he has his head or his gun in is no hindrance
+    }
     if (s.kind === 'block') {
       const px = s.c * dx - s.s * dz, pz = s.s * dx + s.c * dz, vx = s.c * d.x - s.s * d.z, vz = s.s * d.x + s.c * d.z; let t0 = 0, t1 = far, axis = -1, sign = 1;
       for (let i = 0; i < 3; i++) {
@@ -189,12 +202,12 @@ export function createWorld({ ground, edge = 150 }) {
       res.t = lo; res.s = s; res.nx = nx / n; res.ny = (2 * e) / n; res.nz = nz / n; return;
     }
   }
-  /** The first solid along a ray (unit direction): { t, s, nx, ny, nz }, or null. Doesn't look at the bare ground. */
-  function ray(o, d, far) {
+  /** The first solid along a ray (unit direction): { t, s, nx, ny, nz }, or null. Doesn't look at the bare ground. through: as if the planks and poles overhead weren't there. */
+  function ray(o, d, far, through = false) {
     const res = { t: far, s: null, nx: 0, ny: 1, nz: 0 }; stamp++;
     let i = Math.floor(o.x / CELL), j = Math.floor(o.z / CELL); const si = d.x > 0 ? 1 : -1, sj = d.z > 0 ? 1 : -1, tx = Math.abs(d.x) > 1e-9 ? CELL / Math.abs(d.x) : Infinity, tz = Math.abs(d.z) > 1e-9 ? CELL / Math.abs(d.z) : Infinity;
     let nx = tx === Infinity ? Infinity : ((i + (si > 0 ? 1 : 0)) * CELL - o.x) / d.x, nz = tz === Infinity ? Infinity : ((j + (sj > 0 ? 1 : 0)) * CELL - o.z) / d.z, t = 0;
-    while (t <= res.t) { const c = cells.get(key(i, j)); if (c) for (const s of c) if (s.seen !== stamp && !s.soft) { s.seen = stamp; strike(s, o, d, far, res); } if (nx < nz) { t = nx; nx += tx; i += si; } else { t = nz; nz += tz; j += sj; } if (t === Infinity) break; }
+    while (t <= res.t) { const k = key(i, j), c = cells.get(k), up = through ? null : high.get(k); if (c) for (const s of c) if (s.seen !== stamp && !s.soft) { s.seen = stamp; strike(s, o, d, far, res); } if (up) for (const s of up) if (s.seen !== stamp) { s.seen = stamp; strike(s, o, d, far, res); } if (nx < nz) { t = nx; nx += tx; i += si; } else { t = nz; nz += tz; j += sj; } if (t === Infinity) break; }
     return res.s ? res : null;
   }
 

@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mirrorGeometry } from '../kit/sdf.js';
 import { clamp, lerp, smooth } from '../kit/noise.js';
 import { weathered, visorMaterial, glowMaterial, wearControls } from '../kit/materials.js';
-import { rod, tube } from '../kit/hardsurface.js';
+import { SHADOW_ONLY, rod, tube } from '../kit/hardsurface.js';
 import { fragMesh } from './frag.js';
 import { createGait } from './locomotion.js';
 import { createRagdoll } from './ragdoll.js';
@@ -30,29 +30,31 @@ const over = (side) => ({ hand: side, back: true, via: [V(side * 0.36, 0.78, -0.
 const DRAW = { right: over(R), left: over(L), outer: over(R), thigh: { hand: R, back: false, via: [V(-0.05, 0.3, 0.0), V(-0.3, -0.1, 0.3)] }, ground: { hand: R, back: false, via: [V(-0.02, 0.12, 0.03), V(-0.24, -0.16, 0.36)] } };
 /** What the trooper and the mech set out with, and where each gun likes to ride: over a shoulder, or on the thigh. A long gun whose place is taken goes over the other shoulder, or on top of what is there. */
 export const KIT = ['handgun', 'rifle', 'shotgun'];
-const HOME = { handgun: 'thigh', shotgun: 'right', rifle: 'left', launcher: 'left' };
+const HOME = { handgun: 'thigh', shotgun: 'right', rifle: 'left', sniper: 'left', launcher: 'left' };
 /** On his back: how far each long gun sits above and behind where the shotgun does, m, on either side (they are not the same on both sides), and how far out the one on top goes. */
-const BULK = { shotgun: { up: 0, right: 0, left: 0.021 }, rifle: { up: 0.02, right: 0.046, left: 0.004 }, launcher: { up: -0.06, right: 0.026, left: 0.026 } }, ON_TOP = 0.115;
+const BULK = { shotgun: { up: 0, right: 0, left: 0.021 }, rifle: { up: 0.02, right: 0.012, left: 0.012 }, sniper: { up: 0.02, right: 0.046, left: 0.004 }, launcher: { up: -0.06, right: 0.026, left: 0.026 } }, ON_TOP = 0.115;
 /** Guns whose front end his left hand lies under, fingers slanting forward (see hold.js). */
-const CRADLED = new Set(['shotgun', 'rifle']);
+const CRADLED = new Set(['shotgun', 'rifle', 'sniper']);
 
 /** Recoil: back (m) and up (radians) at the peak of the kick, and how hard it rocks the body. */
-const RECOIL = { handgun: { back: 0.016, up: 0.1, rock: 0.35 }, rifle: { back: 0.055, up: 0.085, rock: 1.15 }, shotgun: { back: 0.05, up: 0.12, rock: 1 }, launcher: { back: 0.045, up: 0.1, rock: 0.9 } };
+const RECOIL = { handgun: { back: 0.016, up: 0.1, rock: 0.35 }, rifle: { back: 0.016, up: 0.02, rock: 0.32 }, sniper: { back: 0.055, up: 0.085, rock: 1.15 }, shotgun: { back: 0.05, up: 0.12, rock: 1 }, launcher: { back: 0.045, up: 0.1, rock: 0.9 } };
 /** Through his own eyes: where they are from the head joint [up, forward]. */
 const EYES = { trooper: [0.15, 0.1], mech: [0.18, 0.12], raider: [0.14, 0.09] };
 /** ...and where the grip of each weapon sits from them: at the hip, and raised to look along (the height is worked out). m: left, up, forward. tuck: elbows in and down, so his forearm comes up from below instead of across the view. */
-const SEEN = { handgun: { hip: [-0.1, -0.2, 0.5], near: 0.46 }, rifle: { hip: [-0.155, -0.262, 0.42], near: 0.27, tuck: true }, shotgun: { hip: [-0.15, -0.235, 0.36], near: 0.33, tuck: true }, launcher: { hip: [-0.17, -0.262, 0.39], near: 0.36, tuck: true } };
+const SEEN = { handgun: { hip: [-0.1, -0.2, 0.5], near: 0.46 }, rifle: { hip: [-0.15, -0.25, 0.38], near: 0.25, tuck: true }, sniper: { hip: [-0.155, -0.262, 0.42], near: 0.27, tuck: true }, shotgun: { hip: [-0.15, -0.235, 0.36], near: 0.33, tuck: true }, launcher: { hip: [-0.17, -0.262, 0.39], near: 0.36, tuck: true } };
 /**
  * What his left hand can do besides holding a weapon. keys: at which second his wrist is where (left, up and forward of his eyes, m), how far the limb has come up (degrees: 0 hanging, 90 straight ahead, 180 overhead),
  * how far the palm is turned down or forward (degrees), how far the chest goes round with it (radians, left +) and how far it bends forward. In the first and last the hand is on the weapon.
- * at: when the fist lands or the grenade leaves. from: when it has the grenade. elbow: where that points.
+ * at: when the fist lands or the grenade leaves. till: how much later it can still land, for somebody who is not quite within reach yet. from: when it has the grenade. elbow: where that points.
  * check: slamming the side of the gun into somebody, both hands on it. Here the keys say where the grip of the gun is (left, up and forward of his eyes, m), how far the barrel is turned to the left and up (degrees),
  * the turn and the bend of his chest, and how far the gun is rolled over (degrees). It is drawn in and across, driven out, and brought back. elbows: where they point, left and right.
  */
-const LONG = [[0], [0.12, -0.25, -0.26, 0.28, 46, 12, -0.26, -0.02, 8], [0.25, -0.25, -0.19, 0.65, 80, 11, 0.26, 0.17, -8], [0.33, -0.24, -0.19, 0.63, 80, 9, 0.24, 0.16, -8], [0.54, -0.19, -0.24, 0.42, 38, 3, 0.05, 0.03, 0], [0.82]];
+const LONG = [[0], [0.1, -0.25, -0.26, 0.29, 46, 12, -0.26, -0.02, 8], [0.205, -0.25, -0.19, 0.68, 80, 11, 0.28, 0.19, -8], [0.3, -0.24, -0.19, 0.66, 80, 9, 0.26, 0.18, -8], [0.47, -0.19, -0.24, 0.42, 38, 3, 0.05, 0.03, 0], [0.7]];
+/** How long that takes from start to finish, s. */
+export const SLAM = LONG.at(-1)[0];
 const MOVES = {
-  check: { at: 0.24, gun: true, elbows: [[0.7, -1, -0.1], [-1, -0.5, -0.25]], keys: LONG, handgun: [[0], [0.12, -0.17, -0.22, 0.27, 40, 10, -0.24, -0.02, 6], [0.24, -0.09, -0.13, 0.65, 76, 8, 0.28, 0.17, -6], [0.31, -0.08, -0.13, 0.63, 76, 6, 0.26, 0.16, -6], [0.5, -0.09, -0.19, 0.44, 34, 2, 0.05, 0.03, 0], [0.76]] },
-  punch: { at: 0.21, elbow: [0.75, -1, -0.35], keys: [[0], [0.12, 0.27, -0.27, 0.17, 62, 10, 0.16, -0.03], [0.21, 0.03, -0.1, 0.62, 90, 96, -0.46, 0.13], [0.28, 0.03, -0.12, 0.6, 88, 96, -0.42, 0.12], [0.44, 0.2, -0.28, 0.34, 74, 40, -0.12, 0.03], [0.66]] },
+  check: { at: 0.19, till: 0.12, gun: true, elbows: [[0.7, -1, -0.1], [-1, -0.5, -0.25]], keys: LONG, handgun: [[0], [0.1, -0.17, -0.22, 0.28, 40, 10, -0.24, -0.02, 6], [0.2, -0.09, -0.13, 0.68, 76, 8, 0.3, 0.19, -6], [0.29, -0.08, -0.13, 0.66, 76, 6, 0.28, 0.18, -6], [0.45, -0.09, -0.19, 0.44, 34, 2, 0.05, 0.03, 0], [0.66]] },
+  punch: { at: 0.19, till: 0.08, elbow: [0.75, -1, -0.35], keys: [[0], [0.12, 0.27, -0.27, 0.17, 62, 10, 0.16, -0.03], [0.21, 0.03, -0.1, 0.62, 90, 96, -0.46, 0.13], [0.28, 0.03, -0.12, 0.6, 88, 96, -0.42, 0.12], [0.44, 0.2, -0.28, 0.34, 74, 40, -0.12, 0.03], [0.66]] },
   throw: { at: 0.5, from: 0.16, elbow: [1, -0.35, 0.1], keys: [[0], [0.17, 0.3, -0.62, 0.02, 12, 0, 0.1, 0.05], [0.38, 0.35, 0.02, 0.0, 160, 78, 0.34, -0.06], [0.5, 0.16, 0.08, 0.5, 112, 86, -0.3, 0.1], [0.63, -0.03, -0.24, 0.5, 66, 70, -0.42, 0.16], [0.8, 0.12, -0.34, 0.36, 60, 30, -0.12, 0.05], [1.02]] },
 };
 /** Where a move has got to: the numbers of its keys, in a smooth run through all of them, and `by`: how far the hand has left the weapon, 0 to 1. */
@@ -66,14 +68,14 @@ function moved(keys, t, out) {
 const spring = (s, dt, w = 17, z = 0.62) => { for (let i = 0; i < 4; i++) { s.v += (-w * w * s.x - 2 * z * w * s.v) * (dt / 4); s.x += s.v * (dt / 4); } };
 
 const cached = {}; // geometry is expensive, so it is sculpted once per page load, in parallel
-function sculptParts(body, progress, coarse) {
+function sculptParts(body, progress, coarse, slims) {
   const { PARTS } = BODIES[body];
   return new Promise((resolve, reject) => {
     const size = Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)), done = [];
     let next = 0, finished = 0;
     const pool = Array.from({ length: size }, () => new Worker(new URL('./sculpt.worker.js', import.meta.url), { type: 'module' }));
     const close = () => pool.forEach((w) => w.terminate());
-    const feed = (w) => { if (next < PARTS.length) w.postMessage({ body, i: next++, coarse }); };
+    const feed = (w) => { if (next < PARTS.length) w.postMessage({ body, i: next++, coarse, slims }); };
     progress?.(0, 'Sculpting armor');
     for (const w of pool) {
       w.onmessage = ({ data }) => {
@@ -86,44 +88,49 @@ function sculptParts(body, progress, coarse) {
     }
   });
 }
-async function build(body, progress, coarse) {
-  const out = [];
-  (await sculptParts(body, progress, coarse)).forEach((layers, i) => {
+/** One list of [bone, material, geometry] for each of slims, or a single one of the whole thing. */
+async function build(body, progress, coarse, slims) {
+  const all = (slims ?? [null]).map(() => []);
+  (await sculptParts(body, progress, coarse, slims)).forEach((layers, i) => {
     const { bone, side } = BODIES[body].PARTS[i];
-    for (const { mat, attrs, index } of layers) {
-      const g = new THREE.BufferGeometry();
+    for (const { mat, forms } of layers) forms.forEach(({ attrs, index }, k) => {
+      const g = new THREE.BufferGeometry(), out = all[k];
       for (const k in attrs) g.setAttribute(k, new THREE.BufferAttribute(...attrs[k]));
       g.setIndex(new THREE.BufferAttribute(index, 1));
       if (!side) out.push([bone, mat, g]);
       if (side === true || side === 'L') out.push([bone + 'L', mat, g]);
       if (side === true || side === 'R') out.push([bone + 'R', mat, mirrorGeometry(g)]);
-    }
+    });
   });
-  return out;
+  return all;
 }
 const once = (key, make) => (cached[key] ??= make().catch((e) => { delete cached[key]; throw e; }));
 /** The full model, piece by piece, for looking at closely. */
-const fullModel = (body, progress) => once(body, () => build(body, progress, 1));
+const fullModel = (body, progress) => once(body, async () => (await build(body, progress, 1))[0]);
 
-/** Levels of detail: how many times larger the sculpting cells are. 0 is the full model, 1 is for play, 3 also casts the shadows. */
-const LEVELS = [1, 1.6, 2.3, 3.4], SHADE = 3;
+/**
+ * Lighter models, for play: sculpted in cells COARSE times as large, then slimmed as far as can't be seen from where each is used (kit/slim.js): close by, from 7 m and from 16.
+ * The last only casts the shadows, so nothing but its outline counts. Level 0 is the full model.
+ */
+const COARSE = 1.6, SLIM = [{ most: 0.0005, bend: 0.18, tone: 0.2 }, { most: 0.002, bend: 0.45, tone: 0.4 }, { most: 0.0045, bend: 0.65, tone: 0.6 }], OUTLINE = { most: 0.004 };
+const ARMS = /^(forearm|hand|cradle|fist|upperArm)/; // all he sees of himself, unless he looks down
+const DOWN = -0.12; // rad: from here on he may see his own chest
 const BONES = ['hips', 'spine', 'chest', 'head', ...['thigh', 'shin', 'foot', 'pauldron', 'upperArm', 'forearm', 'hand'].flatMap((n) => [n + 'L', n + 'R']), 'cradleL', 'fistL'];
-/** A lighter model joined into one piece per material, each point tied to its bone, so a whole body takes a few draws instead of dozens. */
-const lightModel = (body, level, progress) => once(`${body}/${level}`, async () => {
-  const byMat = new Map();
-  for (const [bone, mat, g] of await build(body, progress, LEVELS[level])) {
-    const n = g.attributes.position.count, at = BONES.indexOf(bone), index = new Uint8Array(n * 4), weight = new Uint8Array(n * 4);
-    for (let i = 0; i < n * 4; i += 4) { index[i] = at; weight[i] = 255; }
-    g.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4, true));
-    if (n) byMat.set(mat, [...(byMat.get(mat) ?? []), g]);
-  }
-  const pieces = [...byMat].map(([mat, list]) => [mat, mergeGeometries(list)]);
-  if (level !== SHADE) return { pieces };
-  const bare = pieces.map(([, g]) => { const b = new THREE.BufferGeometry(); for (const k of ['position', 'skinIndex', 'skinWeight']) b.setAttribute(k, g.attributes[k]); b.setIndex(g.index); return b; });
-  return { pieces, shade: mergeGeometries(bare) };
+/** Each joined into one piece per material, every point tied to its bone, so a whole body takes a few draws instead of dozens. far: with those for a distance too. Returns { levels: [pieces of each], shade }. A body somebody may look out of has its arms apart from the rest. */
+const lightModel = (body, far, progress) => once(`${body}/${far ? 'far' : 'near'}`, async () => {
+  const made = (await build(body, progress, COARSE, [...SLIM.slice(0, far ? 3 : 1), OUTLINE])).map((parts) => {
+    const byMat = new Map();
+    for (const [bone, mat, g] of parts) {
+      const n = g.attributes.position.count, at = BONES.indexOf(bone), index = new Uint8Array(n * 4), weight = new Uint8Array(n * 4); if (!g.index.count) continue;
+      for (let i = 0; i < n * 4; i += 4) { index[i] = at; weight[i] = 255; }
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4, true));
+      const k = (!far && ARMS.test(bone) ? '+' : '') + mat; byMat.set(k, [...(byMat.get(k) ?? []), g]);
+    }
+    return [...byMat].map(([k, list]) => [k.replace('+', ''), mergeGeometries(list), k[0] === '+']);
+  });
+  const bare = made.pop().map(([, g]) => { const b = new THREE.BufferGeometry(); for (const k of ['position', 'skinIndex', 'skinWeight']) b.setAttribute(k, g.attributes[k]); b.setIndex(g.index); return b; });
+  return { levels: made, shade: mergeGeometries(bare) };
 });
-/** Worn by shapes that only cast shadows: the stage switches it on for the shadow pass alone. */
-export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ visible: false });
 
 const down = V(0, -1, 0), holstered = quat(Math.PI / 2, 0, 0);
 /**
@@ -140,7 +147,8 @@ const BODIES = {
     feet: { L: [V(0.13, 0, 0.02), V(0.17, 0, 0.17)], R: [V(-0.13, 0, 0.02), V(-0.19, 0, -0.17)] },
     hold: {
       handgun: { ready: [V(-0.06, 0.1, 0.465), 0.2, -0.5], aim: [V(-0.03, 0.31, 0.5), 0, 0] },
-      rifle: { ready: [V(-0.205, 0.07, 0.35), 0.46, -0.2], aim: [V(-0.15, 0.24, 0.36), 0, 0] },
+      rifle: { ready: [V(-0.205, 0.07, 0.35), 0.46, -0.2], aim: [V(-0.15, 0.244, 0.36), 0, 0] },
+      sniper: { ready: [V(-0.205, 0.07, 0.35), 0.46, -0.2], aim: [V(-0.15, 0.24, 0.36), 0, 0] },
       shotgun: { ready: [V(-0.205, 0.07, 0.35), 0.46, -0.2], aim: [V(-0.15, 0.27, 0.36), 0, 0] },
       launcher: { ready: [V(-0.205, 0.07, 0.38), 0.4, -0.15], aim: [V(-0.16, 0.27, 0.39), 0, 0.12] },
     },
@@ -152,7 +160,8 @@ const BODIES = {
     feet: { L: [V(0.18, 0, 0.02), V(0.23, 0, 0.19)], R: [V(-0.18, 0, 0.02), V(-0.25, 0, -0.18)] },
     hold: {
       handgun: { ready: [V(-0.06, 0.09, 0.53), 0.2, -0.5], aim: [V(-0.03, 0.33, 0.58), 0, 0] },
-      rifle: { ready: [V(-0.23, 0.06, 0.42), 0.46, -0.2], aim: [V(-0.21, 0.24, 0.43), 0, 0] },
+      rifle: { ready: [V(-0.23, 0.06, 0.42), 0.46, -0.2], aim: [V(-0.21, 0.244, 0.43), 0, 0] },
+      sniper: { ready: [V(-0.23, 0.06, 0.42), 0.46, -0.2], aim: [V(-0.21, 0.24, 0.43), 0, 0] },
       shotgun: { ready: [V(-0.23, 0.06, 0.42), 0.46, -0.2], aim: [V(-0.21, 0.27, 0.43), 0, 0] },
       launcher: { ready: [V(-0.23, 0.06, 0.44), 0.4, -0.15], aim: [V(-0.22, 0.26, 0.46), 0, 0.12] },
     },
@@ -166,19 +175,20 @@ const BODIES = {
     },
     tones: { strap: 0x34363a, boot: 0x232325, glove: 0x1f2022, dark: 0x292b2e }, lean: true,
     feet: { L: [V(0.12, 0, 0.02), V(0.14, 0, 0.12)], R: [V(-0.12, 0, 0.02), V(-0.16, 0, -0.13)] },
-    // run: how he carries it when he runs, across the body
+    // run: how he carries it when he runs, across the body. near: drawn in to his chest, with something right in front of him
     hold: {
-      handgun: { ready: [V(-0.055, 0.08, 0.4), 0.2, -0.6], aim: [V(-0.03, 0.29, 0.48), 0, 0], run: [V(-0.06, 0.1, 0.33), 0.35, -0.75] },
-      rifle: { ready: [V(-0.17, 0.05, 0.26), 0.5, -0.36], aim: [V(-0.125, 0.22, 0.3), 0, 0], run: [V(-0.17, 0.02, 0.24), 0.86, 0.2] },
-      shotgun: { ready: [V(-0.17, 0.05, 0.26), 0.5, -0.36], aim: [V(-0.125, 0.25, 0.3), 0, 0], run: [V(-0.17, 0.02, 0.24), 0.86, 0.2] },
-      launcher: { ready: [V(-0.17, 0.05, 0.27), 0.46, -0.32], aim: [V(-0.13, 0.25, 0.32), 0, 0.12], run: [V(-0.17, 0.04, 0.26), 0.8, 0.12] },
+      handgun: { ready: [V(-0.055, 0.08, 0.4), 0.2, -0.6], aim: [V(-0.03, 0.29, 0.48), 0, 0], run: [V(-0.06, 0.1, 0.33), 0.35, -0.75], near: [V(-0.05, 0.05, 0.23), 0.45, -0.8] },
+      rifle: { ready: [V(-0.17, 0.05, 0.26), 0.5, -0.36], aim: [V(-0.125, 0.224, 0.3), 0, 0], run: [V(-0.17, 0.02, 0.24), 0.86, 0.2], near: [V(-0.15, 0, 0.17), 1.24, 0.5] },
+      sniper: { ready: [V(-0.17, 0.05, 0.26), 0.5, -0.36], aim: [V(-0.125, 0.22, 0.3), 0, 0], run: [V(-0.17, 0.02, 0.24), 0.86, 0.2], near: [V(-0.15, 0, 0.17), 1.24, 0.5] },
+      shotgun: { ready: [V(-0.17, 0.05, 0.26), 0.5, -0.36], aim: [V(-0.125, 0.25, 0.3), 0, 0], run: [V(-0.17, 0.02, 0.24), 0.86, 0.2], near: [V(-0.15, 0, 0.17), 1.24, 0.5] },
+      launcher: { ready: [V(-0.17, 0.05, 0.27), 0.46, -0.32], aim: [V(-0.13, 0.25, 0.32), 0, 0.12], run: [V(-0.17, 0.04, 0.26), 0.8, 0.12], near: [V(-0.15, 0.01, 0.18), 1.18, 0.46] },
     },
     thigh: ['thighR', V(-0.147, -0.135, -0.018), holstered], back: [0.13, 0.29, 0.267],
   },
 };
 
 const PARAMS = [
-  { key: 'weapon', label: 'In hand', type: 'select', options: [['handgun', 'Handgun'], ['rifle', 'Rifle'], ['shotgun', 'Shotgun'], ['launcher', 'Launcher'], ['none', 'None']], default: 'rifle' },
+  { key: 'weapon', label: 'In hand', type: 'select', options: [['handgun', 'Handgun'], ['rifle', 'Assault rifle'], ['shotgun', 'Shotgun'], ['sniper', 'Sniper rifle'], ['launcher', 'Launcher'], ['none', 'None']], default: 'rifle' },
   { key: 'stance', label: 'Stance', type: 'select', options: [['ready', 'Ready'], ['aim', 'Aim'], ['rest', 'Rest']], default: 'ready' },
   { key: 'armor', label: 'Armor color', type: 'color', default: '#7d765c' },
   { key: 'accent', label: 'Markings', type: 'color', default: '#b5521f' },
@@ -191,12 +201,11 @@ const PARAMS = [
 
 /** What a ball at a point is up against (see kit/world.js) where there is nothing but a flat floor. */
 const onFloor = (x, y, z, r, to, margin = 0.06) => { if (y > r + margin) return 0; to[0] = to[2] = 0; to[1] = 1; to[3] = y; return 1; };
-async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x, z], ledge, headroom, waterAt, progress, settingsFor = () => ({}), faces = onFloor, carry, far = false } = {}) {
+async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x, z], ledge, headroom, waterAt, progress, settingsFor = () => ({}), faces = onFloor, carry, far = false, room = null } = {}) {
   const { DIM, GRIP, CRADLE, PISTONS, hold, thigh, back, feet, hipY, waist, sole, hang: hangAt, gait: gaitCfg, tones = {}, lean: light, wide } = BODIES[body], N = gaitCfg.human;
   // manner: what sets one man apart from the next: size, pace of his steps, how far he hunches and turns side-on, how much he moves about
   const { size = 1, pace = 1, hunch: stoop = 0, blade = 0, life: lively = 1 } = values.manner ?? {};
-  const levels = far ? [1, 2, 3] : [1], models = {};
-  for (const l of new Set([...levels, SHADE])) models[l] = await lightModel(body, l, l === 1 ? progress : undefined);
+  const model = await lightModel(body, far, progress);
   const c = wearControls(values.wear, values.dirt, values.mud), camo = { value: 0 }, plateCamo = { value: 0 }; // plates carry a fainter version of the cloth's pattern
   const setCamo = (v) => { camo.value = v; plateCamo.value = v * 0.45; }; setCamo(values.camo ?? 0);
   const mats = {
@@ -228,15 +237,16 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
   const slim = new THREE.Group(), skeleton = new THREE.Skeleton(BONES.map((n) => bones[n]), BONES.map(() => new THREE.Matrix4())), around = new THREE.Sphere(V(0, 1, 0), 2.6);
   slim.name = 'light'; root.add(slim);
   const skin = (g, mat, name) => { const m = new THREE.SkinnedMesh(g, mat); m.name = name; m.boundingSphere = around; m.bind(skeleton, new THREE.Matrix4()); return m; };
-  const shapes = levels.map((l) => {
-    const group = new THREE.Group(); group.level = l; group.visible = l === 1; slim.add(group);
-    for (const [mat, g] of models[l].pieces) { const m = skin(g, mats[mat], `body_${mat}`); m.receiveShadow = true; group.add(m); }
+  const trunk = [], look = (yes) => { for (const m of trunk) m.visible = yes; }; // what of him is out of sight when he looks ahead
+  const shapes = model.levels.map((pieces, i) => {
+    const group = new THREE.Group(); group.level = i + 1; group.visible = !i; slim.add(group);
+    for (const [mat, g, arm] of pieces) { const m = skin(g, mats[mat], `body_${mat}`); m.receiveShadow = true; group.add(m); if (!far && !arm) trunk.push(m); }
     return group;
   });
   // Head and shoulder plates are out of the picture when seen through his eyes, but his shadow keeps them
   const HIDDEN = ['head', 'pauldronL', 'pauldronR'], stand = Object.fromEntries(HIDDEN.map((n) => { const g = new THREE.Group(); root.add(g); return [n, g]; }));
   const shadowBones = new THREE.Skeleton(BONES.map((n) => stand[n] ?? bones[n]), BONES.map(() => new THREE.Matrix4()));
-  const shade = skin(models[SHADE].shade, SHADOW_ONLY, 'shade'); shade.bind(shadowBones, new THREE.Matrix4()); shade.castShadow = true; shade.userData.fixed = true; slim.add(shade);
+  const shade = skin(model.shade, SHADOW_ONLY, 'shade'); shade.bind(shadowBones, new THREE.Matrix4()); shade.castShadow = true; shade.userData.fixed = true; slim.add(shade);
   const afar = (o) => { if (far) o.traverse((m) => { if (m.castShadow) m.layers.enable(2); }); }; afar(shade); // those met at a distance cast into the map for that too (play/stage.js)
   let level = 1, whole = null; // whole: the full model's meshes, once they have been asked for
   const showLevel = () => { const full = level === 0 && !!whole; slim.visible = !full; whole?.forEach((m) => { m.visible = full; }); for (const g of shapes) g.visible = g.level === (level || 1); };
@@ -328,7 +338,9 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     const twist = V(0, 0, 1).applyQuaternion(handQ).multiplyScalar(0.8).add(V(0, 0, 1).applyQuaternion(up).multiplyScalar(0.35));
     set('upperArm' + s, sh, up); set('forearm' + s, mid, basis(fd, twist)); set('hand' + s, end, handQ);
     const rest = chestQ.clone().multiply(quat(0, 0, side * 0.14));
-    set('pauldron' + s, sh, rest.slerp(up, 0.42));
+    // Throwing, his upper arm rolls right over: the pad on his shoulder goes up with it, not round it
+    let along = 0.42; if (bendBy > 0 && act?.move.from) { along = lerp(along, 0.86, Math.min(1, bendBy)); const hang = V(0, -1, 0).applyQuaternion(rest); up.slerp(rest.clone().premultiply(new THREE.Quaternion().setFromUnitVectors(hang, mid.clone().sub(sh).normalize())), Math.min(1, bendBy)); }
+    set('pauldron' + s, sh, rest.slerp(up, along));
   }
   let tuck = 0; // how far his elbows are kept in and down
   const UP = V(0, 1, 0), KNEEL = 0.475 * (DIM.thigh / 0.44); // KNEEL: how far the hips come down when he drops to one knee
@@ -400,6 +412,18 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
   let doll = null;
   // A punch, a throw or a slam of the gun under way: { kind, move, keys, t, done, room, stop }, and where it has got to. room(): how much there is in front of his chest, m. stop: seconds it is held up by what it hit
   let act = null; const now = { by: 0 }, frag = fragMesh(); frag.visible = false; root.add(frag);
+  // Up against something: he draws his gun in across his chest until there is room to raise it. by: how far he has. corner, up: with a wall beside him as well, he holds it upright
+  const tight = { on: false, by: 0, corner: false, up: 0, wait: Math.random() * 0.1 };
+  function cramp(dt) {
+    if ((tight.wait -= dt) < 0) {
+      tight.wait = 0.07 + Math.random() * 0.05; const w = arsenal[active], up = !!mark || state.stance === 'aim', s = V(0, DIM.shoulder[1], 0).applyQuaternion(bones.chest.quaternion).add(bones.chest.position), pitch = up ? tilt : -0.12, dir = V(0, Math.sin(pitch), Math.cos(pitch)).applyQuaternion(quat(0, twist, 0)).applyQuaternion(root.quaternion);
+      const need = (up ? hold[active].aim : hold[active].ready)[0].z + w.sockets.muzzle.z * (up ? 1 : 0.92) + (up ? 0.07 : 0.13) + (tight.on ? 0.1 : 0) + 0.16 * gait.speed; // how much he takes up with it held out, and will have come on before he has drawn it in
+      tight.on = (up ? [[-0.12, 0], [0.04, -0.06]] : [[-0.1, -0.18], [0.16, -0.36], [-0.02, -0.62], [0.17, -0.62]]).some(([x, y]) => { const p = toWorld(V(x, y, 0).applyQuaternion(quat(0, twist, 0)).add(s)); return room(p, dir, need) < need - 0.01; });
+      if (tight.on) { const aside = V(0.95, 0.2, 0.25).normalize().applyQuaternion(quat(0, twist, 0)).applyQuaternion(root.quaternion), far = tight.corner ? 0.85 : 0.72; tight.corner = [-0.1, -0.35].some((y) => room(toWorld(V(0, y, 0.12).applyQuaternion(quat(0, twist, 0)).add(s)), aside, far) < far - 0.01); }
+    }
+    tight.up += ((tight.on && tight.corner && active !== 'handgun' ? 1 : 0) - tight.up) * (1 - Math.exp(-dt * 8));
+    tight.by += ((tight.on ? 1 : 0) - tight.by) * (1 - Math.exp(-dt * 9)); if (tight.by < 1e-3) tight.by = 0;
+  }
   // Seen through his eyes: { yaw, pitch, steady (0 to 1: sights up), low (weapon lowered), lob, block (0 to 1: something right in front of the barrel) }, or null
   let view = null; const eye = { at: V(), y: 0, v: 0, rest: 0, fresh: true, sway: 0, dip: 0, yaw: 0, pitch: 0 };
   const toWorld = (p) => p.clone().multiplyScalar(size).applyQuaternion(root.quaternion).add(root.position);
@@ -436,7 +460,8 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     dive = ground ? smooth(0, 0.36, drawn) * (1 - smooth(0.44, 0.92, drawn)) : 0; // how far down he has gone for a gun on the ground
     const low = plan && !plan.back && !ground ? reaching : 0, high = plan?.back ? reaching * plan.hand : 0; // toward the thigh; over a shoulder (side)
     blend.rest += ((held ? 0 : 1) - blend.rest) * k;
-    blend.aim += ((held && active === held && drawn > 0.6 && (view ? !view.low : mark || state.stance === 'aim') ? 1 : 0) - blend.aim) * k;
+    if (room && N && !view && !first && active && drawn === 1 && (!act || act.kind === 'throw')) cramp(dt); else tight.on = tight.by > 0 && !!(tight.by = Math.max(0, tight.by - dt * 6));
+    blend.aim += ((held && active === held && drawn > 0.6 && !tight.on && (view ? !view.low : mark || state.stance === 'aim') ? 1 : 0) - blend.aim) * k;
     const f = 1 - blend.rest, a = blend.aim, breathe = Math.sin(t * 1.7);
     if (act) { act.stop -= dt; act.t += dt * (act.stop > 0 ? 0.12 : 1); if (act.t >= act.keys.at(-1)[0]) act = null; } if (act) moved(act.keys, act.t, now); else now.by = now[6] = now[7] = 0;
     const butt = act?.move.gun ? now.by : 0, alone = now.by - butt; // how far he is into slamming the gun, or into something his left hand does alone
@@ -471,14 +496,18 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     const struck = quat(0.16 * hitZ.x - 0.05 * jar - 0.22 * look2, -0.05 * jar, -0.16 * hitX.x);
     let hipsQ, chestQ, hipsP, turnBy = 0, tipBy = 0, bow = 0; // turnBy, tipBy, bow: how far the stride turns and tips his chest, and how far forward he is bent, all of which the weapon goes along with
     if (N) {
+      // His whole body goes into a throw: back on the rear foot, then over the front one
+      const windup = act?.move.from ? smooth(0, 0.3, act.t) * (1 - smooth(0.33, 0.5, act.t)) : 0, over = act?.move.from ? smooth(0.36, 0.54, act.t) * (1 - smooth(0.68, 1.02, act.t)) : 0, heft = 0.32 * over - 0.2 * windup, wind = 0.22 * windup - 0.26 * over;
       live(dt, a);
       const { x: tx, z: tz } = gait.tilt, tip = Math.hypot(tx, tz), into = (n) => new THREE.Quaternion().setFromAxisAngle(tip > 1e-4 ? V(tz / tip, 0, -tx / tip) : V(1, 0, 0), tip * n), still = (1 - m) * (1 - gait.hop), W = idle.shift.x * still * (1 - duck) * (1 - 0.6 * a), glance = idle.yaw.x * idle.free, puff = idle.heave;
-      const low2 = idle.low.x, fore = 0.09 * tac * (1 - 0.3 * a) * (1 - 0.8 * leap) + stoop * (1 - 0.5 * a) + duck * lerp(0.34 - 0.16 * a, 0.62 - 0.3 * a, m); // on the move he keeps low by bending at the waist, not by squatting
-      turnBy = lerp(0.055, 0.17, gait.run) * stride * (1 - 0.65 * a); tipBy = -0.035 * roll * (1 - 0.7 * a); bow = fore + gait.lean * 0.9;
-      hipsQ = into(0.5).multiply(lean(0.6)).multiply(quat(0.45 * fore, 0, 0)).multiply(quat(0.02 * f + 1.2 * dip + 0.26 * dive, -0.17 * f * (1 - 0.85 * m) + gait.legYaw * 0.8 - 0.6 * gait.twist - lerp(0.085, 0.14, gait.run) * stride + 0.05 * glance * still, lerp(0.062, 0.075, gait.run) * roll + 0.4 * gait.cross + 0.055 * W));
-      chestQ = into(0.8).multiply(lean(0.9)).multiply(quat(fore + (0.04 + 0.05 * a) * f, 0, 0)).multiply(quat(-0.014 * puff - 0.03 * jolt * (1 - 0.7 * a) + 2 * dip * (1 - 0.5 * a) + 0.16 * low + 0.62 * dive, ((-0.24 - 0.12 * a) * (1 - 0.3 * m * (1 - a)) + blade) * f + gait.legYaw * 0.22 + turnBy + 0.16 * high - 0.1 * low + 0.2 * glance * still, tipBy - 0.035 * W + 0.2 * low - 0.05 * high));
+      const low2 = idle.low.x, fore = 0.03 * tac * (1 - 0.8 * leap) + 0.3 * stoop * (1 - 0.5 * a) + duck * lerp(0.26 - 0.12 * a, 0.2 - 0.08 * a, m); // how far his whole trunk leans
+      // The rest is in his upper back: at a run he rounds it, with his shoulders up and his head down between them, and his hips stay under him
+      const curl = (0.17 * tac * (1 - 0.6 * a) + duck * lerp(0.08, 0.4 - 0.22 * a, m)) * (1 - 0.8 * leap) + 0.4 * stoop * (1 - 0.5 * a) + 0.2 * gait.tuck;
+      turnBy = lerp(0.055, 0.17, gait.run) * stride * (1 - 0.65 * a); tipBy = -0.035 * roll * (1 - 0.7 * a); bow = fore + curl + gait.lean * 0.75;
+      hipsQ = into(0.5).multiply(lean(0.45)).multiply(quat(0.4 * fore + 0.35 * heft, 0.5 * wind, 0)).multiply(quat(0.02 * f + 1.2 * dip + 0.26 * dive, -0.17 * f * (1 - 0.85 * m) + gait.legYaw * 0.8 - 0.6 * gait.twist - lerp(0.085, 0.14, gait.run) * stride + 0.05 * glance * still, lerp(0.062, 0.075, gait.run) * roll + 0.4 * gait.cross + 0.055 * W));
+      chestQ = into(0.8).multiply(lean(0.75)).multiply(quat(fore + curl + heft + (0.025 + 0.025 * a) * f, wind, 0)).multiply(quat(-0.014 * puff - 0.03 * jolt * (1 - 0.7 * a) + 2 * dip * (1 - 0.5 * a) + 0.16 * low + 0.62 * dive, ((-0.24 - 0.12 * a) * (1 - 0.3 * m * (1 - a)) + blade) * f + gait.legYaw * 0.22 + turnBy + 0.16 * high - 0.1 * low + 0.2 * glance * still, tipBy - 0.035 * W + 0.2 * low - 0.05 * high));
       chestQ.multiply(struck).multiply(quat(now[7], 0, 0)).premultiply(quat(0, turned + now[6], 0));
-      hipsP = V(Math.cos(gait.legYaw) * sway + 0.044 * W + 0.26 * tx, hipY[0] - hipY[1] * f * (1 - 0.75 * m) + gait.low * 0.85 + 0.002 * puff + bob - dip - 0.2 * squat - gait.give - KNEEL * Math.max(low2, 0.68 * dive) - 0.03 * smooth(0.5, 1, low2) - 0.09 * tip * m - 0.006 * Math.abs(W) - 0.036 * a * (1 - duck), -0.005 - 0.1 * fore - 0.45 * Math.max(0, dip) - Math.sin(gait.legYaw) * sway + 0.26 * tz);
+      hipsP = V(Math.cos(gait.legYaw) * sway + 0.044 * W + 0.26 * tx, hipY[0] - hipY[1] * f * (1 - 0.75 * m) + gait.low * 0.85 + 0.002 * puff + bob - dip - 0.2 * squat - gait.give - KNEEL * Math.max(low2, 0.68 * dive) - 0.03 * smooth(0.5, 1, low2) - 0.09 * tip * m - 0.006 * Math.abs(W) - 0.036 * a * (1 - duck) - 0.042 * tac * (1 - leap) * (1 - Math.min(1, 1.5 * gait.slope)) - 0.035 * windup - 0.055 * over, 0.004 - 0.07 * windup + 0.1 * over - 0.05 * fore - 0.45 * Math.max(0, dip) - Math.sin(gait.legYaw) * sway + 0.26 * tz);
     } else {
       hipsQ = lean(0.6).multiply(quat(0.03 * f + 1.2 * dip + 0.26 * dive + 0.5 * hunch + 0.12 * duck, -0.3 * f * (1 - 0.85 * m) + gait.legYaw * 0.8 - 0.6 * gait.twist - 0.13 * stride, 0.055 * roll + 0.4 * gait.cross));
       chestQ = lean(0.9).multiply(quat((0.07 + 0.05 * a) * f + 0.006 * breathe - 0.045 * jolt * (1 - 0.7 * a) + 2 * dip * (1 - 0.5 * a) + 0.16 * low + 0.62 * dive + hunch + duck * (0.34 - 0.16 * a), (-0.42 - 0.14 * a) * f * (1 - 0.12 * m * (1 - a)) + gait.legYaw * 0.2 + 0.09 * stride * (1 - 0.7 * f) + 0.16 * high - 0.1 * low, -0.03 * roll * (1 - a) + 0.2 * low - 0.05 * high));
@@ -487,9 +516,9 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     }
     if (butt) hipsP.add(V(0, -0.12 * now[7], 0.55 * now[7]).applyQuaternion(quat(0, turned, 0))); // his weight goes into it
     const spineP = V(0, waist, 0).applyQuaternion(hipsQ).add(hipsP);
-    const chestP = V(0, DIM.chestUp + 0.002 * breathe + 0.008 * jolt, 0).applyQuaternion(hipsQ.clone().slerp(chestQ, 0.5)).add(hipsP);
+    const chestP = V(0, DIM.chestUp + 0.002 * breathe + 0.008 * jolt, 0).applyQuaternion(hipsQ.clone().slerp(chestQ, N ? 0.38 : 0.5)).add(hipsP);
     set('hips', hipsP, hipsQ);
-    set('spine', spineP, hipsQ.clone().slerp(chestQ, 0.55));
+    set('spine', spineP, hipsQ.clone().slerp(chestQ, N ? 0.42 : 0.55));
     set('chest', chestP, chestQ);
     const look = (1 - a) * (1 - m) * Math.sin(t * 0.37) * Math.sin(t * 0.23) * 0.28;
     // The neck gives with each stride, so the head rides steadier than the chest
@@ -497,7 +526,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     if (N) {
       // His head leads a turn, and goes down to the sights when he aims
       const nod = idle.pitch.x * idle.free - 0.25 * Math.min(0.3, bow) * (1 - a);
-      set('head', V(-0.022 * a, DIM.headUp - 0.012 * a, 0.004 + 0.03 * a + 0.05 * Math.sin(bow)).applyQuaternion(chestQ).add(chestP).add(V(0, -0.36 * bounce - 0.006 * jolt, 0)), quat(0.03 * f + 0.07 * a - 0.02 * settle + 0.2 * low + 0.3 * dive - 0.65 * look2 + 0.12 * hitZ.x - nod, idle.yaw.x * idle.free + twist - 0.3 * low + clamp(gait.omega * 0.2, -0.45, 0.45) * (1 - a) + 0.12 * turnBy, -0.15 * a - 0.25 * gait.tilt.x + 0.2 * tipBy, 'YXZ'));
+      set('head', V(-0.022 * a, DIM.headUp - 0.012 * a - 0.042 * tac * (1 - a), 0.004 + 0.02 * a + 0.02 * Math.sin(bow)).applyQuaternion(chestQ).add(chestP).add(V(0, -0.36 * bounce - 0.006 * jolt, 0)), quat(0.03 * f + 0.07 * a - 0.02 * settle + 0.2 * low + 0.3 * dive - 0.65 * look2 + 0.12 * hitZ.x - nod, idle.yaw.x * idle.free + twist - 0.3 * low + clamp(gait.omega * 0.2, -0.45, 0.45) * (1 - a) + 0.12 * turnBy, -0.15 * a - 0.25 * gait.tilt.x + 0.2 * tipBy, 'YXZ'));
     }
     if (view) lookOut(dt, t, stride);
     leg(L, hipsP, hipsQ, gait.feet.L); leg(R, hipsP, hipsQ, gait.feet.R, 0.95 * (N ? smooth(0.35, 1, idle.low.x) : smooth(0.35, 1, duck) * (1 - m)));
@@ -520,7 +549,8 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
         if (N) {
           // Across the body for a run. It goes with the chest: round with each stride, forward and down as he bends, and it lags a little behind the bounce
           const [cp, cy, cx] = hold[id].run, c = gait.run * m, sway2 = quat(0.03 * jolt * (1 - a), turnBy * 0.9, tipBy), up = V(0, DIM.shoulder[1], 0);
-          p.lerp(cp, c).lerp(ap, a).sub(up).applyQuaternion(sway2).add(up); q.slerp(quat(-cx, cy, 0), c).slerp(quat(-ax, ay, 0), a).premultiply(sway2);
+          p.lerp(cp, c).lerp(ap, a); q.slerp(quat(-cx, cy, 0), c).slerp(quat(-ax, ay, 0), a); if (tight.by) { const [np, ny, nx] = hold[id].near; p.lerp(np, tight.by); q.slerp(quat(-lerp(nx, 1.2, tight.up), lerp(ny, 0.55, tight.up), 0), tight.by); p.y -= 0.05 * tight.up * tight.by; }
+          p.sub(up).applyQuaternion(sway2).add(up); q.premultiply(sway2);
           p.y += 0.004 * idle.heave - bob * 0.25 + gait.arms * 0.03 - DIM.shoulder[1] * (1 - Math.cos(bow)); p.z += DIM.shoulder[1] * (Math.sin(bow) + 0.8 * gait.tilt.z); p.x += DIM.shoulder[1] * 0.8 * gait.tilt.x; p.add(chestP);
         } else {
           p.lerp(ap, a).add(chestP); p.y += breathe * 0.002 - bob * 0.35 + gait.arms * 0.03; p.x += stride * 0.014; p.z += DIM.shoulder[1] * Math.sin(hunch); // keep pace with the shoulders as they come forward
@@ -617,7 +647,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     drive();
     frag.visible = !!act?.move.from && act.t > act.move.from && !act.gone;
     if (frag.visible) { const { position, quaternion } = bones.handL; frag.position.set(-0.042, -0.1, 0.012).applyQuaternion(quaternion).add(position); frag.quaternion.copy(quaternion).multiply(quat(0.5, 0, 0.3)); }
-    if (act && !act.gone && act.t >= act.move.at) { act.gone = true; act.stop = act.done?.(toWorld(V(0, -0.1, 0).applyQuaternion(bones.handL.quaternion).add(bones.handL.position))) ? 0.09 : 0; }
+    if (act && !act.gone && act.t >= act.move.at) { const met = act.done?.(toWorld(V(0, -0.1, 0).applyQuaternion(bones.handL.quaternion).add(bones.handL.position)), act.t >= act.move.at + (act.move.till ?? 0)); if (met !== null) { act.gone = true; act.stop = met ? 0.09 : 0; } }
     first = false;
   }
 
@@ -632,7 +662,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     eye.at.set(p.x * 0.6, 0, p.z * 0.6).add(V(0, 0, ahead + 0.17 * Math.max(0, -Math.sin(view.pitch))).applyQuaternion(quat(0, twist, 0))).setY(eye.y - root.position.y);
     // The weapon trails a little behind a turn of the head
     if (dt > 0) { const q = 1 - Math.exp(-dt * 9), wy = clamp(wrap(view.yaw - eye.yaw) / dt / 2.5, -1, 1), wp = clamp((view.pitch - eye.pitch) / dt / 2, -1, 1); eye.sway += (wy - eye.sway) * q; eye.dip += (wp - eye.dip) * q; eye.lob += ((view.lob ?? 0) - eye.lob) * q; }
-    eye.yaw = view.yaw; eye.pitch = view.pitch;
+    eye.yaw = view.yaw; eye.pitch = view.pitch; look(view.pitch < DOWN - (act ? 0.3 : 0)); // leaning into a blow, his chest would come between his eyes and his gun
   }
 
   // ── Going down ──────────────────────────────────────────────────────────
@@ -725,7 +755,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     /** To see through his eyes (see `view` above). null goes back to looking at him. Set it before update(). */
     set view(v) {
       if (!v === !view) return void (view = v);
-      view = v; eye.fresh = true; for (const n of HIDDEN) bones[n].scale.setScalar(v ? 1e-5 : 1); if (!v) { gait.watch = mark ? gait.watch : null; gait.close = false; }
+      view = v; eye.fresh = true; look(true); for (const n of HIDDEN) bones[n].scale.setScalar(v ? 1e-5 : 1); if (!v) { gait.watch = mark ? gait.watch : null; gait.close = false; }
     },
     get view() { return view; },
     /** Where the eyes are, in the world, and how far the last shot has thrown the head back. */
@@ -775,7 +805,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     },
     /**
      * Starts something: 'check' (slams the side of his gun into what is in front of him; with no gun out, 'punch') or 'throw' (a grenade). done(p): called as it lands or leaves, with where his left hand is in the world;
-     * it says whether it met anything. room(): how much there is in front of the middle of his chest, m. Says what he is doing, or false if he couldn't.
+     * and whether this is its last chance; it says whether it met anything, or null to be asked again a moment later. room(): how much there is in front of the middle of his chest, m. Says what he is doing, or false if he couldn't.
      */
     act(kind, done, room = () => Infinity) {
       if (doll || act || gait.climb || this.changing) return false; if (kind === 'check' && !(active && drawn === 1)) kind = 'punch';
@@ -783,6 +813,8 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     },
     /** What he is in the middle of: 'check', 'punch', 'throw', or null. */
     get acting() { return act?.kind ?? null; },
+    /** There is something right in front of him, and no room to raise his gun. */
+    get cramped() { return tight.on; },
     /** He is putting one weapon away for another. */
     get changing() { return !!active && (drawn < 1 || active !== state.weapon); },
     /** On target, weapon up, action closed. */
@@ -793,8 +825,10 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
       kick.v += 17 * 1.75; since = 0;
       return { pos, dir };
     },
+    /** Where the end of the barrel is, in the world. */
+    muzzle(out) { const w = arsenal[active]; return out.copy(w.sockets.muzzle).applyQuaternion(w.rot).add(w.pos).multiplyScalar(size).applyQuaternion(root.quaternion).add(root.position); },
     /** Where the front of his scope is and which way it looks, in the world, or null when he hasn't a scope in his hands. */
-    scope() { const w = arsenal[active]; return active === 'rifle' && drawn === 1 && !doll ? { pos: toWorld(V(0, 0.151, 0.27).applyQuaternion(w.rot).add(w.pos)), dir: V(0, 0, 1).applyQuaternion(w.rot).applyQuaternion(root.quaternion) } : null; },
+    scope() { const w = arsenal[active]; return active === 'sniper' && drawn === 1 && !doll ? { pos: toWorld(V(0, 0.151, 0.27).applyQuaternion(w.rot).add(w.pos)), dir: V(0, 0, 1).applyQuaternion(w.rot).applyQuaternion(root.quaternion) } : null; },
     /** Rocks him with a hit travelling along dir. */
     jolt(dir, force) { const d = dir.clone().applyQuaternion(root.quaternion.clone().invert()); hitX.v += d.x * 17 * force; hitZ.v += d.z * 17 * force; },
     detail,
@@ -809,8 +843,8 @@ const character = (id, name, blurb, length, view, tuned = {}, extra = []) => ({
 });
 // view: camera heights for the full-body and detail shots, and the size of the detail shot
 export const CHARACTERS = [
-  character('trooper', 'Trooper', 'Armored infantry, 1.95 m. Carries a handgun, a rifle and a shotgun; pick the one in hand below.', 2.05, { y: 0.98, detailY: 1.52, detail: 0.92 }),
-  character('mech', 'Mech', 'Heavy mech frame, 2.1 m. Carries a handgun, a rifle and a shotgun; pick the one in hand below.', 2.3, { y: 1.08, detailY: 1.68, detail: 1.12 }, { wear: 0.8, dirt: 0.8, mud: 0.94 }),
+  character('trooper', 'Trooper', 'Armored infantry, 1.95 m. Carries a handgun, an assault rifle and a shotgun; pick the one in hand below.', 2.05, { y: 0.98, detailY: 1.52, detail: 0.92 }),
+  character('mech', 'Mech', 'Heavy mech frame, 2.1 m. Carries a handgun, an assault rifle and a shotgun; pick the one in hand below.', 2.3, { y: 1.08, detailY: 1.68, detail: 1.12 }, { wear: 0.8, dirt: 0.8, mud: 0.94 }),
   character('raider', 'Raider', 'Enemy infantry, 1.85 m. Light armor over grey camo fatigues; carries one long gun and a sidearm.', 1.95, { y: 0.93, detailY: 1.45, detail: 0.86 }, {
     weapon: 'shotgun', armor: '#595b5d', accent: '#7c2a24', suit: { label: 'Fatigues', default: '#717273' }, visor: { label: 'Goggles', default: '#3a4648' }, wear: 0.5, dirt: 0.38, mud: 0.5,
   }, [

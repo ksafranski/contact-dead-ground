@@ -2,7 +2,7 @@
 import { clamp } from '../kit/noise.js';
 
 const REST = 0.14, PULL = 0.35; // how far a stick or trigger moves before it counts
-const TURN = 2.7, TILT = 1.5, STEADY = 0.45, EASE = 14; // fastest aim, rad/s sideways and up/down; share of that while steadying; how quickly it builds
+const TURN = 2.7, TILT = 1.5, STEADY = 0.45, EASE = 16, STOP = 32; // fastest aim, rad/s sideways and up/down; share of that while steadying; how quickly it builds, and how quickly it stops: at once, or he slides past what he is aiming at
 const JOG = 0.66; // stick all the way over, as a share of top speed. Sprinting is 1
 
 /** Button order when the browser recognises the controller, and the usual order when it doesn't. */
@@ -56,8 +56,8 @@ export function createGamepad({ on, slow = () => 1, menu = () => false }) {
       if (m > 0) { const hurry = sprint || down.run, k = hurry ? 1 / m : JOG; on.move(mx * k, -my * k, hurry); } else if (moving) on.move(0, 0, false);
       moving = m > 0;
       if (hit('steady')) on.steady(steady = !steady);
-      const ease = 1 - Math.exp(-dt * EASE), pace = (steady ? STEADY : 1) * slow();
-      vx += (lx * TURN * pace - vx) * ease; vy += (ly * TILT * pace - vy) * ease;
+      const pace = (steady ? STEADY : 1) * slow(), ease = (v, to) => v + (to - v) * (1 - Math.exp(-dt * (Math.abs(to) < Math.abs(v) || to * v < 0 ? STOP : EASE)));
+      vx = ease(vx, lx * TURN * pace); vy = ease(vy, ly * TILT * pace);
       if (lx || ly || m || down.fire || down.grenade || down.check || down.steady) on.take();
       if (Math.abs(vx) + Math.abs(vy) > 0.002) on.look(-vx * dt, -vy * dt);
       const pull = !!down.fire; if (pull !== firing) on.fire(firing = pull);
@@ -73,6 +73,6 @@ export function createGamepad({ on, slow = () => 1, menu = () => false }) {
 /** What each control does, for the card on screen. */
 export const LAYOUT = [
   ['Left stick', 'Move. Push further to go faster'], ['Right stick', 'Aim'], ['R2', 'Fire'], ['L2', 'Throw a grenade'], ['L1 and R1', 'Change weapon. Over a gun on the ground, swap yours for it'],
-  ['A', 'Hit with your gun'], ['B', 'Jump'], ['Click the left stick', 'Sprint. Or hold Y'], ['Click the right stick', 'Steady aim, closer view. The scope, with the rifle. Again to stop'], ['D-pad', 'Left handgun, right rifle, up shotgun'],
+  ['A', 'Hit with your gun'], ['B', 'Jump'], ['Click the left stick', 'Sprint. Or hold Y'], ['Click the right stick', 'Steady aim, closer view. The scope, with a sniper rifle. Again to stop'], ['D-pad', 'Left handgun, right assault rifle, up shotgun'],
   ['D-pad down', 'First or third person'], ['Start or +', 'Return to start'], ['Select or −', 'Show or hide this'],
 ];

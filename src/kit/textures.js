@@ -68,7 +68,8 @@ let made = null;
 export function surfaces(renderer) {
   if (made) return made;
   const stack = () => { const t = new THREE.WebGLArrayRenderTarget(SIZE, SIZE, COUNT, { depthBuffer: false, generateMipmaps: false }); Object.assign(t.texture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) }); return t; };
-  const color = stack(), slope = stack(), draft = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearFilter });
+  const color = stack(), slope = stack(); color.texture.anisotropy = Math.min(6, color.texture.anisotropy); slope.texture.anisotropy = Math.min(3, slope.texture.anisotropy); // the bumps get by with less at a slant
+  const draft = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearFilter });
   const vertexShader = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', cam = new THREE.Camera(), page = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), scene = new THREE.Scene().add(page); page.frustumCulled = false;
   const paint = new THREE.ShaderMaterial({ vertexShader, fragmentShader: PAINT, uniforms: { uLayer: { value: 0 } }, depthTest: false, depthWrite: false });
   const copy = new THREE.ShaderMaterial({ vertexShader, uniforms: { uFrom: { value: draft.texture } }, fragmentShader: 'varying vec2 vUv; uniform sampler2D uFrom; void main(){ gl_FragColor = texture2D(uFrom, vUv); }', depthTest: false, depthWrite: false, blending: THREE.NoBlending });

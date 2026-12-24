@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { SHADOW_ONLY } from '../kit/hardsurface.js';
 
 /** GLB can't carry the wear shader, so base color, cavities and chipped edges are baked to vertex colors. */
 export async function exportGLB(object, name) {
   const copy = object.clone(true), mats = new Map();
   copy.getObjectByName('light')?.removeFromParent(); // the full model goes out, not the light one used in play
+  const casts = []; copy.traverse((m) => { if (m.material === SHADOW_ONLY) casts.push(m); }); casts.forEach((m) => m.removeFromParent());
   copy.position.set(0, 0, 0); copy.rotation.set(0, 0, 0);
   copy.traverse((m) => {
     if (!m.isMesh) return;

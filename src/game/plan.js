@@ -5,7 +5,7 @@ export const TWISTS = {
   keg: { name: 'Powder keg', about: 'Twice the fuel drums' },
   fog: { name: 'Thick fog', about: 'You see less. So do they' },
   dry: { name: 'Running dry', about: 'You set out with little ammunition' },
-  sharp: { name: 'Sharpshooter', about: 'One of them has a rifle. Watch for the glint' },
+  sharp: { name: 'Sharpshooter', about: 'One of them is a sniper. His scope winks before he fires' },
   bounty: { name: 'Bounty', about: 'One of them carries papers, and will run for it' },
 };
 const SKINS = ['#a8785c', '#6f4a35', '#c09075', '#8d6047', '#b58468', '#7d543d', '#cda085'];
@@ -36,9 +36,9 @@ export function makePlan(place, { seed = roll(), kind = 'goal', twist = null, op
   const raiders = spots.map((s, i) => man(s, guns[i % guns.length], i));
   const waves = held ? place.waves({ r, mixed }) : null; if (waves) for (const w of waves) w.men.forEach((m, i) => { m.skin = SKINS[(i * 3 + seed + w.ways.length) % SKINS.length]; });
   if (held) {
-    if (twist === 'sharp') for (const w of [waves[1], waves[3]]) w.men.push({ weapon: 'rifle', tag: 'sharp', temper: 'wary', post: place.perch.beat.map(world), hold: 40 });
+    if (twist === 'sharp') for (const w of [waves[1], waves[3]]) w.men.push({ weapon: 'sniper', tag: 'sharp', temper: 'wary', post: place.perch.beat.map(world), hold: 40 });
     if (twist === 'bounty') { const w = waves[2], m = w.men.find((o) => o.weapon === 'handgun'); Object.assign(m, { tag: 'bounty', flee: [...place.entries[w.ways[0]]].reverse().slice(1) }); w.men.splice(w.men.indexOf(m), 1); w.men.unshift(m); }
-  } else if (twist === 'sharp') raiders[raiders.length - 1] = { ...man(place.perch, 'rifle', 3), tag: 'sharp' };
+  } else if (twist === 'sharp') raiders[raiders.length - 1] = { ...man(place.perch, 'sniper', 3), tag: 'sharp' };
   if (twist === 'bounty' && !held) { const m = raiders.find((o) => o.weapon === 'handgun') ?? raiders[0]; const out = mixed(r, place.entries).sort((a, b) => Math.hypot(a[0][0] - start.at[0], a[0][1] - start.at[1]) < Math.hypot(b[0][0] - start.at[0], b[0][1] - start.at[1]) ? 1 : -1)[0]; Object.assign(m, { weapon: 'handgun', tag: 'bounty', flee: [...out].reverse() }); }
 
   // Fuel that has to go: three of the places it may be kept, not too close together
@@ -46,8 +46,9 @@ export function makePlan(place, { seed = roll(), kind = 'goal', twist = null, op
   const exit = place.exits ? mixed(r, [...place.exits].sort((a, b) => Math.hypot(b[0] - start.at[0], b[1] - start.at[1]) - Math.hypot(a[0] - start.at[0], a[1] - start.at[1])).slice(0, 2))[0] : null;
   const lots = mixed(r, wild && place.dumps ? [...place.lots, ...place.dumps] : place.lots), some = whole(place.drumLots), barrels = [...dumps, ...(place.always ?? []), ...lots.slice(0, twist === 'keg' ? some * 2 : wild ? lots.length : some)].flat().slice(0, place.room.barrels).map(([x, z, yaw, { lying = false } = {}]) => { const [u, v] = world([x, z]); return { x: u, z: v, yaw: site.yaw + yaw, lying }; });
   const shelves = mixed(r, place.shelves), wanted = twist === 'dry' ? mixed(r, place.supplies).slice(0, 3) : place.supplies, boxes = wanted.slice(0, shelves.length).map((what, i) => { const [x, z, yaw] = shelves[i], [u, v] = world([x, z]); return { kind: what, x: u, z: v, yaw: site.yaw + yaw }; });
-  if (start.box) { const [x, z, yaw] = start.box; boxes.push({ kind: one(['handgun', 'rifle']), x, z, yaw }); } // always something on the way in
+  if (start.box) { const [x, z, yaw] = start.box; boxes.push({ kind: 'rifle', x, z, yaw }); } // always something on the way in
   const [hx, hz, turn] = one(place.hides), [lx, lz] = world([hx, hz]), left = [{ id: 'launcher', x: lx, z: lz, yaw: turn }];
+  if (start.rifle && !wild) { const [x, z] = start.rifle, a = place.toward(start.at, start.rifle); left.push({ id: 'sniper', x, z, yaw: a + 1.35 }); boxes.push({ kind: 'sniper', x: x + 0.62 * Math.sin(a + 0.3), z: z + 0.62 * Math.cos(a + 0.3), yaw: a + 3.35 }); } // a sniper rifle lying across the way in, with a box of rounds behind it
   const extra = place.more && !wild ? Array.from({ length: whole(place.more) }, (_, i) => ({ weapon: guns[(i + 1) % guns.length] === 'launcher' ? 'shotgun' : guns[(i + 1) % guns.length], hold: 9, temper: i % 2 ? 'steady' : 'bold', skin: SKINS[(i + 3 + seed) % SKINS.length] })) : [];
   return {
     place, seed, kind, twist, hour, start, raiders, extra, barrels, boxes, left, r, exit, dumps: dumps.map((d, i) => { const [x, z] = world([d.reduce((n, o) => n + o[0], 0) / d.length, d.reduce((n, o) => n + o[1], 0) / d.length]); return { x, z, from: dumps.slice(0, i).flat().length, n: d.length }; }),

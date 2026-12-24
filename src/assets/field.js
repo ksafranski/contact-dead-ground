@@ -17,6 +17,7 @@ import { plantTrees, buildTrees } from './trees.js';
 import { buildWater } from './water.js';
 import { air } from './air.js';
 import { createStrewn } from './craters.js';
+import { lighter } from '../kit/slim.js';
 import { CARVED, PIECES, createRubble, pieceGeometry, plain } from './rubble.js';
 
 /** Sorts n things into squares of a grid by where they stand. */
@@ -93,13 +94,19 @@ function hanging(g, m, groundAt) {
   return Math.max(0, ...low.filter((v) => v < Infinity));
 }
 
+/** The shapes of the boulders: the same on every map, and only copied out of here, so they are made once. */
+let STONES = null;
+function stones() {
+  const variants = Array.from({ length: 6 }, (_, i) => plain(rockGeometry(i + 1, { detail: 26 }))), small = variants.map((_, i) => plain(rockGeometry(i + 1, { detail: 9 }))), rough = small.map((_, i) => plain(rockGeometry(i + 1, { detail: 3 }))), pieces = Array.from({ length: 7 }, (_, i) => pieceGeometry(i + 1));
+  // What is drawn has far fewer triangles than what is stood on and blown apart: as near as makes no difference close by, and plainer from a few steps back
+  const lean = (g, most, bend) => lighter(g, most, { bend, worn: 'aFresh', tone: 0.3 });
+  return { variants, small, rough, pieces, drawn: new Map([...variants.map((g) => [g, lean(g, 0.005, 0.24)]), ...small.map((g) => [g, lean(g, 0.008, 0.3)])]), middling: variants.map((g) => lean(g, 0.011, 0.42)) };
+}
 /** strewn: from createStrewn, told of the pebbles. The group's userData.rubble is what explosions work on (rubble.js). */
 function rocks(map, ground, amount, world, strewn, debris, changed, soon) {
   const { site, pool, mid } = map;
   const group = new THREE.Group(), mat = rockMaterial(rockUniforms()); group.name = 'rocks'; group.userData.rubble = { refine() {}, scatter: () => [], blast: () => [], unsettle() {}, settle() {} };
-  const variants = Array.from({ length: 6 }, (_, i) => plain(rockGeometry(i + 1, { detail: 26 }))), lists = variants.map(() => []);
-  const small = Array.from({ length: 6 }, (_, i) => plain(rockGeometry(i + 1, { detail: 9 }))), rough = small.map((_, i) => plain(rockGeometry(i + 1, { detail: 3 }))), far = small.map(() => []);
-  const pieces = Array.from({ length: 7 }, (_, i) => pieceGeometry(i + 1));
+  const { variants, small, rough, pieces, drawn, middling } = (STONES ??= stones()), lists = variants.map(() => []), far = small.map(() => []);
   const pebble = [rockGeometry(21, { detail: 1, cuts: 9 }), rockGeometry(22, { detail: 0, cuts: 5 })], plists = [[], []]; // the second for the smallest
   const rise = (x, z, e) => [(ground.groundAt(x + e, z) - ground.groundAt(x - e, z)) / (2 * e), (ground.groundAt(x, z + e) - ground.groundAt(x, z - e)) / (2 * e)], tilt = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), lie = new THREE.Vector3();
   /** sink: how high its middle is, in its own size, before it is let down to where it lies. bed: whether it is; those standing in the water at a height of their own are not. */
@@ -142,9 +149,9 @@ function rocks(map, ground, amount, world, strewn, debris, changed, soon) {
   // Boulders go out in one draw, each skipped when out of view
   const kinds = [...variants.map((g, i) => [g, lists[i]]), ...small.map((g, i) => [g, far[i]])].filter(([, list]) => list.length), sum = (f) => kinds.reduce((n, k) => n + f(k), 0);
   if (kinds.length) {
-    const own = [...kinds.map(([g]) => g), ...rough, ...pieces, ...Array(CARVED).fill(variants[0])], size = (f) => own.reduce((n, g) => n + f(g), 0);
-    const m = new THREE.BatchedMesh(sum(([, l]) => l.length) + PIECES, size((g) => g.attributes.position.count), size((g) => g.index.count), mat), coarse = rough.map((g) => m.addGeometry(g)), each = [];
-    for (const [g, list] of kinds) { const id = m.addGeometry(g), v = Math.max(variants.indexOf(g), small.indexOf(g)); for (const x of list) { const n = m.addInstance(id), e = x.elements; m.setMatrixAt(n, x); each.push({ n, m: x, v, at: new THREE.Vector3(e[12], e[13], e[14]), size: Math.hypot(e[0], e[1], e[2]), fine: id, plain: coarse[v], now: id, solid: x.solid, gone: false }); } }
+    const own = [...kinds.map(([g]) => drawn.get(g)), ...rough, ...middling, ...pieces, ...Array(CARVED).fill(variants[0])], size = (f) => own.reduce((n, g) => n + f(g), 0);
+    const m = new THREE.BatchedMesh(sum(([, l]) => l.length) + PIECES, size((g) => g.attributes.position.count), size((g) => g.index.count), mat), coarse = rough.map((g) => m.addGeometry(g)), half = middling.map((g) => m.addGeometry(g)), each = [];
+    for (const [g, list] of kinds) { const id = m.addGeometry(drawn.get(g)), v = Math.max(variants.indexOf(g), small.indexOf(g)), mid = variants.includes(g) ? half[v] : id; for (const x of list) { const n = m.addInstance(id), e = x.elements; m.setMatrixAt(n, x); each.push({ n, m: x, v, at: new THREE.Vector3(e[12], e[13], e[14]), size: Math.hypot(e[0], e[1], e[2]), fine: id, mid, plain: coarse[v], now: id, solid: x.solid, gone: false }); } }
     group.userData.rubble = createRubble({ mesh: m, each, shapes: variants, pieces, ids: pieces.map((g) => m.addGeometry(g)), world, debris, changed, soon });
     m.castShadow = m.receiveShadow = true; m.renderOrder = 1; m.frustumCulled = false; m.sortObjects = false; m.userData.triangles = sum(([g, l]) => (g.index.count / 3) * l.length); group.add(m);
   }
@@ -171,10 +178,10 @@ export const FIELD = {
     object.add(mesh, stones, trees.object, turf.object, water.object);
     const dressed = rockUniforms(); dressed.uTone.value.setRGB(0.74, 0.7, 0.63); dressed.uMossy.value = 0.42; dressed.uLayer.value = LAYER.stone; dressed.uTile.value = 0.62;
     const ruins = buildRuins({ place, groundAt: surfaceAt, waterAt: ground.course.waterAt, world, debris, material: rockMaterial(dressed), rock: (seed) => rockGeometry(seed, { detail: 5, cuts: 11 }) }); object.add(ruins.object);
-    const barrels = buildBarrels({ place, groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }), ammo = buildAmmo({ place, groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }); const boards = buildBoards({ place, base: ruins.base, groundAt: surfaceAt, world, debris, moved: (at) => { changed(at, 1); ruins.stir(at); } }); object.add(barrels.object, ammo.object, boards.object); for (const { p } of ammo.list) strewn.clear(p.x, p.z, 0.42); ruins.survey();
+    const barrels = buildBarrels({ place, groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }), ammo = buildAmmo({ place, groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }); const boards = buildBoards({ place, base: ruins.base, stones: ruins.stones, groundAt: surfaceAt, world, debris, moved: (at) => { changed(at, 1); ruins.stir(at); } }); let shaken = 0; object.add(barrels.object, ammo.object, boards.object); for (const { p } of ammo.list) strewn.clear(p.x, p.z, 0.42); ruins.survey();
     const hearths = (place.hearths ?? []).map(([x, z]) => { const [u, v] = place.fromCamp(x, z); return { p: new THREE.Vector3(u, surfaceAt(u, v), v), wait: 0, out: false }; });
     // What stands still, for the wide shadow map; the land itself only casts there
-    for (const o of [trees.object, ruins.object, barrels.object, ammo.object, boards.object, object.getObjectByName('rocks')]) o.traverse((m) => { if (m.castShadow) m.layers.enable(1); });
+    for (const o of [trees.object, ruins.object, barrels.object, ammo.object, boards.object, object.getObjectByName('rocks')]) o.traverse((m) => { if (m.castShadow && m.layers.isEnabled(0) && !m.userData.near) m.layers.enable(1); });
     object.add(hills);
     // Too small to be missed in a reflection
     const slight = [turf.object, ...trees.object.children.filter((o) => o.userData.low)];
@@ -214,12 +221,12 @@ export const FIELD = {
         return hole;
       },
       /** Lays the drums, the boxes and the guns lying about out afresh, in the world's coordinates; see barrels.js and ammo.js. Call it on a field that has just been reset. */
-      arrange({ barrels: drums, boxes, left }) { barrels.arrange(drums); ammo.arrange(boxes, left); for (const b of ammo.list) if (!b.out) strewn.clear(b.p.x, b.p.z, 0.42); ruins.survey(); version++; },
+      arrange({ barrels: drums, boxes, left }) { barrels.arrange(drums); ammo.arrange(boxes, left); for (const b of ammo.list) if (!b.out) strewn.clear(b.p.x, b.p.z, 0.42); for (const g of left) strewn.clear(g.x, g.z, 0.6); ruins.survey(); version++; },
       /** What has been wrecked since it was last put back: { trees, stones, boulders, drums }. */
       get wreckage() { return { trees: timber.felled, stones: ruins.stones.filter((s) => s.fallen && s.part !== 'litter').length, boulders: rubble.broken, drums: barrels.list.filter((b) => b.gone && !b.out).length }; },
       reset() { for (const h of hearths) h.out = false; later.length = 0; debris.clear(); const moved = [barrels.reset(), ammo.reset(), boards.reset()]; ruins.reset(); if (moved.some(Boolean)) ruins.survey(); rubble.settle(); timber.reset(); heal(); strewn.restore(); water.sound(); debris.clear(); version++; stale = 0; },
       update(dt, t, sun, camera) {
-        later.shift()?.(); debris.update(dt); timber.update(dt); if (stale && (stale -= dt) <= 0) { stale = 0; version++; } ruins.update(dt, t); barrels.update(dt, ruins.version); ammo.update(ruins.version); water.update(dt, t); turf.update(camera); refine(camera.position); rubble.refine(camera.position);
+        later.shift()?.(); debris.update(dt); timber.update(dt); if (stale && (stale -= dt) <= 0) { stale = 0; version++; } if (shaken !== ruins.gone) { shaken = ruins.gone; boards.follow(); } ruins.update(dt, t); barrels.update(dt, ruins.version); ammo.update(ruins.version); water.update(dt, t); turf.update(camera); refine(camera.position); rubble.refine(camera.position); trees.refine(camera.position);
         air.update(dt, t, sun, people().map((m) => m.inst.object.position).sort((a, b) => a.distanceToSquared(camera.position) - b.distanceToSquared(camera.position)));
       },
       /** Before the picture is drawn: what the pool reflects. */

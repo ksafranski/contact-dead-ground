@@ -184,7 +184,7 @@ export function buildBarrels({ place, groundAt, world, debris, moved }) {
       const k = Math.cbrt(power);
       for (const b of list) {
         if (b.gone) continue; a.copy(p).sub(b.p).applyQuaternion(back.copy(b.q).invert()); const far = Math.max(0, Math.hypot(a.x, Math.max(0, Math.abs(a.y) - H), a.z) - R); if (far > 3.4 * k) continue;
-        if (far > 0.6 && hit?.solid !== b.solid) { c.copy(b.p).sub(p); const n = c.length(), w = world.ray(p, c.multiplyScalar(1 / n), n - R); if (w && w.s !== b.solid && !w.s.barrel) continue; } // a wall in between
+        if (far > 0.6 && hit?.solid !== b.solid) { c.copy(b.p).sub(p); const n = c.length(), w = world.ray(p, c.multiplyScalar(1 / n), n - R, true); if (w && w.s !== b.solid && !w.s.barrel) continue; } // a wall in between
         if (far < 1.05 * k) { light(b, by, 0.05 + far * 0.1 + Math.random() * 0.07); if (far < 0.2) continue; }
         const push = (1 - far / (3.4 * k)) * k; c.copy(b.p).sub(p).setY(0).normalize(); d.crossVectors(UP, c).multiplyScalar(push * R1(2.5, 5)).add(V(0, rnd(1.5), 0)); if (push > 0.12) topple(b, c.clone().multiplyScalar(push * R1(2.4, 3.6)).setY(push * R1(1.2, 2.4)), d.clone());
         if (far < 2.5 * k) light(b, by, R1(0.45, 1.5)); else b.worn += 25;

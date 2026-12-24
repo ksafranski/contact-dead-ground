@@ -47,24 +47,37 @@ const haze = () => ({ ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uHaze
 /** Puffs, sparks and flashes. heat: glows as fire does, cooling to `color`. stretch: drawn out along its flight, seconds' worth. */
 function createPuffs(atlas, N = 1500) {
   const { g, out, sent } = quad(['aAt', 'aLook', 'aTint', 'aGo'], N), live = [], eye = V(), ahead = V();
+  // Nothing is painted in the corners of a puff, so they are cut off: there can be a lot of these on top of each other. For the same reason whatever is the same all over one is worked out at its corners
+  g.setAttribute('position', new THREE.Float32BufferAttribute([[-1, -0.46], [-0.46, -1], [0.46, -1], [1, -0.46], [1, 0.46], [0.46, 1], [-0.46, 1], [-1, 0.46]].flatMap(([x, y]) => [x, y, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 7, 4, 5, 6, 4, 6, 7]);
   const mat = new THREE.ShaderMaterial({
     ...over, uniforms: { ...haze(), uAtlas: { value: atlas }, uSun: AIR.uSun, uSunCol: DAY.sun, uSky: DAY.sky },
-    vertexShader: /* glsl */ `#include <fog_pars_vertex>
+    vertexShader: /* glsl */ `uniform vec3 uSun; varying vec4 vSun;
+      #ifdef USE_FOG
+        uniform vec3 fogColor; uniform float fogDensity, uHaze[12]; varying vec4 vFog;
+      #endif
       attribute vec4 aAt, aLook, aTint, aGo; varying vec2 vUv; varying vec4 vTint, vMore; varying vec2 vTurn; varying float vY; // aAt: place, size. aLook: turn, tile, heat, glow. aGo: streak, floor
       void main(){ float c = cos(aLook.x), s = sin(aLook.x); vec4 mvPosition = viewMatrix * vec4(aAt.xyz, 1.); vec2 p = position.xy; vTurn = vec2(c, s);
         if (dot(aGo.xyz, aGo.xyz) > 1e-6) { vec3 v = (viewMatrix * vec4(aGo.xyz, 0.)).xyz; vec3 d = normalize(mvPosition.xyz); vec3 side = normalize(cross(v, d)); mvPosition.xyz += v * (p.x * .5 - .5) + side * p.y * max(aAt.w, -mvPosition.z * .0009); vTurn = vec2(1., 0.); }
         else mvPosition.xy += vec2(c * p.x - s * p.y, s * p.x + c * p.y) * aAt.w;
         vUv = (vec2(mod(aLook.y, 4.), floor(aLook.y / 4.)) + p * .496 + .5) / 4.; vTint = aTint; float close = smoothstep(.12, .12 + aAt.w * .6, -mvPosition.z); vTint.a *= mix(close, 1., step(.5, aLook.w)); vMore = vec4(aLook.z, aLook.w, aGo.w, aAt.w);
-        #include <fog_vertex>
-        gl_Position = projectionMatrix * mvPosition; vY = (transpose(mat3(viewMatrix)) * mvPosition.xyz).y + cameraPosition.y; }`,
-    fragmentShader: /* glsl */ `#include <fog_pars_fragment>
-      uniform sampler2D uAtlas; uniform vec3 uSun, uSunCol, uSky; varying vec2 vUv, vTurn; varying vec4 vTint, vMore; varying float vY;
+        vec3 off = transpose(mat3(viewMatrix)) * mvPosition.xyz; vSun.xyz = (viewMatrix * vec4(uSun, 0.)).xyz; vSun.w = pow(max(-vSun.z, 0.), 3.);
+        #ifdef USE_FOG
+          float hzD = length(off), hzY = off.y * uHaze[7], hzT = hzD * uHaze[6] * exp(-(cameraPosition.y - uHaze[8]) * uHaze[7]) * (abs(hzY) > 1e-3 ? (1. - exp(-hzY)) / hzY : 1.), hzS = max(dot(off / hzD, vec3(uHaze[0], uHaze[1], uHaze[2])), 0.); hzS *= hzS; // as in kit/light.js
+          vFog = vec4(fogColor + vec3(uHaze[3], uHaze[4], uHaze[5]) * (hzS * hzS * hzS * .8 + hzS * .2), uHaze[9] * (1. - exp(-hzT - hzD * hzD * fogDensity * fogDensity)));
+        #endif
+        gl_Position = projectionMatrix * mvPosition; vY = off.y + cameraPosition.y; }`,
+    fragmentShader: /* glsl */ `#ifdef USE_FOG
+        varying vec4 vFog;
+      #endif
+      uniform sampler2D uAtlas; uniform vec3 uSunCol, uSky; varying vec4 vSun; varying vec2 vUv, vTurn; varying vec4 vTint, vMore; varying float vY;
       void main(){ vec4 t = texture2D(uAtlas, vUv); float a = t.a * vTint.a; if (vMore.w > .12) a *= smoothstep(0., vMore.w * .45, vY - vMore.z + .02); if (a < .003) discard;
-        vec2 q = t.xy * 2. - 1.; vec3 n = vec3(vTurn.x * q.x - vTurn.y * q.y, vTurn.y * q.x + vTurn.x * q.y, 0.); n.z = sqrt(max(.05, 1. - dot(n.xy, n.xy))); vec3 sun = (viewMatrix * vec4(uSun, 0.)).xyz;
-        float lit = clamp(dot(n, sun) * .62 + .38, 0., 1.), back = pow(max(-sun.z, 0.), 3.) * (1. - t.a * .7); vec3 c = vTint.rgb * (.7 + .45 * t.z) * (uSunCol * (lit + back * .8) + uSky * (.75 + .25 * n.y));
-        float h = vMore.x * (.35 + .95 * t.z); vec3 fire = vec3(smoothstep(.02, .5, h) * h * 2.6, pow(h, 2.3) * 1.35, pow(h, 4.6) * .8) * 4.2; c *= 1. - clamp(h * 1.4, 0., .9);
+        vec2 q = t.xy * 2. - 1.; vec3 n = vec3(vTurn.x * q.x - vTurn.y * q.y, vTurn.y * q.x + vTurn.x * q.y, 0.); n.z = sqrt(max(.05, 1. - dot(n.xy, n.xy)));
+        float lit = clamp(dot(n, vSun.xyz) * .62 + .38, 0., 1.), back = vSun.w * (1. - t.a * .7); vec3 c = vTint.rgb * (.7 + .45 * t.z) * (uSunCol * (lit + back * .8) + uSky * (.75 + .25 * n.y));
+        vec3 fire = vec3(0.); if (vMore.x > .001) { float h = vMore.x * (.35 + .95 * t.z); fire = vec3(smoothstep(.02, .5, h) * h * 2.6, pow(h, 2.3) * 1.35, pow(h, 4.6) * .8) * 4.2; c *= 1. - clamp(h * 1.4, 0., .9); }
         gl_FragColor = vMore.y > .5 ? vec4(vTint.rgb * t.z * vTint.a * 1., 0.) : vec4((c + fire) * a, a * (1. - clamp(vMore.x * .35, 0., .5)));
-        #include <fog_fragment>
+        #ifdef USE_FOG
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vFog.rgb * gl_FragColor.a, vFog.a);
+        #endif
       }`,
   });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 6;
@@ -158,21 +171,26 @@ export function createEffects(renderer) {
   art ??= { atlas: painted(renderer, ART, 1024, 1024), marks: painted(renderer, MARKS, 1024, 512) };
   const object = new THREE.Group(), puffs = createPuffs(art.atlas), plumes = puffs, lines = createLines(), marks = createMarks(art.marks); object.add(marks.mesh, lines.mesh, puffs.mesh);
   const rnd = (a = 1) => (Math.random() * 2 - 1) * a, R = (a, b) => lerp(a, b, Math.random()), ball = (n) => V(rnd(), rnd(), rnd()).multiplyScalar(n), smoke = () => TILE.puff + Math.floor(Math.random() * 4);
+  const NONE = V();
   /** Directions within a cone about n. wide: 0 straight, 1 a half sphere. */
   const spray = (n, wide) => ball(wide).add(n).normalize();
   const STONE = [0.4, 0.375, 0.33], EARTH = [0.17, 0.125, 0.085], fx = {
     object, lines, marks,
-    /** Leaving the barrel. f: how big a flash. haze: how thick the smoke is, 1 unless he is looking right along it. */
-    muzzle(p, d, f, haze = 1) {
+    /** Leaving the barrel. f: how big a flash. haze: how thick the smoke is, 1 unless he is looking right along it. some: share of the smoke, for guns that fire fast. aside: which way it is blown, m/s, so that it clears the line he is looking along. */
+    muzzle(p, d, f, haze = 1, some = 1, aside = NONE) {
       const at = p.clone().addScaledVector(d, 0.03);
       puffs.add({ p: at.clone(), v: d.clone().multiplyScalar(0.01), life: 0.05, from: 0.13 * f, to: 0.19 * f, tile: TILE.star, glow: 1, color: [3.4, 1.7, 0.55], rise: 0.01 });
       puffs.add({ p: at.clone().addScaledVector(d, 0.36 * f), v: d.clone().multiplyScalar(18), stretch: 0.021 * f, life: 0.045, from: 0.075 * f, to: 0.1 * f, tile: TILE.jet, glow: 1, color: [3.6, 1.7, 0.5], rise: 0.01 });
       puffs.add({ p: at.clone(), life: 0.07, from: 0.34 * f, to: 0.42 * f, tile: TILE.glow, glow: 1, color: [0.5, 0.22, 0.07], rise: 0.01 });
       for (let i = 0; i < 6 * f; i++) puffs.add({ p: at.clone(), v: spray(d, 0.24).multiplyScalar(R(6, 17)), stretch: 0.014, life: R(0.05, 0.16), from: 0.006, to: 0.003, tile: TILE.streak, glow: 1, color: [14, 6, 1.6], drag: 5, fall: 4, rise: 0.01 });
-      for (let i = 0; i < 4 + 3 * f; i++) puffs.add({ p: at.clone().addScaledVector(d, i * 0.09), v: d.clone().multiplyScalar(R(0.8, 3.6) * f).add(ball(0.22)), life: R(0.5, 1.25), from: 0.04, to: R(0.24, 0.5) * f, tile: smoke(), color: [0.4, 0.395, 0.38], alpha: 0.075 * haze, drag: 3.6, fall: -0.25, wind: 0.5, spin: rnd(1.2) });
+      // Smoke: a jet that rolls out ahead of the barrel, and a cloud that hangs about it and drifts off
+      const n = (5 + 5 * f) * some; for (let i = 0; i < n; i++) puffs.add({ p: at.clone().addScaledVector(d, i * 0.05 / some), v: d.clone().multiplyScalar(R(0.9, 4.4) * f).add(ball(0.26)).addScaledVector(aside, R(0.6, 1.4)), life: R(0.7, 1.6), from: 0.045, to: R(0.28, 0.6) * f, tile: smoke(), color: [0.43, 0.425, 0.41], alpha: 0.13 * haze, drag: 3.8, fall: -0.22, wind: 0.5, spin: rnd(1.2) });
+      for (let i = 0; i < 3 * some; i++) puffs.add({ p: at.clone(), v: spray(d, 0.9).multiplyScalar(R(0.4, 1.5)).addScaledVector(aside, R(0.8, 1.6)), life: R(1.1, 2.1), from: 0.05, to: R(0.3, 0.55) * f, tile: smoke(), color: [0.45, 0.445, 0.43], alpha: 0.1 * haze, drag: 3.2, fall: -0.3, wind: 0.65, spin: rnd(0.8) });
     },
+    /** A thread of smoke curling up out of a hot barrel. k: how much is left of it, 1 to 0. */
+    wisp(p, v, k) { puffs.add({ p: p.clone(), v: v.clone().add(V(rnd(0.035), R(0.16, 0.3), rnd(0.035))), life: R(0.7, 1.2), from: 0.008, to: R(0.05, 0.1), tile: smoke(), color: [0.5, 0.495, 0.48], alpha: 0.17 * k, drag: 0.8, fall: -0.16, wind: 0.55, spin: rnd(1.6), rise: 0.12 }); },
     /** hot: tracer color. hit(): called as it lands. */
-    shot(from, dir, far, { thin = 1, hot = [17, 8.2, 2.5], smoke = 0.24, speed = 210, hit = null }) { lines.add({ from: from.clone(), dir, far, speed, wide: 0.03 * thin, long: 7.5 * thin, hot, smoke, hit }); },
+    shot(from, dir, far, { thin = 1, hot = [8, 4.2, 1.6], smoke = 0.07, speed = 210, hit = null }) { lines.add({ from: from.clone(), dir, far, speed, wide: 0.021 * thin, long: 5 * thin, hot, smoke, hit }); },
     sparks(p, n, count, speed = 7) { for (let i = 0; i < count; i++) puffs.add({ p: p.clone(), v: spray(n, 0.8).multiplyScalar(R(0.25, 1) * speed), stretch: 0.022, life: R(0.1, 0.42), from: 0.006, to: 0.003, tile: TILE.streak, glow: 1, color: [15, 7, 1.9], drag: 1.6, fall: 9.8, rise: 0.01 }); },
     dust(p, size = 1, color = STONE, n = null) { const floor = p.y - 0.6; for (let i = 0; i < 3 + 4 * size; i++) puffs.add({ p: p.clone().add(ball(0.12 * size)), v: (n ? spray(n, 0.6).multiplyScalar(R(0.4, 2.2)) : ball(1)).multiplyScalar(size), life: R(0.7, 1.7) * (0.7 + size * 0.5), from: 0.1 * size, to: R(0.5, 1) * size, tile: smoke(), color, alpha: 0.42, drag: 3, fall: 0.12, wind: 0.6, spin: rnd(0.8), floor }); },
     /** Dust off a boot. */

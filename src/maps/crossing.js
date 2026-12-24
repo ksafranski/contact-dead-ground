@@ -21,8 +21,8 @@ export const crossing = makePlace({
     /** Level meadows along the river, and the bed it has cut in them. */
     shape(h, x, z) { const d = offRiver(x, z), meadow = 0.011 * x + (fbm2(x * 0.06, z * 0.06, 3) - 0.5) * 1.1 * smooth(9, 26, d) + (fbm2(x * 0.6, z * 0.6, 2) - 0.5) * 0.16; return h + (meadow - h) * (1 - smooth(20, 46, d)) - 0.6 * (1 - smooth(3.9, 6.6, d)); } },
   site: SITE, hours: [6.7, 7.5], hour: 7.1, par: 420, air: { mist: 4.2, low: -1.2, thin: 0.16 },
-  room: { barrels: 24, boxes: { handgun: 2, rifle: 2, shotgun: 3, grenade: 3, launcher: 1 } },
-  starts: [{ at: w(1.5, 1.5), from: 'the yard' }, { at: w(-8.6, 3.4), from: 'the mill' }, { at: w(14.4, -4.4), from: 'the east bank' }],
+  room: { barrels: 24, boxes: { handgun: 2, rifle: 3, sniper: 2, shotgun: 3, grenade: 3, launcher: 1 } },
+  starts: [{ at: w(1.5, 1.5), from: 'the yard', rifle: [2.39, 16.39] }, { at: w(-8.6, 3.4), from: 'the mill', rifle: [3.02, 12.81] }, { at: w(14.4, -4.4), from: 'the east bank', rifle: [-7.53, 17.03] }],
   paths: [W([[-46, 34], [-28, 20], [-13, 10.5], [-3, 7.8], [0.5, 1], [0.5, -6.5]]), W([[0.5, -18.6], [2, -28], [6, -40], [14, -62]]), W([[-9, 9], [-18, 1.5], [-21, -5.4]]), W([[-21, -16], [-19, -24], [-8, -33], [2, -36]]), W([[3, 5], [14, 0], [21, -5], [23, -8.4]]), W([[23, -19], [20, -28], [8, -38]])],
   stream: RIVER, deep: 0.8, ford: [[-21, -10.7], [23, -13.7]].map(([x, z], i) => { const [a, b] = w(x, z); return { x: a, z: b, deep: 0.42, reach: [3.4, 7], stones: [[-3.1, 0.3, 0.42], [-2.2, -0.2, 0.4], [-1.25, 0.15, 0.46], [-0.35, -0.12, 0.4], [0.55, 0.2, 0.43], [1.5, -0.15, 0.4], [2.45, 0.12, 0.45], [3.3, -0.1, 0.4]].map(([p, o, s]) => [i ? -p : p, o, s]) }; }),
   woods: { most: 460, thick: 0.045, clear: 14, start: 6, path: 3.4, low: 9, tries: 7000, log: null, /** Kept clear, so that he can see them come. */ open: (x, z) => { const [u, v] = [SITE.x - x, SITE.z - z], d = offRiver(x, z); return d < 6.6 || (Math.abs(u) < 34 && v < -8 && d < 19 + 3 * Math.sin(u * 0.31)) || (Math.abs(u) < 26 && v > -9 && v < 13); } },
@@ -63,7 +63,7 @@ export const crossing = makePlace({
   wood(put, { jit, ground }) {
     wheel(put, { x: -8.9, y: 0.02, z: -7.25, r: 1.95, z1: -5.5, jit });
     // Roof beams the mill has kept, and two that have come down
-    beam(put, [-12.5, 3.35, -4.4], [-5.5, 2.75, -4.6], 0.09, 0.11, { rough: 0.05, open: true }); beam(put, [-11.4, ground(-11.4, -0.6) + 0.05, -0.7], [-11.9, 3.7, -5.6], 0.085, 0.1, { rough: 0.16, open: true }); beam(put, [-10.6, ground(-10.6, -2) + 0.1, -2.9], [-6.2, ground(-6.2, -1.6) + 0.16, -1.1], 0.085, 0.1, { rough: 0.2 });
+    beam(put, [-12.5, 3.35, -4.4], [-5.5, 2.2, -4.6], 0.09, 0.11, { rough: 0.05, open: true }); beam(put, [-11.4, ground(-11.4, -0.6) + 0.05, -0.7], [-11.9, 3.7, -5.6], 0.085, 0.1, { rough: 0.16, open: true }); beam(put, [-10.6, ground(-10.6, -2) + 0.1, -2.9], [-6.2, ground(-6.2, -1.6) + 0.16, -1.1], 0.085, 0.1, { rough: 0.2 });
     // A rail at the head of the ford
     for (const [a, b] of [[[-23.4, -4.6], [-23.8, -2.4]], [[25.2, -7.4], [25.9, -5.2]]]) { const p = [a, b].map(([x, z]) => put({ at: [x, ground(x, z) + 0.42, z], half: [0.62, 0.06, 0.06], pitch: Math.PI / 2 + jit(0.12), round: true })), m = (h) => [a, b].map(([x, z]) => [x, ground(x, z) + h + jit(0.1), z]); beam(put, ...m(0.85), 0.045, 0.045, { round: true, on: p, rough: 0.05 }); beam(put, ...m(0.45), 0.045, 0.045, { round: true, on: p, rough: 0.05 }); }
   },
@@ -72,7 +72,7 @@ export const crossing = makePlace({
   spots: [{ beat: [[-3.5, -22.6], [5, -23]], hold: 12 }, { beat: [[-14, -21], [-8, -23]], hold: 14 }, { beat: [[14, -22.5], [9, -25]], hold: 14 }, { beat: [[2.2, -29], [-3, -31]], hold: 16 }, { beat: [[-20, -21], [-24, -24]], hold: 13 }, { beat: [[22, -22], [27, -26]], hold: 13 }, { beat: [[6, -36], [-3, -38]], hold: 17 }, { beat: [[-12, -32], [-18, -30]], hold: 15 }],
   count: [6, 8], perch: { beat: [[-4.5, -40], [-6, -40.5]], hold: 40 },
   lots: [[[-2.6, -19.8, 1], [-3.2, -19.7, 3]], [[4.3, -19.5, 0.4], [4.95, -19.5, 2]], [[-4.6, -2.4, 2], [-4.65, -1.75, 0.5]], [[-17.6, -4.4, 1.2], [-18.2, -4.1, 4]], [[19.4, -7.4, 0.3], [19.9, -7, 2.4]], [[6.2, 1.4, 1.1]], [[9.2, -22.4, 0.7, { lying: true }], [10, -22.5, 2]], [[-12.4, -20.4, 2.6], [-12.9, -20, 0.2]], [[-24.6, -16.9, 1.4]], [[26.8, -20.2, 0.9], [26.3, -20.6, 3]], [[0.4, -26.8, 2.2]]], drumLots: [5, 7],
-  shelves: [[-11.7, -4.9, 0.1], [-6.3, -0.4, 1.5], [4.2, -4.6, 0.12], [10.5, -0.7, 0.05], [-3, 6.2, 3.1], [13.2, -6.1, 0.1], [-4.5, 3.6, 1.2], [8.3, 1.9, 0.4]], supplies: ['rifle', 'shotgun', 'handgun', 'grenade', 'shotgun', 'grenade', 'handgun'],
+  shelves: [[-11.7, -4.9, 0.1], [-6.3, -0.4, 1.5], [4.2, -4.6, 0.12], [10.5, -0.7, 0.05], [-3, 6.2, 3.1], [13.2, -6.1, 0.1], [-4.5, 3.6, 1.2], [8.3, 1.9, 0.4]], supplies: ['rifle', 'shotgun', 'handgun', 'grenade', 'rifle', 'grenade', 'shotgun', 'sniper'],
   hides: [[-10.2, -5, 0.6], [10.4, 1.9, 2], [-14.2, 1.6, 1.2], [6.6, -22.6, 0.4], [14.4, -6, 2.6], [-5.2, 8.2, 0.7]],
   /** Over the bridge, by either ford, and round behind him by the road. */
   entries: [[[12, -60], [5, -39], [0.6, -22.4], [0.5, -4.6]], [[-34, -54], [-20, -27], [-21, -16.4], [-20.6, -4]], [[40, -54], [21, -29], [23, -19.4], [22.6, -7.4]], [[-52, 33], [-29, 20], [-13, 10.5]], [[48, 26], [28, 10], [15, 1]]].map(W),

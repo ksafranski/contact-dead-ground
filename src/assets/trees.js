@@ -56,9 +56,7 @@ const CARDS = {
 
 /** Leaves on cards: soft edges, light through them, and movement in the wind. sway: how far, m. */
 function leafMaterial(map, { sway = 0.12, glow = 0.5, tint = 0xffffff, low = false } = {}) {
-  const m = new THREE.MeshStandardMaterial({ map, color: tint, roughness: 0.75, side: THREE.DoubleSide, alphaToCoverage: true });
-  m.customProgramCacheKey = () => `leaf${low}`; const own = { uSway: { value: sway }, uGlow: { value: glow } };
-  m.onBeforeCompile = (s) => {
+  const own = { uSway: { value: sway }, uGlow: { value: glow } }, blown = (s) => {
     Object.assign(s.uniforms, AIR, own);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray uColor; uniform float uSway; ${GLSL_AIR}\nattribute float aLoose; varying float vHigh; varying vec3 vWP; varying float vTone;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -69,12 +67,21 @@ function leafMaterial(map, { sway = 0.12, glow = 0.5, tint = 0xffffff, low = fal
         ${low ? `for (int i = 0; i < MEN; i++) { vec2 o = at - uMen[i].xz; float l = length(o), k = (1. - smoothstep(.15, .8, l)) * step(abs(instanceMatrix[3].y - uMen[i].y), 1.1); wp.xz += o / max(l, .05) * k * .3 * aLoose; wp.y -= k * .22 * aLoose; }
 ` : ''}
         vWP = wp.xyz; vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition; vViewPosition = -mvPosition.xyz;`);
+  };
+  const m = new THREE.MeshStandardMaterial({ map, color: tint, roughness: 0.75, side: THREE.DoubleSide, alphaToCoverage: true, defines: { LIT_THROUGH: '' } });
+  m.customProgramCacheKey = () => `leaf${low}`;
+  m.onBeforeCompile = (s) => {
+    blown(s);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHigh, vTone; varying vec3 vWP; uniform vec3 uSun; uniform float uGlow;')
       .replace('#include <alphatest_fragment>', 'diffuseColor.a = clamp((diffuseColor.a - .5) / max(fwidth(diffuseColor.a), .0001) + .5, 0., 1.); if (diffuseColor.a < .02) discard; diffuseColor.rgb *= vTone;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n float thru = pow(max(dot(normalize(vWP - cameraPosition), uSun), 0.), 3.) * 1.2 + .22; reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.15, 1.1, .6) * thru * uGlow * .24; reflectedLight.directSpecular *= .3; reflectedLight.indirectSpecular *= .35;');
   };
-  return m;
+  if (low) return m;
+  // Crowns are many cards deep. First only which leaf is in front is settled, which costs next to nothing; then just those are lit
+  const first = (m.userData.first = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, alphaToCoverage: true, colorWrite: false, fog: false, toneMapped: false })); first.customProgramCacheKey = () => 'leaf first';
+  first.onBeforeCompile = (s) => { blown(s); s.vertexShader = s.vertexShader.replace('vViewPosition = -mvPosition.xyz;', ''); s.fragmentShader = 'uniform sampler2D map; varying vec2 vMapUv; void main(){ float a = texture2D(map, vMapUv).a; a = clamp((a - .5) / max(fwidth(a), .0001) + .5, 0., 1.); if (a < .02) discard; gl_FragColor = vec4(0., 0., 0., a); }'; };
+  Object.assign(m, { depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); return m;
 }
 const shadeMaterial = (map) => new THREE.MeshDepthMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide, depthPacking: THREE.BasicDepthPacking });
 /** Bark, plain or white as a birch's. lying: moss grows along the top. felled: for cut wood, which says itself where its moss is (aGrew). */
@@ -118,18 +125,19 @@ export function leaves(list, heart) {
   for (const { p, q, s, l = 1, t = s } of list) { const k = pos.length / 3; for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const v = V(x * s * 0.5, (y - 0.42) * t, 0).applyQuaternion(q).add(p), n = v.clone().sub(heart).setY((v.y - heart.y) * 0.8 + 0.5).normalize(); pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); uv.push((x + 1) / 2, y); loose.push(l); } idx.push(k, k + 1, k + 2, k, k + 2, k + 3); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aLoose', new THREE.Float32BufferAttribute(loose, 1)); g.setIndex(idx); return g;
 }
-/** One tree about ten metres tall: { wood, leaf } geometries, and what timber.js needs to cut it up. */
+/** One tree about ten metres tall: { wood, plain, leaf } geometries, and what timber.js needs to cut it up. */
 function tree(kind, seed) {
-  const r = rng(seed * 131 + 7), pine = kind === 'pine', high = pine ? 9.5 + r() * 2 : 8 + r() * 1.6, wood = sheet(), clumps = [], limbs = [], bow = (r() - 0.5) * 0.9, bow2 = (r() - 0.5) * 0.7, at = (u) => V(bow * Math.sin(u * 2.2) * u, high * u, bow2 * Math.sin(u * 2.8) * u), girth = pine ? 0.23 : 0.13, thick = (u) => girth * (1 - u * 0.86) + (u < 0.06 ? (0.06 - u) * 1.6 * girth : 0);
+  const r = rng(seed * 131 + 7), pine = kind === 'pine', high = pine ? 9.5 + r() * 2 : 8 + r() * 1.6, wood = sheet(), plain = sheet(), clumps = [], limbs = [], bow = (r() - 0.5) * 0.9, bow2 = (r() - 0.5) * 0.7, at = (u) => V(bow * Math.sin(u * 2.2) * u, high * u, bow2 * Math.sin(u * 2.8) * u), girth = pine ? 0.23 : 0.13, thick = (u) => girth * (1 - u * 0.86) + (u < 0.06 ? (0.06 - u) * 1.6 * girth : 0);
   // It widens into the ground over a few thick roots, and goes on widening below it, so there is no gap on a slope
   const roots = Array.from({ length: 5 }, (_, i) => [(i + r() * 0.6) * 1.2566, 0.45 + 0.55 * r()]), foot = (h) => (h > 0 ? Math.exp(-h / 0.19) : 1 - h * 1.5), spread = (h) => 1 + 0.2 * foot(h) + 0.1 * Math.exp(-Math.max(0, h) / 0.6);
   const HIGH = [-0.45, -0.18, 0, 0.05, 0.11, 0.2, 0.34, 0.54, 0.85, 1.3], over = 8, up = [...HIGH, ...Array.from({ length: over }, (_, i) => lerp(HIGH.at(-1), high, (i + 1) / over))];
   const swellAt = (h, a) => { let root = 0; for (const [b, k] of roots) root = Math.max(root, k * Math.exp(-(((((a - b + 9.4248) % 6.2832) - 3.1416) / 0.36) ** 2))); return spread(h) + (0.42 * foot(h) + 0.35 * Math.exp(-Math.max(0, h) / 0.05)) * root + 0.09 * (noise2(Math.cos(a) * 1.2 + 5 + seed, Math.sin(a) * 1.2 + h * 0.7) - 0.5); };
-  const wrap = limb(up.map((h) => [at(h / high).setY(h), thick(h / high)]), 20, wood, (i, a) => swellAt(up[i], a));
+  const wrap = limb(up.map((h) => [at(h / high).setY(h), thick(h / high)]), 20, wood, (i, a) => swellAt(up[i], a)), few = up.filter((_, i) => i % 2 === 0 || i === up.length - 1); // plain: the same tree from a way off
+  limb(few.map((h) => [at(h / high).setY(h), thick(h / high)]), 8, plain, (i, a) => swellAt(few[i], a), wrap);
   const count = pine ? 34 : 30, spin = r() * 6;
   for (let i = 0; i < count; i++) {
     const k = i / (count - 1), u = pine ? lerp(0.4, 0.97, k) : lerp(0.28, 0.96, k), a = spin + i * 2.4 + (r() - 0.5) * 0.7, long = (pine ? lerp(2.7, 0.55, k ** 1.25) * lerp(0.75, 1.15, r()) * (k < 0.12 ? 0.75 : 1) : lerp(2.1, 0.5, k) * lerp(0.7, 1.2, r())), rise = pine ? lerp(0.05, 0.75, k) + (r() - 0.5) * 0.25 : lerp(0.7, 1.3, k), from = at(u), dir = V(Math.cos(a), rise, Math.sin(a)).normalize(), tip = from.clone().addScaledVector(dir, long), mid = from.clone().addScaledVector(dir, long * 0.5).add(V(0, pine ? 0.06 * long : -0.03, 0));
-    limbs.push({ h: from.y, reach: long, sides: 5, points: [[from, thick(u) * 0.42], [mid, thick(u) * 0.27], [tip, 0.008]] }); limb(limbs.at(-1).points, 5, wood);
+    limbs.push({ h: from.y, reach: long, sides: 5, points: [[from, thick(u) * 0.42], [mid, thick(u) * 0.27], [tip, 0.008]] }); limb(limbs.at(-1).points, 5, wood); limb([[from, thick(u) * 0.4], [tip, 0.012]], 3, plain);
     const n = pine ? (long > 1.4 ? 3 : 2) : 3, size = (pine ? 1.45 : 1.35) * lerp(0.8, 1.15, r()) * lerp(1.05, 0.72, k);
     for (let j = 0; j < n; j++) {
       const v = lerp(0.5, 1, j / (n - 1)), p = from.clone().lerp(tip, v).add(V((r() - 0.5) * 0.35, (r() - 0.3) * 0.25, (r() - 0.5) * 0.35));
@@ -138,7 +146,7 @@ function tree(kind, seed) {
   }
   clumps.push({ p: at(1), h: high, s: 0.9, l: 0.9, q: new THREE.Quaternion() }, { p: at(1), h: high, s: 0.9, l: 0.9, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 1.57, 0)) });
   const heart = V(0, high * (pine ? 0.66 : 0.6), 0), src = { kind, rings: up, line: (h) => at(h / high).setY(h), thick: (h) => thick(h / high), swell: swellAt, sides: 20, wrap, limbs, clumps, heart, tone: pine ? [0.78, 0.55, 0.33] : [0.8, 0.66, 0.46] };
-  return { wood: barkGeometry(wood), leaf: leaves(clumps, heart), src, high, girth, at, /** How far out the bark is at height h on bearing a, before scaling. */ radius: (h, a) => thick(h / high) * swellAt(h, a) };
+  return { wood: barkGeometry(wood), plain: barkGeometry(plain), leaf: leaves(clumps, heart), src, high, girth, at, /** How far out the bark is at height h on bearing a, before scaling. */ radius: (h, a) => thick(h / high) * swellAt(h, a) };
 }
 /** A low plant: three cards crossing. */
 const tuftOf = (wide, tall, lean) => leaves([0, 1, 2].map((i) => ({ p: V(0, tall * 0.42 - 0.03, 0), s: wide, t: tall, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(lean, i * 1.05 + 0.3, 0, 'YXZ')) })), V(0, -0.5, 0));
@@ -194,6 +202,7 @@ function fallenTree({ groundAt, course, world, material, bare, between }) {
   return { group, src, solids };
 }
 
+const FAR = 32; // m: from here on a tree is drawn plainer
 /** strewn: from createStrewn, told of the low plants, which explosions tear up. */
 export function buildTrees({ place, list, groundAt, dirtAt, course, world, strewn, people, changed, press }) {
   const { site, pool, woods, mid } = place, alongPath = place.offPath;
@@ -201,7 +210,7 @@ export function buildTrees({ place, list, groundAt, dirtAt, course, world, strew
   const bark = { pine: barkMaterial(), birch: barkMaterial({ white: 1 }) }, map = Object.fromEntries(Object.entries(CARDS).map(([k, f]) => [k, f()])), leaf = { pine: leafMaterial(map.pine, { sway: 0.2, glow: 0.35 }), birch: leafMaterial(map.birch, { sway: 0.3, glow: 0.8 }) }, shade = { pine: shadeMaterial(map.pine), birch: shadeMaterial(map.birch) };
   const free = (x, z, r) => !world.around(x, z, r).some((s) => Math.hypot(s.x - x, s.z - z) < s.reach * 0.9 + r); list = list.filter((t) => free(t.x, t.z, 0.3));
   const groups = new Map(); for (const t of list) { const k = `${t.kind}${t.v}${Math.floor(t.x / 42)},${Math.floor(t.z / 42)}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
-  const shapes = {}, standing = [];
+  const shapes = {}, standing = [], stands = [];
   for (const all of groups.values()) {
     const { kind, v } = all[0], shape = (shapes[`${kind}${v}`] ??= tree(kind, v + (kind === 'pine' ? 1 : 5))), wood = new THREE.InstancedMesh(shape.wood, bark[kind], all.length), crown = new THREE.InstancedMesh(shape.leaf, leaf[kind], all.length);
     all.forEach((t, i) => {
@@ -210,7 +219,11 @@ export function buildTrees({ place, list, groundAt, dirtAt, course, world, strew
       const stand = m4.clone(), co = Math.cos(t.yaw), si = Math.sin(t.yaw), bend = (h, dx, dz) => { const up = clamp((h - y) / t.s, 0, shape.high), c = shape.at(up / shape.high).applyMatrix4(stand); return [c.x, c.z, shape.radius(up, Math.atan2(-(si * dx + co * dz), co * dx - si * dz)) * t.s * 0.985]; };
       standing.push({ src: shape.src, group: [wood, crown], i, stand, s: t.s, down: false, solid: world.add(post(t.x, t.z, shape.girth * 1.02 * t.s, y - 0.5, y + shape.high * t.s * 0.8, { wood: true, bend })) });
     });
-    for (const m of [wood, crown]) { m.computeBoundingSphere(); m.receiveShadow = true; m.castShadow = true; m.renderOrder = 1; object.add(m); } crown.customDepthMaterial = shade[kind]; crown.renderOrder = 1.5;
+    for (const m of [wood, crown]) { m.computeBoundingSphere(); m.receiveShadow = true; m.renderOrder = 1; object.add(m); } wood.castShadow = true; crown.renderOrder = 1.5; stands.push({ wood, near: shape.wood, far: shape.plain, all });
+    // The same crowns twice more: once ahead of themselves (leafMaterial), and once for the shadows of their own they cast (play/stage.js)
+    const also = (mat, more) => { const m = Object.assign(new THREE.InstancedMesh(shape.leaf, mat, all.length), more); m.instanceMatrix = crown.instanceMatrix; m.boundingSphere = crown.boundingSphere; object.add(m); return m; };
+    also(leaf[kind].userData.first, { renderOrder: 1.4 }); const cast = also(shade[kind], { castShadow: true, customDepthMaterial: shade[kind] }); cast.layers.set(3);
+    const stem = Object.assign(new THREE.InstancedMesh(shape.plain, bark[kind], all.length), { instanceMatrix: wood.instanceMatrix, boundingSphere: wood.boundingSphere, castShadow: true }); wood.userData.near = true; stem.layers.set(1); object.add(stem); // for the wide shadow map
   }
   const bare = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), old = barkMaterial({ lying: 1 }), log = woods.log && fallenTree({ groundAt, course, world, material: old, bare, between: woods.log }); if (log) object.add(log.group);
   // Cut wood is drawn piece by piece, so it has materials of its own
@@ -227,5 +240,5 @@ export function buildTrees({ place, list, groundAt, dirtAt, course, world, strew
     const [g, mat] = plants[kind], cells = new Map(); for (const s of spots) { const k = `${Math.floor(s[0] / 24)},${Math.floor(s[1] / 24)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(s); }
     for (const cell of cells.values()) { const m = new THREE.InstancedMesh(g, mat, cell.length); cell.forEach(([x, z, s, yaw, tall], i) => { m.setMatrixAt(i, m4.compose(V(x, groundAt(x, z), z), q.setFromEuler(new THREE.Euler(0, yaw, 0)), V(s, s * tall, s))); strewn.add(m, i, x, z); }); m.computeBoundingSphere(); m.receiveShadow = true; m.renderOrder = 1.6; m.userData.low = true; object.add(m); }
   }
-  return { object, timber, dispose() { for (const t of Object.values(map)) t.dispose(); } };
+  return { object, timber, /** Trunks and boughs are drawn plainer from a way off. */ refine(eye) { for (const s of stands) { let d = Infinity; for (const t of s.all) d = Math.min(d, Math.hypot(t.x - eye.x, t.z - eye.z)); s.wood.geometry = d > FAR ? s.far : s.near; } }, dispose() { for (const t of Object.values(map)) t.dispose(); for (const s of stands) { s.near.dispose(); s.far.dispose(); } } };
 }

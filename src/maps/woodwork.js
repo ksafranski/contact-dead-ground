@@ -8,12 +8,14 @@ export function beam(put, a, b, w, h = w, more = {}) {
 }
 /** An undershot mill wheel, some of it rotted away. It stands across z, on an axle that runs back to z1. */
 export function wheel(put, { x, y, z, r, wide = 0.42, z1, lean = 0.05, jit }) {
-  const hub = put({ at: [x, y, (z - wide - 0.25 + z1) / 2], half: [Math.abs(z1 - z + wide + 0.25) / 2, 0.15, 0.15], yaw: Math.PI / 2, round: true }), tip = Q(0, 0, lean), N = 12, at = (a, d, o) => { const p = new THREE.Vector3(Math.cos(a) * d, Math.sin(a) * d, o).applyQuaternion(tip); return [x + p.x, y + p.y, z + p.z]; }, turned = (a) => tip.clone().multiply(Q(0, a));
+  const hub = put({ at: [x, y, (z - wide - 0.25 + z1) / 2], half: [Math.abs(z1 - z + wide + 0.25) / 2, 0.15, 0.15], yaw: Math.PI / 2, round: true }), tip = Q(0, 0, lean), N = 12, at = (a, d, o) => { const p = new THREE.Vector3(Math.cos(a) * d, Math.sin(a) * d, o).applyQuaternion(tip); return [x + p.x, y + p.y, z + p.z]; }, turned = (a) => tip.clone().multiply(Q(0, a)), rims = [];
   for (const side of [-1, 1]) {
-    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI + 0.26; if (side > 0 && k === 1) { put({ at: at(a, r * 0.42, side * wide), half: [r * 0.4, 0.05, 0.03], q: turned(a), on: [hub], open: true, rough: 0.12 }); continue; } put({ at: at(a, 0, side * wide), half: [r * 0.95, 0.055, 0.03], q: turned(a), on: [hub], open: true }); }
-    for (let k = 0; k < N; k++) { if ((side > 0 && (k === 2 || k === 3)) || (side < 0 && k === 3)) continue; const a = ((k + 0.5) / N) * Math.PI * 2; put({ at: at(a, r * 0.965, side * (wide + 0.035)), half: [r * Math.sin(Math.PI / N) * 1.03, 0.095, 0.035], q: turned(a + Math.PI / 2 + jit(0.03)), on: [hub], rough: 0.02 }); }
+    const spokes = [], rim = []; rims.push(rim); // rim: the pieces round the edge, by where they are
+    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI + 0.26; if (side > 0 && k === 1) { put({ at: at(a, r * 0.42, side * wide), half: [r * 0.4, 0.05, 0.03], q: turned(a), on: [hub], open: true, rough: 0.12 }); continue; } spokes[k] = put({ at: at(a, 0, side * wide), half: [r * 0.95, 0.055, 0.03], q: turned(a), on: [hub], open: true }); }
+    for (let k = 0; k < N; k++) { if ((side > 0 && (k === 2 || k === 3)) || (side < 0 && k === 3)) continue; const a = ((k + 0.5) / N) * Math.PI * 2; rim[k] = put({ at: at(a, r * 0.965, side * (wide + 0.035)), half: [r * Math.sin(Math.PI / N) * 1.03, 0.095, 0.035], q: turned(a + Math.PI / 2 + jit(0.03)), nailed: true, rough: 0.02 }); }
+    rim.forEach((b, k) => { b.on = [rim[(k + N - 1) % N], rim[(k + 1) % N], k % 2 ? null : spokes[(k / 2) % 3]].filter(Boolean); }); // each to those beside it, and every other one to a spoke
   }
-  for (let k = 0; k < N; k++) { if (k === 3 || k === 4 || k === 8) continue; const a = (k / N) * Math.PI * 2 + 0.02; put({ at: at(a, r * 0.95, 0), half: [0.2, 0.017, wide + (k === 1 ? -0.12 : 0.05)], q: turned(a + jit(0.08)), on: [hub], rough: 0.04 }); }
+  for (let k = 0; k < N; k++) { if (k === 3 || k === 4 || k === 8) continue; const a = (k / N) * Math.PI * 2 + 0.02; put({ at: at(a, r * 0.95, 0), half: [0.2, 0.017, wide + (k === 1 ? -0.12 : 0.05)], q: turned(a + jit(0.08)), on: rims.map((rim) => rim[k] ?? rim[(k + N - 1) % N]).filter(Boolean), rough: 0.04 }); }
   return hub;
 }
 /** A lean-to: a sloping roof of poles and planks on four posts, open to the front (+z before it is turned). */

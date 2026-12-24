@@ -9,11 +9,11 @@ export const ridge = makePlace({
   dares: [['Win without firing a gun', 'noguns'], ['Bring down the tower', 'tower'], ['Raise the flag within three minutes', 'fast']],
   /** Where the flagpole stands, camp coordinates; and the part of the ruins that is called the tower. */
   flag: [0.35, 1.9], landmark: { name: 'tower', x: -7, z: -5.6, r: 3.2, above: 1.6 },
-  hours: [7.2, 10.4], hour: 8.4, par: 330, room: { barrels: 26, boxes: { handgun: 2, rifle: 2, shotgun: 3, grenade: 3, launcher: 1 } },
+  hours: [7.2, 10.4], hour: 8.4, par: 330, room: { barrels: 26, boxes: { handgun: 2, rifle: 3, sniper: 2, shotgun: 3, grenade: 3, launcher: 1 } },
   /** Clear of rubble, whatever is put there: [x, z, r]. */
   clearings: [[0.35, 1.9, 0.7], [6.9, 0.6, 0.6], [-3.1, -5.35, 0.6], [0.4, -2.1, 0.6], [8.3, -5.2, 0.6], [-8.35, -4.6, 0.55], [-8.4, -3.9, 0.5], [-1.9, -5.2, 0.5], [-1.3, -5.15, 0.5], [8.35, 4.6, 0.5], [-5.2, -5.35, 0.5], [6.5, -5.2, 0.6], [-6.2, -3.3, 0.6]],
-  /** Ways in. at: where he starts; box: ammunition on the way from there, [x, z, yaw], in the world. */
-  starts: [{ at: [0, 0], from: 'the south', box: [20.95, -17.3, 0.5] }, { at: [68, -22], from: 'the east', box: [50.8, -34.1, 0.6] }, { at: [-23, -66.4], from: 'the west', box: [2, -58, 1.4] }, { at: [50, -104], from: 'the north', box: [38, -82, 0.3] }],
+  /** Ways in. at: where he starts; rifle: where a sniper rifle lies, a few steps ahead of him; box: ammunition on the way from there, [x, z, yaw], in the world. */
+  starts: [{ at: [0, 0], from: 'the south', rifle: [2.86, -5.84], box: [20.95, -17.3, 0.5] }, { at: [68, -22], from: 'the east', rifle: [63.55, -26.03], box: [50.8, -34.1, 0.6] }, { at: [-23, -66.4], from: 'the west', rifle: [-14.45, -63.6], box: [2, -58, 1.4] }, { at: [50, -104], from: 'the north', rifle: [47.87, -99.48], box: [38, -82, 0.3] }],
   paths: [...RANGE.paths, [[68, -22], [60, -30], [49, -36], [41, -44], [35, -50]], [[-22, -66], [-10, -62], [3, -57], [13, -57]], [[50, -104], [44, -92], [37, -80], [32, -68], [30, -63]]],
   /** Where they may be. The first point of each round is where he starts. */
   spots: [
@@ -29,7 +29,7 @@ export const ridge = makePlace({
   ], drumLots: [5, 7],
   /** Where boxes of ammunition may be: [x, z, which way it faces]. */
   shelves: [[-5.3, 6.62, 0.06], [-6.9, 4.25, 1.67], [3.2, -1.02, -0.05], [6.84, -4.3, -1.69], [-6.62, -5.4, 0.1], [6.9, 0.6, -1.6], [-3.1, -5.35, 0.05], [0.4, -2.1, 3.1], [8.3, -5.2, 1.5]],
-  supplies: ['handgun', 'shotgun', 'rifle', 'grenade', 'grenade', 'shotgun'],
+  supplies: ['handgun', 'shotgun', 'rifle', 'grenade', 'rifle', 'grenade', 'shotgun', 'sniper'],
   /** Where the launcher may be hidden. */
   hides: [[-6.2, -3.3, 1], [6.5, -5.2, 2.2], [0.2, -8.6, 0.4], [10.4, 1.4, 1.2], [-9.8, 0.8, 2.6], [5.4, 9.4, 0.7]],
   /** Where more of them come from, in the world, and the way they come. */

@@ -6,6 +6,7 @@ import { clamp, lerp, rng, noise3, smooth } from '../kit/noise.js';
 import { block, post, rockSolid } from '../kit/world.js';
 import { pieceGeometry, plain } from './rubble.js';
 import { FLAG, createCloth } from './flag.js';
+import { lighter } from '../kit/slim.js';
 
 export const COURSE = 0.34, THICK = 0.62, PIECES = 340, LUMP = 0.1; // PIECES: how many bits of broken stone can lie about. LUMP: those no thicker than this, twice over, are only crumbs
 const SILL = 3, LINTEL = 6; // courses
@@ -166,7 +167,7 @@ function solidOf(p, q, half, extra) {
 export function buildRuins({ place, groundAt, waterAt = () => -Infinity, world, debris, material, rock }) {
   const { site, gate, fromCamp } = place, object = new THREE.Group(), base = groundAt(site.x, site.z); object.name = 'ruins';
   const kinds = [...[1, 2, 3, 4, 5].map((s) => plain(stone(s))), plain(drum(1)), plain(drum(2)), ...[5, 6, 9].map((s) => plain(rock(s))), shard(1), shard(2), shard(3), shard(4, { both: true }), shard(5, { corner: true }), shard(6, { corner: true }), halfDrum(3), chunk(51), chunk(52), chunk(53)], list = layout(place), sum = (f) => kinds.reduce((n, g, i) => n + f(g, list.filter((s) => s.kind === i).length), 0);
-  const mesh = new THREE.BatchedMesh(list.length + PIECES, sum((g) => g.attributes.position.count), sum((g) => g.index.count), material), room = list.length, ids = kinds.map((g) => mesh.addGeometry(g)), m4 = new THREE.Matrix4(), tint = new THREE.Color(), shade = rng(9);
+  const mesh = new THREE.BatchedMesh(list.length + PIECES, sum((g) => g.attributes.position.count), sum((g) => g.index.count), material), room = list.length, ids = kinds.map((g, i) => mesh.addGeometry(i > 6 && i < 10 ? lighter(g, 0.01, { bend: 0.38 }) : g)), m4 = new THREE.Matrix4(), tint = new THREE.Color(), shade = rng(9);
   list.forEach((s, i) => {
     const [x, z] = fromCamp(s.x, s.z); s.i = i; s.id = mesh.addInstance(ids[s.kind]); s.size = V(...s.scale);
     s.p0 = V(x, (s.part === 'loose' || s.part === 'litter' ? groundAt(x, z) : base) + s.y, z); s.q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(s.tip[0], site.yaw + s.yaw, s.tip[1], 'YXZ')); s.p = s.p0.clone(); s.q = s.q0.clone();
@@ -208,7 +209,7 @@ export function buildRuins({ place, groundAt, waterAt = () => -Infinity, world, 
   const paths = createPaths(world, place, waterAt); paths.survey();
   const changed = []; let due = 0, version = 0, broken = false;
   const api = {
-    object, base, stones: list, bits, wayTo: paths.wayTo, direct: paths.direct, fx: null,
+    object, base, stones: list, bits, wayTo: paths.wayTo, direct: paths.direct, fx: null, /** Goes up with every stone that leaves its place, for what rests on them. */ gone: 0,
     /** Something else in the way has come or gone: at a place, or all over. */
     stir: (p) => stir(p), survey() { paths.survey(); version++; },
     /** Goes up every time the ruins change shape. */
@@ -246,7 +247,7 @@ export function buildRuins({ place, groundAt, waterAt = () => -Infinity, world, 
   };
   const stir = (p) => { due = 0.3; if (!changed.some((q) => q.distanceTo(p) < 2.5)) changed.push(p.clone()); }, touched = (p) => { broken = true; stir(p); };
   /** Takes a stone away altogether. */
-  function vanish(s) { if (s.solid) world.remove(s.solid); s.solid = null; s.moving = false; mesh.setVisibleAt(s.id, false); touched(s.p); api.fx?.gone(s); if (s.bit) free(s); else s.fallen = true; }
+  function vanish(s) { api.gone++; if (s.solid) world.remove(s.solid); s.solid = null; s.moving = false; mesh.setVisibleAt(s.id, false); touched(s.p); api.fx?.gone(s); if (s.bit) free(s); else s.fallen = true; }
   function free(b) { if (b.solid) world.remove(b.solid); b.solid = null; b.used = b.moving = false; b.worn = 0; mesh.setVisibleAt(b.id, false); spare.push(b); }
   /** Nothing left of it but chips and dust. */
   function crumble(s, v) { vanish(s); api.fx?.chips(s.p, v, 6, 'stone'); api.fx?.dust(s.p, 0.6 + s.half.length()); }
@@ -294,7 +295,7 @@ export function buildRuins({ place, groundAt, waterAt = () => -Infinity, world, 
       rest() { s.moving = false; settle(s); if (!lay) touched(s.p); return s.solid; },
     }) || null;
   }
-  const lift = (s) => { world.remove(s.solid); s.solid = null; s.fallen = s.moving = true; };
+  const lift = (s) => { api.gone++; world.remove(s.solid); s.solid = null; s.fallen = s.moving = true; };
   /** Takes a stone out of the wall and lets it tumble. from: where it was struck, if it was. */
   function loosen(s, v, from, wait = 0) {
     if (s.moving || !s.solid) return; lift(s);

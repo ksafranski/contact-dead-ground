@@ -1,16 +1,17 @@
 // Weapon models. Convention: origin at the pistol grip, barrel along +z, +y up, metres.
 // sockets.support tells the character's left hand where and how to hold the weapon.
 import * as THREE from 'three';
-import { Assembly, prism, box, turned, rod, tube, stroke } from '../kit/hardsurface.js';
+import { Assembly, assemble, prism, box, turned, rod, tube, stroke } from '../kit/hardsurface.js';
 import { weathered, glowMaterial, visorMaterial, wearControls } from '../kit/materials.js';
 import { smooth } from '../kit/noise.js';
 
-const PI = Math.PI, DRUM = 0.062, BORE = 0.087, SCOPE = 0.151; // height of the launcher's drum axis, and of the rifle's barrel and scope
+const PI = Math.PI, DRUM = 0.062, BORE = 0.087, SCOPE = 0.151, SIGHTS = 0.147, RAIL_BORE = 0.0102; // height of the launcher's drum axis, of both rifles' barrels, of the sniper's scope and of the assault rifle's sights; and how wide the ring at the back of those is
 const PAINT = { key: 'paint', label: 'Body color', type: 'color' };
 const TRIM = { key: 'trim', label: 'Trim color', type: 'color', default: '#b5521f' };
 const WEAR = { key: 'wear', label: 'Wear', type: 'range', min: 0, max: 1, step: 0.01, default: 0.55 };
 const DIRT = { key: 'dirt', label: 'Dirt', type: 'range', min: 0, max: 1, step: 0.01, default: 0.4 };
 
+const SHAPES = new Map(); // each gun is only made once, however many carry one
 function make(name, build, sockets, values) {
   const c = wearControls(values.wear, values.dirt, 0), s = { scale: 2.1 };
   const mats = {
@@ -24,9 +25,8 @@ function make(name, build, sockets, values) {
     shell: weathered(c, { ...s, color: 0x7e2218, roughness: 0.55, under: 0x9c5a4c, underMetal: 0, chips: 0.5 }),
     glow: glowMaterial(0xff8a2a, 4), lens: visorMaterial('#2a1f3a'),
   };
-  const kit = new Assembly(), moving = new Assembly();
-  build(kit, moving);
-  const object = kit.build(mats), part = moving.build(mats);
+  if (!SHAPES.has(name)) { const kit = new Assembly(), moving = new Assembly(); build(kit, moving); SHAPES.set(name, [kit.shapes(), moving.shapes()]); }
+  const [object, part] = SHAPES.get(name).map((s) => assemble(s, mats));
   object.name = name; part.name = `${name}-action`; object.add(part);
   return {
     object, sockets, support: 0,
@@ -36,7 +36,8 @@ function make(name, build, sockets, values) {
     cycle(x) {
       if (name === 'handgun') part.position.z = -0.036 * (x < 0.035 ? smooth(0, 0.035, x) : 1 - smooth(0.05, 0.13, x));
       if (name === 'shotgun') { this.support = 0.075 * (smooth(0.3, 0.48, x) - smooth(0.52, 0.72, x)); part.position.z = -this.support; }
-      if (name === 'rifle') {
+      if (name === 'rifle') part.position.z = -0.05 * (x < 0.016 ? smooth(0, 0.016, x) : 1 - smooth(0.024, 0.06, x));
+      if (name === 'sniper') {
         const go = (a, b, c, d) => smooth(a, b, x) - smooth(c, d, x), turn = -1.05 * go(0.42, 0.55, 0.98, 1.1), back = 0.082 * go(0.54, 0.73, 0.79, 0.98); this.work = go(0.16, 0.41, 1.1, 1.36);
         part.rotation.z = turn; part.position.set(BORE * Math.sin(turn), BORE * (1 - Math.cos(turn)), -back);
         const [kx, ky, kz] = KNOB, c = Math.cos(turn), s = Math.sin(turn); this.knob.set(kx * c - (ky - BORE) * s, BORE + kx * s + (ky - BORE) * c, kz - back);
@@ -131,9 +132,68 @@ function shotgun(k, a) {
   k.add('trim', turned([[0.612, 0.0139], [0.612, 0.0146], [0.626, 0.0146], [0.626, 0.0139]], { bevel: 0.0003 }), [0, 0.0885, 0]);
 }
 
-// ── Rifle: bolt action, with a scope ──────────────────────────────────────
-const KNOB = [-0.069, 0.066, -0.036]; // the end of the bolt handle, closed
+// ── Rifle: a short assault rifle, with plain sights on a rail ─────────────
 function rifle(k, a) {
+  k.add('rubber', prism([[0.026, 0.034], [-0.03, 0.034], [-0.036, 0.008], [-0.058, -0.072], [-0.05, -0.084], [-0.012, -0.089], [0.008, -0.01]], 0.032, { bevel: 0.0045, round: 0.007 }));
+  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) k.add('rubber', box(0.003, 0.005, 0.031, { bevel: 0.001 }), [s * 0.016, 0.004 - i * 0.0125, -0.016 - i * 0.0032], [0.26, 0, 0]);
+  // Lower half, with the well the magazine goes up into
+  k.add('paint', prism([[-0.092, 0.066], [-0.092, 0.046], [-0.07, 0.03], [0.088, 0.03], [0.09, -0.004], [0.098, -0.012], [0.166, -0.002], [0.172, 0.006], [0.186, 0.04], [0.186, 0.066]], 0.036, { bevel: 0.0026 }));
+  for (const s of [-1, 1]) {
+    k.add('paint', prism([[0.1, 0.004], [0.158, 0.012], [0.168, 0.046], [0.1, 0.046]], 0.0034, { bevel: 0.001 }), [s * 0.0184, 0, 0]);
+    k.add('trim', prism([[0.02, 0.041], [0.054, 0.041], [0.061, 0.052], [0.027, 0.052]], 0.0022, { bevel: 0.0006, round: 0.0004 }), [s * 0.0186, 0, 0]);
+    for (const z of [-0.074, 0.176]) k.add('steel', rod(-0.002, 0.002, 0.0042, { bevel: 0.001 }), [s * 0.0186, 0.054, z], [0, PI / 2, 0]);
+  }
+  // Selector and catch on the left, magazine button on the right
+  k.add('steel', prism([[-0.03, 0.05], [-0.006, 0.046], [-0.004, 0.052], [-0.028, 0.058]], 0.004, { bevel: 0.001 }), [0.0196, 0, 0]); k.add('steel', rod(-0.002, 0.003, 0.005, { bevel: 0.001 }), [0.0185, 0.052, -0.028], [0, PI / 2, 0]);
+  k.add('steel', prism([[0.066, 0.036], [0.074, 0.036], [0.077, 0.064], [0.069, 0.064]], 0.0036, { bevel: 0.0009 }), [0.0192, 0, 0]); k.add('steel', rod(-0.002, 0.003, 0.0046, { bevel: 0.001 }), [-0.0185, 0.044, 0.079], [0, -PI / 2, 0]);
+  // Upper half: the port the cases come out of on the right, a lump behind it to throw them clear, and the button to push the bolt home
+  k.add('metal', prism([[-0.092, 0.064], [-0.092, 0.092], [-0.08, 0.108], [0.19, 0.108], [0.196, 0.1], [0.196, 0.064]], 0.038, { bevel: 0.0034 }));
+  k.add('bore', box(0.0024, 0.0165, 0.07, { bevel: 0.0005 }), [-0.0186, 0.0865, 0.074]);
+  k.add('metal', prism([[0.012, 0.074], [0.03, 0.076], [0.03, 0.1], [0.02, 0.1]], 0.011, { bevel: 0.0026 }), [-0.0215, 0, 0]);
+  k.add('metal', prism([[0.036, 0.0725], [0.112, 0.0725], [0.112, 0.0765], [0.036, 0.0765]], 0.0036, { bevel: 0.0009 }), [-0.0202, 0, 0]);
+  k.add('metal', rod(-0.004, 0.017, 0.0075, { bevel: 0.0012 }), [-0.0168, 0.09, -0.018], [0, -2.5, 0]); k.add('steel', rod(0.016, 0.023, 0.0058, { bevel: 0.0012 }), [-0.0168, 0.09, -0.018], [0, -2.5, 0]);
+  k.add('metal', prism([[-0.022, -0.107], [-0.02, -0.112], [0.02, -0.112], [0.022, -0.107], [0.0085, -0.088], [-0.0085, -0.088]].map(([x, z]) => [z, x]), 0.0085, { bevel: 0.0014 }), [0, 0.1, 0], [0, 0, PI / 2]); // cocking handle
+  // Trigger
+  k.add('metal', prism(stroke([[0.026, 0.032], [0.022, 0.0], [0.032, -0.013], [0.074, -0.013], [0.088, -0.004]], 0.0058), 0.0155, { bevel: 0.0014, round: 0.001 }));
+  k.add('steel', prism(stroke([[0.054, 0.032], [0.05, 0.014], [0.057, -0.004]], 0.006), 0.0082, { bevel: 0.001, round: 0.001 }));
+  // Magazine, curved forward, pressed steel with a rubber foot
+  k.add('metal', prism([[0.1, 0.01], [0.16, 0.01], [0.163, -0.03], [0.171, -0.072], [0.186, -0.118], [0.127, -0.137], [0.112, -0.09], [0.103, -0.042]], 0.0235, { bevel: 0.0022 }));
+  for (const [z0, z1] of [[0.117, 0.146], [0.1335, 0.163]]) for (const s of [-1, 1]) k.add('metal', prism([[z0 - 0.003, -0.018], [z0 + 0.003, -0.018], [z0 + 0.0065, -0.056], [z0 + 0.0125, -0.086], [z1 + 0.003, -0.119], [z1 - 0.003, -0.121], [z0 + 0.0065, -0.087], [z0 + 0.0005, -0.057]], 0.0026, { bevel: 0.0008 }), [s * 0.0121, 0, 0]);
+  k.add('rubber', prism([[0.123, -0.133], [0.188, -0.112], [0.192, -0.122], [0.127, -0.144]], 0.028, { bevel: 0.002 }));
+  // Stock, sliding on its tube, with a thick pad
+  k.add('metal', rod(-0.3, -0.088, 0.0142, { bevel: 0.0012 }), [0, 0.083, 0]); k.add('metal', rod(-0.103, -0.09, 0.0186, { bevel: 0.0012 }), [0, 0.083, 0]);
+  k.add('paint', prism([[-0.168, 0.104], [-0.164, 0.09], [-0.164, 0.062], [-0.186, 0.054], [-0.238, 0.04], [-0.292, -0.034], [-0.33, -0.038], [-0.33, 0.1], [-0.318, 0.108], [-0.176, 0.108]], 0.034, { bevel: 0.0036 }));
+  for (const s of [-1, 1]) { k.add('bore', prism([[-0.247, 0.034], [-0.29, -0.022], [-0.314, -0.024], [-0.314, 0.034]], 0.0016, { bevel: 0.0004, round: 0.004 }), [s * 0.0168, 0, 0]); k.add('metal', prism([[-0.178, 0.07], [-0.3, 0.07], [-0.306, 0.076], [-0.3, 0.082], [-0.178, 0.082], [-0.172, 0.076]], 0.0024, { bevel: 0.0008 }), [s * 0.0172, 0, 0]); }
+  k.add('metal', prism([[-0.196, 0.05], [-0.224, 0.042], [-0.222, 0.034], [-0.194, 0.042]], 0.016, { bevel: 0.0014 })); // the catch that lets it slide
+  k.add('rubber', prism([[-0.328, 0.104], [-0.328, -0.042], [-0.34, -0.046], [-0.352, -0.032], [-0.348, 0.03], [-0.352, 0.096], [-0.342, 0.108]], 0.037, { bevel: 0.004 }));
+  // Fore-end. The lower half is the shape of the shotgun's pump, so the same hand fits (see hold.js); the upper is narrower, with vents
+  k.add('paint', prism([[-0.02, 0.0215], [0.02, 0.0215], [0.0285, 0.034], [0.0285, 0.066], [0.022, 0.075], [-0.022, 0.075], [-0.0285, 0.066], [-0.0285, 0.034]], 0.246, { axis: 'z', bevel: 0.0032 }), [0, 0, 0.321]);
+  k.add('metal', prism([[-0.0205, 0.07], [0.0205, 0.07], [0.0212, 0.09], [0.0175, 0.105], [0.011, 0.1105], [-0.011, 0.1105], [-0.0175, 0.105], [-0.0212, 0.09]], 0.246, { axis: 'z', bevel: 0.0024 }), [0, 0, 0.321]);
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) k.add('bore', prism([[-0.0125, 0], [-0.009, -0.0042], [0.009, -0.0042], [0.0125, 0], [0.009, 0.0042], [-0.009, 0.0042]], 0.0016, { bevel: 0.0003, round: 0.0006 }), [s * 0.0209, 0.0875, 0.226 + i * 0.038]);
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.add('bore', prism([[-0.012, 0], [-0.007, -0.0045], [0.007, -0.0045], [0.012, 0], [0.007, 0.0045], [-0.007, 0.0045]], 0.0016, { bevel: 0.0003, round: 0.0006 }), [s * 0.0283, 0.05, 0.386 + i * 0.024]);
+  k.add('metal', prism([[-0.0205, 0.02], [0.0205, 0.02], [0.0295, 0.034], [0.0295, 0.066], [0.0235, 0.077], [0.022, 0.092], [0.018, 0.1065], [-0.018, 0.1065], [-0.022, 0.092], [-0.0235, 0.077], [-0.0295, 0.066], [-0.0295, 0.034]], 0.01, { axis: 'z', bevel: 0.002 }), [0, 0, 0.441]);
+  k.add('steel', prism(stroke([[0.42, 0.024], [0.42, 0.011], [0.437, 0.011], [0.437, 0.024]], 0.0045), 0.012, { bevel: 0.001, round: 0.001 })); // sling loop
+  // Barrel, gas block, and a slotted flash hider
+  k.add('metal', turned([[0.43, 0], [0.43, 0.0108], [0.462, 0.0108], [0.466, 0.0092], [0.552, 0.0092], [0.554, 0.0104], [0.56, 0.0122], [0.602, 0.0122], [0.605, 0.0108], [0.605, 0.0058], [0.552, 0.0058], [0.552, 0]]), [0, BORE, 0]);
+  k.add('metal', prism([[0.468, 0.072], [0.492, 0.072], [0.492, 0.098], [0.486, 0.103], [0.474, 0.103], [0.468, 0.098]], 0.023, { bevel: 0.0024 }));
+  for (let i = 0; i < 6; i++) { const t = (i * PI) / 3; k.add('bore', box(0.0032, 0.0014, 0.029, { bevel: 0.0003 }), [Math.sin(t) * 0.0122, BORE + Math.cos(t) * 0.0122, 0.582], [0, 0, -t]); }
+  k.add('trim', turned([[0.536, 0.0093], [0.536, 0.0101], [0.546, 0.0101], [0.546, 0.0093]], { bevel: 0.0003 }), [0, BORE, 0]);
+  // Rail along the top, and the sights standing up from it: a ring to look through, a post between two ears. All blackened, so that nothing shines in his eye
+  k.add('rubber', box(0.0205, 0.0075, 0.516), [0, 0.1125, 0.182]);
+  for (let i = 0; i < 33; i++) if (i < 1 || (i > 3 && i < 31)) k.add('rubber', box(0.0245, 0.0056, 0.0085, { bevel: 0.001 }), [0, 0.1182, -0.066 + i * 0.0156]);
+  k.add('rubber', prism([[-0.055, 0.115], [-0.018, 0.115], [-0.018, 0.124], [-0.026, 0.129], [-0.047, 0.129], [-0.055, 0.124]], 0.027, { bevel: 0.0018 })); k.add('steel', rod(-0.0155, 0.0155, 0.0026, { bevel: 0.0008 }), [0, 0.1235, -0.036], [0, PI / 2, 0]);
+  for (const s of [-1, 1]) k.add('rubber', prism([[-0.041, 0.126], [-0.031, 0.126], [-0.032, 0.139], [-0.04, 0.139]], 0.0044, { bevel: 0.001 }), [s * 0.0075, 0, 0]);
+  k.add('rubber', turned([[-0.0385, RAIL_BORE], [-0.0385, 0.0126], [-0.0335, 0.0126], [-0.0335, RAIL_BORE], [-0.0385, RAIL_BORE]], { seg: 30, bevel: 0.0008 }), [0, SIGHTS, 0]);
+  k.add('rubber', prism([[0.409, 0.115], [0.438, 0.115], [0.438, 0.124], [0.432, 0.128], [0.415, 0.128], [0.409, 0.124]], 0.026, { bevel: 0.0018 }));
+  for (const s of [-1, 1]) k.add('rubber', prism([[-0.0022, 0.124], [0.0022, 0.124], [0.0022, 0.137], [0.0042, 0.147], [0.0022, 0.155], [-0.0002, 0.155], [0.0004, 0.147], [-0.0022, 0.138]].map(([x, y]) => [x * s, y]), 0.009, { axis: 'z', bevel: 0.0007 }), [s * 0.0082, 0, 0.4235]);
+  k.add('rubber', prism([[0.4205, 0.126], [0.4265, 0.126], [0.4255, SIGHTS], [0.4215, SIGHTS]], 0.0026, { bevel: 0.0006 })); k.add('glow', rod(0, 0.0008, 0.00125), [0, SIGHTS - 0.0019, 0.421], [0, PI, 0]);
+  // The bolt, seen in the port
+  a.add('steel', box(0.003, 0.0135, 0.064, { bevel: 0.0008 }), [-0.0192, 0.0865, 0.0745]);
+}
+
+// ── Sniper rifle: bolt action, with a scope ───────────────────────────────
+const KNOB = [-0.069, 0.066, -0.036]; // the end of the bolt handle, closed
+function sniper(k, a) {
   k.add('rubber', prism([[0.026, 0.034], [-0.03, 0.034], [-0.036, 0.008], [-0.056, -0.072], [-0.048, -0.083], [-0.01, -0.088], [0.01, -0.01]], 0.033, { bevel: 0.0045, round: 0.007 }));
   for (let i = 0; i < 6; i++) for (const s of [-1, 1]) k.add('rubber', box(0.003, 0.005, 0.031, { bevel: 0.001 }), [s * 0.0165, 0.004 - i * 0.0125, -0.015 - i * 0.003], [0.24, 0, 0]);
   // Stock: one solid piece, hollowed behind the grip, with a raised rest for the cheek and a thick pad
@@ -242,9 +302,9 @@ function launcher(k, a) {
 }
 
 const V = (...a) => new THREE.Vector3(...a);
-const weapon = (id, name, blurb, build, paint, sockets, length) => ({
+const weapon = (id, name, blurb, build, paint, sockets, length, wear = WEAR.default) => ({
   id, name, category: 'Weapons', blurb, length,
-  params: [{ ...PAINT, default: paint }, TRIM, WEAR, DIRT],
+  params: [{ ...PAINT, default: paint }, TRIM, { ...WEAR, default: wear }, DIRT],
   create: (v) => make(id, build, sockets, v),
 });
 
@@ -252,7 +312,8 @@ const weapon = (id, name, blurb, build, paint, sockets, length) => ({
 const upright = (pos) => ({ pos: V(...pos), bar: V(0, 1, 0), palm: V(-1, 0, 0) });
 export const WEAPONS = [
   weapon('handgun', 'Handgun', 'Slab-sided sidearm. Rides in the right thigh holster.', handgun, '#6f6a55', { support: { pos: V(0.012, -0.028, 0.012), bar: V(0, 1, 0.18), palm: V(-1, 0, -0.35) }, muzzle: V(0, 0.085, 0.19) }, 0.26),
-  weapon('rifle', 'Rifle', 'High-powered bolt action with a scope. Slow to fire; one round is usually enough.', rifle, '#6a6650', { support: { pos: V(0, 0.034, 0.33), bar: V(0, 0, 1), palm: V(0.5, 0.86, 0) }, muzzle: V(0, BORE, 0.8), eye: SCOPE, bolt: { bar: V(0.84, -0.42, -0.1), palm: V(0.3, -0.12, 1) } }, 1.17),
+  weapon('rifle', 'Assault rifle', 'Short automatic rifle that fires three at a time. Plain sights on a rail.', rifle, '#6a6652', { support: { pos: V(0, 0.034, 0.33), bar: V(0, 0, 1), palm: V(0.5, 0.86, 0) }, muzzle: V(0, BORE, 0.605), eye: SIGHTS }, 0.96, 0.46),
+  weapon('sniper', 'Sniper rifle', 'High-powered bolt action with a scope. Slow to fire; one round is usually enough.', sniper, '#6a6650', { support: { pos: V(0, 0.034, 0.33), bar: V(0, 0, 1), palm: V(0.5, 0.86, 0) }, muzzle: V(0, BORE, 0.8), eye: SCOPE, bolt: { bar: V(0.84, -0.42, -0.1), palm: V(0.3, -0.12, 1) } }, 1.17),
   weapon('shotgun', 'Shotgun', 'Pump-action breacher with a shell saddle and vented shield.', shotgun, '#6e6a54', { support: { pos: V(0, 0.034, 0.33), bar: V(0, 0, 1), palm: V(0.5, 0.86, 0) }, muzzle: V(0, 0.0885, 0.69) }, 1.05),
   weapon('launcher', 'Grenade launcher', 'Six-shot revolver launcher with a vertical foregrip.', launcher, '#6e6a54', { support: upright([0, -0.008, 0.336]), muzzle: V(0, 0.1035, 0.49) }, 0.81),
 ];

@@ -1,8 +1,8 @@
 // Sky, sun, image-based light and the neutral studio backdrop.
 import * as THREE from 'three';
-import { HAZE, DAY, FOLK } from '../kit/light.js';
+import { HAZE, DAY, FOLK, SHARP } from '../kit/light.js';
 import { SURF } from '../kit/textures.js';
-import { SHADOW_ONLY } from '../assets/characters.js';
+import { SHADOW_ONLY } from '../kit/hardsurface.js';
 
 export function createStage(renderer, scene) {
   const sunDir = new THREE.Vector3(), horizon = new THREE.Color();
@@ -38,8 +38,8 @@ export function createStage(renderer, scene) {
   const pmrem = new THREE.PMREMGenerator(renderer);
 
   const sun = new THREE.DirectionalLight(0xffffff, 4);
-  sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.normalBias = 0.012; sun.shadow.bias = -0.0002; sun.shadow.radius = 2.5;
-  Object.assign(sun.shadow.camera, { near: 1, far: 90 });
+  sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.normalBias = 0.012; sun.shadow.bias = -0.0178 / (SHARP.back + SHARP.past - SHARP.near); sun.shadow.radius = 2.5; // 18 mm
+  Object.assign(sun.shadow.camera, { near: SHARP.near, far: SHARP.back + SHARP.past });
   // Everything that stands still casts into a second, wide map, drawn only when something in it has changed. Such things are on layer 1
   const far = new THREE.DirectionalLight(0xffffff, 0), REACH = 105; far.castShadow = true; far.shadow.mapSize.set(4096, 4096); far.shadow.normalBias = 0.05; far.shadow.bias = -0.0006; far.shadow.radius = 1.6; far.shadow.autoUpdate = false;
   Object.assign(far.shadow.camera, { left: -REACH, right: REACH, top: REACH, bottom: -REACH, near: 1, far: 420 }); far.shadow.camera.layers.set(1); far.target.position.set(14, 0, -28);
@@ -47,11 +47,15 @@ export function createStage(renderer, scene) {
   // nobody else in it. They are on layer 2. It lies mostly ahead of the camera, ABOUT m to every side of its middle: raiders start up to 90 m off
   const folk = new THREE.DirectionalLight(0xffffff, 0), ABOUT = 54; folk.castShadow = true; folk.shadow.mapSize.set(2048, 2048); folk.shadow.normalBias = 0.03; folk.shadow.bias = -0.0002; folk.shadow.radius = 1.2;
   Object.assign(folk.shadow.camera, { left: -ABOUT, right: ABOUT, top: ABOUT, bottom: -ABOUT, near: 1, far: 260 }); folk.shadow.camera.layers.set(2);
+  // The crowns of standing trees are on layer 3 and have a map to themselves, over the same ground as the wide one and drawn only when a tree has come down. Drawn afresh every frame,
+  // close by, they cost more than everything else that casts put together, for a shade that is soft in any case: the sun is wide, and they are high up
+  const crowns = new THREE.DirectionalLight(0xffffff, 0); crowns.castShadow = true; crowns.shadow.mapSize.copy(far.shadow.mapSize); crowns.shadow.bias = far.shadow.bias; crowns.shadow.autoUpdate = false; crowns.target = far.target;
+  Object.assign(crowns.shadow.camera, { left: -REACH, right: REACH, top: REACH, bottom: -REACH, near: 1, far: 420 }); crowns.shadow.camera.layers.set(3);
   // Simple stand-ins cast the characters' shadows. By this point the visible scene is already listed, so they are drawn into the shadow only
   const aim = sun.shadow.updateMatrices; sun.shadow.updateMatrices = function (...a) { SHADOW_ONLY.visible = true; aim.apply(this, a); };
   scene.onAfterRender = () => { SHADOW_ONLY.visible = false; };
   const fog = new THREE.FogExp2(0xffffff, 0.0014); // the clear air; the rest is in HAZE
-  scene.add(sky, sun, sun.target, far, far.target, folk, folk.target); // in this order: light.js goes by it
+  scene.add(sky, sun, sun.target, far, far.target, folk, folk.target, crowns); // in this order: light.js goes by it
 
   // Studio: a plain floor with a 1 m / 10 cm grid for judging scale
   const studio = new THREE.Group();
@@ -76,11 +80,14 @@ export function createStage(renderer, scene) {
     FOLK.set([k, k, (a.far - a.near) / deep, (1 - k) / 2 + off.dot(side) / (2 * ABOUT), (1 - k) / 2 + off.dot(up) / (2 * ABOUT), (a.near - b.near - off.dot(sunDir)) / deep]);
   }
 
-  let mode = 'field', target;
+  /** The wide maps look the way the sun shines, over the whole map. */
+  function wide() { for (const l of [far, crowns]) { l.position.copy(far.target.position).addScaledVector(sunDir, 210); l.updateMatrixWorld(); l.shadow.needsUpdate = true; } far.target.updateMatrixWorld(); }
+
+  let mode = 'field', target; const seen = { of: null, version: 0, felled: 0 };
   const api = {
     sunDir, sky,
     /** The map below: what the wide shadows cover. */
-    over({ mid }) { far.target.position.set(mid[0] + 2, 0, mid[1] - 2); far.position.copy(far.target.position).addScaledVector(sunDir, 210); far.updateMatrixWorld(); far.target.updateMatrixWorld(); far.shadow.needsUpdate = true; },
+    over({ mid }) { far.target.position.set(mid[0] + 2, 0, mid[1] - 2); wide(); },
     /** air: { mist: how many times as hazy as a clear day, low: how high the haze lies from, m, thin: how fast it thins above that, dusk: how far the light has gone, 0 to 1 }. */
     setTime(hour, { mist = 1, low: lie = -2, thin = 0.05, dusk = 0 } = {}) {
       const a = ((hour - 6) / 12) * Math.PI, el = Math.sin(a);
@@ -95,22 +102,25 @@ export function createStage(renderer, scene) {
       if (dusk) { skyU.uSunCol.value.multiplyScalar(1 - 0.66 * dusk); skyU.uZenith.value.lerp(new THREE.Color().setRGB(0.026, 0.045, 0.115), dusk); horizon.lerp(new THREE.Color().setRGB(0.235, 0.16, 0.17), dusk); }
       sun.color.copy(skyU.uSunCol.value); sun.intensity = THREE.MathUtils.lerp(4.4, 2.6, low) * (1 - 0.45 * dusk);
       fog.color.copy(horizon).multiplyScalar(0.74); const g = skyU.uSunCol.value; HAZE.set([sunDir.x, sunDir.y, sunDir.z, g.r * 0.34, g.g * 0.29, g.b * 0.22, 0.0034 * mist, thin, lie, 0.97]); HAZE[11] = 0.72; DAY.sun.value.copy(sun.color).multiplyScalar(sun.intensity * 0.3); DAY.sky.value.copy(horizon).lerp(skyU.uZenith.value, 0.35).multiplyScalar(0.62);
-      far.position.copy(far.target.position).addScaledVector(sunDir, 210); far.updateMatrixWorld(); far.target.updateMatrixWorld(); far.shadow.needsUpdate = true;
+      wide();
       skyU.uDisc.value = 0; const old = target; target = pmrem.fromScene(envScene, 0, 0.1, 1000); scene.environment = target.texture; old?.dispose(); skyU.uDisc.value = 1;
       scene.environmentIntensity = 0.85 + 0.5 * dusk;
     },
     setMode(m) {
       mode = m; const f = m === 'field';
-      sky.visible = far.visible = folk.visible = f; studio.visible = !f; scene.fog = f ? fog : null; scene.background = f ? null : backdrop;
+      sky.visible = far.visible = folk.visible = crowns.visible = f; studio.visible = !f; scene.fog = f ? fog : null; scene.background = f ? null : backdrop;
     },
     /** Shadow box follows the subject, so small objects get finer shadows. */
     focus(center, size) {
       const r = mode === 'field' ? Math.max(size * 1.1, 11) : Math.max(size * 1.3, 0.6), c = sun.shadow.camera;
       c.left = c.bottom = -r; c.right = c.top = r; c.updateProjectionMatrix();
-      point(sun, center, r, 45);
+      point(sun, center, r, SHARP.back);
     },
-    /** Something that stood still has changed: draw the wide shadows again. */
-    recast() { far.shadow.needsUpdate = true; },
+    /** Draws the wide shadows again if something that stood still in the field has changed since, or without one, in any case. */
+    recast(field) {
+      if (!field) far.shadow.needsUpdate = crowns.shadow.needsUpdate = true;
+      else { const other = seen.of !== field; if (other || seen.version !== field.version) far.shadow.needsUpdate = true; if (other || seen.felled !== field.timber.version) crowns.shadow.needsUpdate = true; seen.of = field; seen.version = field.version; seen.felled = field.timber.version; }
+    },
     update(t, camera) { skyU.uTime.value = HAZE[10] = t; sky.position.copy(camera.position); camera.getWorldDirection(ahead).setY(0).normalize().multiplyScalar(ABOUT * 0.75).add(camera.position); point(folk, ahead, ABOUT, 130); relate(); },
   };
   return api;

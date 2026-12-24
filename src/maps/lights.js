@@ -16,8 +16,8 @@ export const lights = makePlace({
   mid: [0, 0], cells: 78, plan: 34,
   land: { shift: [71.3, 9.4, 33, 61, 12, 77], rolling: 34, bumps: 6.5, rim: 26, open: [12, 62], track: false, shape(h, x, z) { const d = offBurn(x, z), low = 0.021 * x - 0.55 + (fbm2(x * 0.2, z * 0.2, 2) - 0.5) * 0.3; return h + (low - h) * (1 - smooth(3, 13, d)); } },
   site: SITE, hours: [17.35, 17.6], hour: 17.45, par: 330, air: { mist: 2.6, low: -1, thin: 0.09, dusk: 0.52 },
-  room: { barrels: 34, boxes: { handgun: 3, rifle: 2, shotgun: 2, grenade: 3, launcher: 1 } }, keen: { sight: 30, ear: 1.6, call: 18, forget: 12 },
-  starts: [{ at: [4.2, 53.1], from: 'the south', box: [4.6, 42, 0.8] }, { at: [52, -8], from: 'the east', box: [42.5, -5, 2.2] }, { at: [-6, -52], from: 'the north', box: [-8.5, -41.5, 0.3] }, { at: [-52, 2], from: 'the west', box: [-41.3, 4.4, 1.6] }],
+  room: { barrels: 34, boxes: { handgun: 2, rifle: 3, sniper: 2, shotgun: 2, grenade: 3, launcher: 1 } }, keen: { sight: 30, ear: 1.6, call: 18, forget: 12 },
+  starts: [{ at: [4.2, 53.1], from: 'the south', rifle: [2.6, 47.25], box: [4.6, 42, 0.8] }, { at: [52, -8], from: 'the east', rifle: [46.37, -5.93], box: [42.5, -5, 2.2] }, { at: [-6, -52], from: 'the north', rifle: [-4.83, -46.63], box: [-8.5, -41.5, 0.3] }, { at: [-52, 2], from: 'the west', rifle: [-47.28, 0.34], box: [-41.3, 4.4, 1.6] }],
   /** Ways out: the one he takes is well away from where he came in. */
   exits: [[1, 56], [57, -9], [-9, -56], [-57, 4]],
   paths: [[[4, 74], [3, 52], [2, 34], [3.5, 20], [1, 7]], [[78, -14], [52, -8], [34, -4], [17, -0.5], [6, 0.5]], [[-9, -72], [-6, -52], [-8, -36], [-6, -24], [-7.5, -12], [-6, -2]], [[-74, 6], [-52, 2], [-34, 3], [-20, 1], [-7, 1]]],
@@ -46,6 +46,8 @@ export const lights = makePlace({
     // To sit on, round the fire; and what is burning in it
     for (const [x, z, yaw] of [[0.7, 4.05, 0.1], [-0.9, 1.7, 1.4], [2.7, 1.5, 1.2]]) put({ at: [x, ground(x, z) + 0.14, z], half: [0.75, 0.17, 0.17], yaw, round: true, roll: jit(6), rough: 0.03 });
     for (let i = 0; i < 6; i++) { const a = i * 1.05 + jit(0.3), x = 0.9 + Math.cos(a) * 0.17, z = 2.3 + Math.sin(a) * 0.17; put({ at: [x, ground(x, z) + 0.13, z], half: [0.27, 0.035, 0.035], yaw: -a, pitch: -0.55, round: true, open: true, rough: 0.04 }); }
+    // A chock under the end of the ridge, where the wall has lost a stone
+    ridge.on = [put({ at: [3.5, g + 3.19, -5.9], half: [0.17, 0.13, 0.12], yaw: 0.06, rough: 0.02 })];
     // Chopping block, and split wood by it
     put({ at: [6.7, ground(6.7, 2.6) + 0.22, 2.6], half: [0.24, 0.21, 0.21], pitch: Math.PI / 2, round: true }); for (let i = 0; i < 9; i++) { const x = 7.6 + jit(0.9), z = 2.9 + jit(1.0); put({ at: [x, ground(x, z) + 0.05, z], half: [0.2, 0.045, 0.06], yaw: jit(6), roll: jit(0.8), rough: 0.03 }); }
   },
@@ -58,7 +60,7 @@ export const lights = makePlace({
   /** Where they may keep their fuel. Three of these are used each time. */
   dumps: [dump(0.2, -11.4), dump(12, -1.2, 0.8), dump(-9.4, 11.4, 2), dump(6.6, 11.6, 1.2), dump(-14.6, -4, 2.6), dump(10.4, -10, 0.4)],
   lots: [[[3, -2.7, 1]], [[-5, -4.6, 0.4], [-5.1, -5.25, 2]], [[7, 1, 2]], [[-6.8, 3.4, 0.7]], [[15.6, 4.4, 1.3]], [[-3.6, 13.4, 2.2], [-4.2, 13.5, 0.2]], [[-16.8, 5, 0.9]], [[5.2, 4.2, 1.8, { lying: true }]]], drumLots: [2, 4],
-  shelves: [[9.5, -3.7, -0.5], [2.6, -7.3, 0.05], [2.9, 11.9, 0.3], [-11.1, 4.2, 1.35], [6.4, 5, 0.2], [-2.5, -4.6, 0.1], [13, 4.9, 1.5]], supplies: ['handgun', 'shotgun', 'rifle', 'grenade', 'handgun', 'grenade'],
+  shelves: [[9.5, -3.7, -0.5], [2.6, -7.3, 0.05], [2.9, 11.9, 0.3], [-11.1, 4.2, 1.35], [6.4, 5, 0.2], [-2.5, -4.6, 0.1], [13, 4.9, 1.5]], supplies: ['handgun', 'shotgun', 'rifle', 'grenade', 'rifle', 'grenade', 'sniper'],
   hides: [[-2.5, -7.2, 0.6], [8, -6.2, 2], [-13, 8.8, 1.2], [8.4, 13.2, 0.4], [-14, -7.6, 2.6], [1.8, -18, 0.7]],
   entries: [[[3, 67.2], [3, 42], [2, 24]], [[66, -11], [42, -6], [22, -2]], [[-8, -64], [-7, -40], [-6, -25]], [[-66, 5], [-40.4, 2.8], [-23, 2]]],
 });

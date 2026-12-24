@@ -12,7 +12,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), 
 /** size: across, up and deep, without the lid, m. holds: how many rounds. mark: what is stencilled on it. */
 const KINDS = {
   handgun: { size: [0.37, 0.18, 0.24], holds: 30, mark: ['9 MM', 'BALL'] },
-  rifle: { size: [0.5, 0.2, 0.25], holds: 8, mark: ['7.62', 'MATCH'] },
+  rifle: { size: [0.45, 0.19, 0.25], holds: 60, mark: ['5.56', 'BALL'] },
+  sniper: { size: [0.5, 0.2, 0.25], holds: 6, mark: ['7.62', 'MATCH'] },
   shotgun: { size: [0.43, 0.2, 0.26], holds: 12, mark: ['12 GA', 'BUCKSHOT'] },
   launcher: { size: [0.47, 0.24, 0.3], holds: 6, mark: ['40 MM', 'H.E.'] },
   grenade: { size: [0.39, 0.2, 0.25], holds: 3, mark: ['FRAG', 'DELAY'] },
@@ -59,18 +60,19 @@ const finished = (list, H) => { const g = mergeGeometries(list), p = g.attribute
 function round(points, seg) { return points.slice(1).flatMap(([y1, r1], i) => { const [y0, r0, color, stuff] = points[i]; return color ? [part(new THREE.CylinderGeometry(r1, r0, y1 - y0, seg, 1, true).translate(0, (y0 + y1) / 2, 0), color, stuff)] : []; }); }
 const ROUND = {
   handgun: () => round([[-5e-4, 1e-4, BRASS, METAL], [0, 0.0066, BRASS, METAL], [0.021, 0.0064, COPPER, METAL], [0.028, 0.0052, COPPER, METAL], [0.0335, 1e-4]], 6),
-  rifle: () => round([[-5e-4, 1e-4, BRASS, METAL], [0, 0.0068, BRASS, METAL], [0.043, 0.0063, BRASS, METAL], [0.048, 0.0044, BRASS, METAL], [0.053, 0.0043, COPPER, METAL], [0.063, 0.0034, COPPER, METAL], [0.073, 3e-4]], 8),
+  rifle: () => round([[-5e-4, 1e-4, BRASS, METAL], [0, 0.005, BRASS, METAL], [0.036, 0.0047, BRASS, METAL], [0.04, 0.0033, BRASS, METAL], [0.044, 0.0032, COPPER, METAL], [0.051, 0.0024, COPPER, METAL], [0.057, 3e-4]], 6),
+  sniper: () => round([[-5e-4, 1e-4, BRASS, METAL], [0, 0.0068, BRASS, METAL], [0.043, 0.0063, BRASS, METAL], [0.048, 0.0044, BRASS, METAL], [0.053, 0.0043, COPPER, METAL], [0.063, 0.0034, COPPER, METAL], [0.073, 3e-4]], 8),
   shotgun: () => round([[-5e-4, 1e-4, BRASS, METAL], [0, 0.0112, BRASS, METAL], [0.0015, 0.0112, BRASS, METAL], [0.0165, 0.0104, RED, DULL], [0.066, 0.0104, RED, DULL], [0.07, 0.0085, RED, DULL], [0.0705, 1e-4]], 10),
   launcher: () => round([[0, 0.029, STEEL, METAL], [0.012, 0.029, OLIVE, PAINT], [0.05, 0.029, OLIVE, PAINT], [0.052, 0.0265, GOLD, DULL], [0.066, 0.0255, GOLD, DULL], [0.08, 0.018, GOLD, DULL], [0.088, 0.009, STEEL, METAL], [0.0895, 1e-4]], 16),
 };
 /** One lot of what is in it, from the left: the rounds, and the board they lie on. */
 function contents(kind, lot) {
-  const { size: [L, H, D] } = KINDS[kind], w = (L - 2 * WALL - 0.002) / PARTS, d = D - 2 * WALL - 0.002, x0 = -L / 2 + WALL + 0.001 + w * lot, r = rng(91 + lot * 7 + NAMES.indexOf(kind) * 31), list = [], jit = (n) => (r() - 0.5) * n, depth = { handgun: 0.034, rifle: 0.036, shotgun: 0.043, launcher: 0.092, grenade: 0.082 }[kind], y = H / 2 - depth, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const { size: [L, H, D] } = KINDS[kind], w = (L - 2 * WALL - 0.002) / PARTS, d = D - 2 * WALL - 0.002, x0 = -L / 2 + WALL + 0.001 + w * lot, r = rng(91 + lot * 7 + NAMES.indexOf(kind) * 31), list = [], jit = (n) => (r() - 0.5) * n, depth = { handgun: 0.034, rifle: 0.03, sniper: 0.036, shotgun: 0.043, launcher: 0.092, grenade: 0.082 }[kind], y = H / 2 - depth, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   const add = (parts, x, h, z, rx, ry, rz) => { m.compose(V(x, h, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), V(1, 1, 1)); for (const g of parts) list.push(g.applyMatrix4(m)); };
   list.push(part(box(w, 0.008, d, { bevel: 0.0008 }), kind === 'grenade' ? CARD : DARK, DULL, { ao: 0.6 }).translate(x0 + w / 2, y - 0.004, 0));
   if (kind === 'handgun') for (let i = 0; i < 62; i++) { const h = i < 36 ? 0.007 : 0.0185; add(ROUND.handgun(), x0 + 0.016 + r() * (w - 0.032), y + h, (r() - 0.5) * (d - 0.05), PI / 2 + jit(0.35), r() * 6.28, 0); }
-  if (kind === 'rifle' || kind === 'shotgun') {
-    const [step, long, rad] = kind === 'rifle' ? [0.0148, 0.073, 0.0068] : [0.0232, 0.07, 0.0112], n = Math.floor(w / step), ranks = Math.floor(d / (long + 0.002)), gap = d / ranks;
+  if (kind === 'rifle' || kind === 'sniper' || kind === 'shotgun') {
+    const [step, long, rad] = kind === 'rifle' ? [0.0112, 0.057, 0.005] : kind === 'sniper' ? [0.0148, 0.073, 0.0068] : [0.0232, 0.07, 0.0112], n = Math.floor(w / step), ranks = Math.floor(d / (long + 0.002)), gap = d / ranks;
     // Side by side in ranks, head to tail, with a second layer that has begun to go
     const top = Array.from({ length: ranks }, () => Array.from({ length: n - 1 }, () => r() > 0.24)), seen = (k, i) => !top[k][i] || !top[k][i - 1]; // those right underneath are left out
     for (let layer = 0; layer < 2; layer++) for (let k = 0; k < ranks; k++) for (let i = 0; i < n - layer; i++) { if (layer ? !top[k][i] : !seen(k, i)) continue; const s = (k + layer) & 1 ? 1 : -1, x = x0 + (w - n * step) / 2 + step * (i + 0.5 + layer / 2), z = -d / 2 + gap * (k + 0.5) - (s * long) / 2; add(ROUND[kind](), x + jit(0.0012), y + rad + layer * rad * 1.68, z + jit(0.003), (s * PI) / 2, jit(layer ? 0.12 : 0.04), 0); }
@@ -172,7 +174,7 @@ export function buildAmmo({ place, groundAt, world, debris, moved }) {
       const k = Math.cbrt(power);
       for (const b of list) {
         if (b.out) continue; c.copy(b.p).sub(p); const far = Math.max(0, c.length() - b.half.x); if (far > 3.2 * k) continue;
-        if (far > 0.5 && hit?.solid !== b.solid) { const n = c.length(), w = world.ray(p, d.copy(c).multiplyScalar(1 / n), n - b.half.x); if (w && w.s !== b.solid && !w.s.ammo && !w.s.barrel) continue; } // a wall in between
+        if (far > 0.5 && hit?.solid !== b.solid) { const n = c.length(), w = world.ray(p, d.copy(c).multiplyScalar(1 / n), n - b.half.x, true); if (w && w.s !== b.solid && !w.s.ammo && !w.s.barrel) continue; } // a wall in between
         const push = (1 - far / (3.2 * k)) * k; if (push < 0.12) continue; c.setY(0); if (c.lengthSq() < 1e-4) c.set(rnd(), 0, rnd()); c.normalize(); d.crossVectors(UP, c).multiplyScalar(push * R1(3, 7)).add(V(0, rnd(3), 0)); topple(b, c.clone().multiplyScalar(push * R1(2.6, 4.2)).setY(push * R1(2.2, 4)), d.clone());
       }
     },

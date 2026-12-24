@@ -1,4 +1,4 @@
-// The flash off somebody's scope when it swings your way: what gives a sharpshooter away.
+// The flash off somebody's scope as he lines up on you: one small wink, the only warning a sharpshooter gives.
 import * as THREE from 'three';
 import { DAY } from '../kit/light.js';
 
@@ -17,8 +17,8 @@ export function createGlint() {
     update(inst, camera, dt, sure = 1) {
       t += dt; const s = inst?.scope?.() ?? null; let want = 0, far = 0;
       if (s) { to.copy(camera.position).sub(s.pos); far = to.length(); to.divideScalar(far || 1); want = THREE.MathUtils.smoothstep(s.dir.dot(to), 0.985, 0.9994) * sure * THREE.MathUtils.smoothstep(far, 7, 16); object.position.copy(s.pos).addScaledVector(to, 0.12); }
-      k += (want - k) * (1 - Math.exp(-dt * (want > k ? 5 : 11))); object.visible = k > 0.02; if (!object.visible) return;
-      const shimmer = 0.8 + 0.2 * Math.sin(t * 5.3) * Math.sin(t * 3.1 + 1); material.opacity = Math.min(1, k * 1.15) * shimmer; material.color.setScalar(3 + 40 * Math.min(0.5, DAY.sky.value.g)); /* it has to outshine the sky behind him */ object.scale.setScalar(THREE.MathUtils.clamp(far * 0.07, 1, 4.6) * (0.55 + 0.45 * k * shimmer) * (camera.fov / 60));
+      k += (want - k) * (1 - Math.exp(-dt * (want > k ? 12 : 16))); object.visible = k > 0.02; if (!object.visible) return;
+      const shimmer = 0.8 + 0.2 * Math.sin(t * 5.3) * Math.sin(t * 3.1 + 1); material.opacity = Math.min(1, k * 1.15) * shimmer; material.color.setScalar(3 + 24 * Math.min(0.5, DAY.sky.value.g)); /* it has to outshine the sky behind him */ object.scale.setScalar(THREE.MathUtils.clamp(far * 0.026, 0.45, 1.7) * (0.55 + 0.45 * k * shimmer) * (camera.fov / 60));
     },
     dispose() { object.removeFromParent(); material.dispose(); },
   };

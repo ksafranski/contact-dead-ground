@@ -53,7 +53,7 @@ function bite(g, toward, r, above) {
 }
 
 /**
- * mesh: the BatchedMesh they are drawn in, with room for CARVED more shapes and PIECES more stones. each: the boulders { n, m, at, size, v, fine, plain, now, solid }.
+ * mesh: the BatchedMesh they are drawn in, with room for CARVED more shapes and PIECES more stones. each: the boulders { n, m, at, size, v, fine, mid, plain, now, solid }.
  * shapes[v]: every kind in full. pieces: shapes for what breaks off, already in the mesh as `ids`. changed(at, r): called when something there has come loose or come to rest.
  * soon(f): runs f in one of the next few frames, one at a time, so that no single frame has all the work.
  */
@@ -83,8 +83,8 @@ export function createRubble({ mesh, each, shapes, pieces, ids, world, debris, c
   const back = new THREE.Matrix4();
   function carve(s, p, wide) {
     const id = s.slot ?? spare.pop(); if (id === undefined) return false;
-    s.slot = id; s.fine0 ??= [s.fine, s.plain, s.solid];
-    soon(() => { if (s.slot !== id) return; s.shape ??= shapes[s.v].clone(); bite(s.shape, V().copy(p).applyMatrix4(back.copy(s.m).invert()), clamp(wide / s.size, 0.12, 0.5), (x, y, z) => { const w = O.set(x, y, z).applyMatrix4(s.m); return w.y - world.ground(w.x, w.z); }); O.set(0, 0, 0); s.shape.boundingSphere = s.shape.boundingBox = null; mesh.setGeometryAt(id, s.shape); s.fine = s.plain = id; swap(s, id); });
+    s.slot = id; s.fine0 ??= [s.fine, s.mid, s.plain, s.solid];
+    soon(() => { if (s.slot !== id) return; s.shape ??= shapes[s.v].clone(); bite(s.shape, V().copy(p).applyMatrix4(back.copy(s.m).invert()), clamp(wide / s.size, 0.12, 0.5), (x, y, z) => { const w = O.set(x, y, z).applyMatrix4(s.m); return w.y - world.ground(w.x, w.z); }); O.set(0, 0, 0); s.shape.boundingSphere = s.shape.boundingBox = null; mesh.setGeometryAt(id, s.shape); s.fine = s.mid = s.plain = id; swap(s, id); });
     soon(() => { if (s.slot !== id || !s.shape) return; if (s.solid) { world.remove(s.solid); fx?.gone(s.solid); } s.solid = world.add(rockSolid(s.shape, s.m, s.size > 0.7 ? 34 : 22)); changed(s.at, s.size + 0.5); }); return true;
   }
   const count = (k) => Math.floor(k + Math.random());
@@ -100,7 +100,7 @@ export function createRubble({ mesh, each, shapes, pieces, ids, world, debris, c
   return {
     set fx(f) { fx = f; }, /** How many boulders have gone to pieces. */ get broken() { return each.filter((s) => s.gone && s.size >= LEAST).length; },
     /** A plainer shape for those that look small from here. */
-    refine(eye) { for (const s of each) swap(s, s.at.distanceTo(eye) > 16 + s.size * 26 ? s.plain : s.fine); },
+    refine(eye) { for (const s of each) { const d = s.at.distanceTo(eye); swap(s, d > 16 + s.size * 26 ? s.plain : d > 4 + s.size * 4 ? s.mid : s.fine); } },
     /** Throws the smaller stones out of a place, and says where each was. */
     scatter: (x, z, r) => each.filter((s) => !s.gone && s.size < LEAST && Math.hypot(s.at.x - x, s.at.z - z) < r).map((s) => { lift(s, true); return { at: s.at, size: s.size }; }),
     /** An explosion at p. Returns what has gone or changed: [{ at, size, gone }]. */
@@ -133,7 +133,7 @@ export function createRubble({ mesh, each, shapes, pieces, ids, world, debris, c
     settle() {
       for (const b of bits) if (b.used) hide(b);
       for (const s of each) {
-        if (s.fine0) { if (!s.gone && s.solid) world.remove(s.solid); [s.fine, s.plain, s.solid] = s.fine0; if (s.slot !== null) spare.push(s.slot); s.shape?.dispose(); s.shape = s.slot = s.fine0 = null; swap(s, s.fine); if (!s.gone && s.solid) world.add(s.solid); }
+        if (s.fine0) { if (!s.gone && s.solid) world.remove(s.solid); [s.fine, s.mid, s.plain, s.solid] = s.fine0; if (s.slot !== null) spare.push(s.slot); s.shape?.dispose(); s.shape = s.slot = s.fine0 = null; swap(s, s.fine); if (!s.gone && s.solid) world.add(s.solid); }
         s.worn = 0; if (s.gone) lift(s, false);
       }
     },

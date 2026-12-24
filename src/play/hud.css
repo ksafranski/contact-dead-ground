@@ -4,11 +4,24 @@
 #sight b, #sight::before { content: ''; position: absolute; background: currentColor; box-shadow: 0 0 2px rgb(0 0 0 / .8); }
 #sight::before { width: 3px; height: 3px; left: -1.5px; top: -1.5px; border-radius: 50%; }
 #sight b { width: 2px; height: 9px; left: -1px; top: -4.5px; }
+/* Four ticks round a dot, --gap from it. Each gun has its own (data-gun), further down */
 #sight b:nth-of-type(1) { transform: translateY(calc(-1 * var(--gap) - 4.5px)); } #sight b:nth-of-type(2) { transform: translateY(calc(var(--gap) + 4.5px)); }
 #sight b:nth-of-type(3) { transform: rotate(90deg) translateY(calc(-1 * var(--gap) - 4.5px)); } #sight b:nth-of-type(4) { transform: rotate(90deg) translateY(calc(var(--gap) + 4.5px)); }
-#sight.wait b { opacity: .45; }
 #sight.foe { color: #ff7a4d; }
-#sight.hit b { height: 13px; background: #fff; }
+#sight.hit { color: #fff; }
+/* Assault rifle: open at the top, with longer lines. Along the rail sights there is only the dot, on the post */
+#sight[data-gun=rifle] b { height: 12px; top: -6px; opacity: calc(1 - var(--up, 0) * 1.4); } #sight[data-gun=rifle] b:nth-of-type(1) { display: none; }
+#sight[data-gun=rifle] b:nth-of-type(2) { transform: translateY(calc(var(--gap) + 6px)); } #sight[data-gun=rifle] b:nth-of-type(3) { transform: rotate(90deg) translateY(calc(-1 * var(--gap) - 6px)); } #sight[data-gun=rifle] b:nth-of-type(4) { transform: rotate(90deg) translateY(calc(var(--gap) + 6px)); }
+/* Shotgun: a ring the shot falls within */
+#sight[data-gun=shotgun] b { width: calc(2 * var(--gap)); height: calc(2 * var(--gap)); left: calc(-1 * var(--gap)); top: calc(-1 * var(--gap)); box-sizing: border-box; background: none; box-shadow: none; border: 2px solid transparent; border-top-color: currentColor; border-radius: 50%; filter: drop-shadow(0 0 1px rgb(0 0 0 / .8)); }
+#sight[data-gun=shotgun] b:nth-of-type(1) { transform: none; } #sight[data-gun=shotgun] b:nth-of-type(2) { transform: rotate(180deg); } #sight[data-gun=shotgun] b:nth-of-type(3) { transform: rotate(-90deg); } #sight[data-gun=shotgun] b:nth-of-type(4) { transform: rotate(90deg); }
+/* Sniper rifle, from the hip: long hairlines a good way out, and no dot to go by */
+#sight[data-gun=sniper] b { width: 1.5px; height: 24px; left: -.75px; top: -12px; }
+#sight[data-gun=sniper] b:nth-of-type(1) { transform: translateY(calc(-1 * var(--gap) - 12px)); } #sight[data-gun=sniper] b:nth-of-type(2) { transform: translateY(calc(var(--gap) + 12px)); } #sight[data-gun=sniper] b:nth-of-type(3) { transform: rotate(90deg) translateY(calc(-1 * var(--gap) - 12px)); } #sight[data-gun=sniper] b:nth-of-type(4) { transform: rotate(90deg) translateY(calc(var(--gap) + 12px)); }
+#sight[data-gun=sniper]::before { opacity: .45; }
+/* Launcher: a line to either side, and a ladder below for the drop */
+#sight[data-gun=launcher] b { width: 14px; height: 2px; top: -1px; } #sight[data-gun=launcher] b:nth-of-type(1) { left: -7px; transform: translateY(calc(var(--gap) + 7px)); } #sight[data-gun=launcher] b:nth-of-type(2) { left: -4px; width: 8px; transform: translateY(calc(var(--gap) + 15px)); }
+#sight[data-gun=launcher] b:nth-of-type(3) { left: -7px; transform: translateX(calc(-1 * var(--gap) - 16px)); } #sight[data-gun=launcher] b:nth-of-type(4) { left: -7px; transform: translateX(calc(var(--gap) + 16px)); }
 #sight span { position: absolute; top: 34px; left: 0; transform: translateX(-50%); z-index: 0; --out: -16px -60px; color: #d9ffe6; font: 14px/1.2 Visor, sans-serif; letter-spacing: .05em; text-shadow: 0 0 3px rgb(2 16 8 / .8), 0 1px 1px rgb(2 16 8 / .55); white-space: nowrap; }
 body.aiming #sight span { display: none; }
 #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 140px 30px rgb(150 24 12 / .75); }
@@ -47,7 +60,7 @@ body.play.aiming { cursor: none; }
 
 #arms { --shade: .54; --out: -40px -64px; position: absolute; right: calc(var(--edge) + .8vw); bottom: calc(var(--foot) + 4px); z-index: 0; }
 #arms ol { list-style: none; margin: 0; padding: 0; }
-#arms li { display: grid; grid-template-columns: 78px 82px 34px; align-items: center; gap: 12px; height: 33px; } #arms li:not(.on) > * { opacity: .78; }
+#arms li { display: grid; grid-template-columns: 78px 82px 46px; align-items: center; gap: 12px; height: 33px; } #arms li:not(.on) > * { opacity: .78; }
 #arms .gun { width: 82px; height: 23px; fill: currentColor; } #arms li b { font-size: 16px; line-height: 24px; height: 24px; text-align: right; contain: strict; }
 #arms li .cells { order: -1; visibility: hidden; } #arms li.on .cells { visibility: visible; }
 #arms li.on { height: 40px; color: var(--pale); } #arms li.on b { font-size: 23px; } #arms li.on .cells { color: var(--lit); height: 11px; transform: skewX(-18deg); }
@@ -60,18 +73,19 @@ body.play.aiming { cursor: none; }
 #order p { display: flex; gap: 4px; margin: 0; } #order p i { width: 20px; height: 5px; background: var(--bad); transform: skewX(-18deg); } #order p i[hidden] { display: none; } #hud #along { --n: 24; width: 236px; height: 9px; transform: skewX(-18deg); color: var(--low); } #order i.gone { background: rgb(141 255 176 / .24); }
 .goal { position: absolute; left: 0; top: 0; width: 0; height: 0; } .goal b { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border: 2px solid var(--low); transform: rotate(45deg); box-shadow: 0 0 2px rgb(2 16 8 / .8), inset 0 0 2px rgb(2 16 8 / .8); }
 #hud .goal output { position: absolute; bottom: 14px; left: 0; transform: translateX(-50%); font-size: 15px; line-height: 1; color: var(--low); white-space: nowrap; }
+#frag { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; color: var(--bad); } #frag svg { position: absolute; left: -11px; top: -15px; width: 22px; height: 30px; fill: currentColor; }
 #struck { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
 #struck::before { content: ''; position: absolute; left: -110px; top: -110px; width: 220px; height: 220px; border-radius: 50%; border: 7px solid transparent; border-top-color: #ff5a36; }
 #hud .note { --out: -16px -60px; position: absolute; left: 50%; transform: translateX(-50%); z-index: 0; min-height: 0; margin: 0; font-size: 17px; line-height: 28px; color: var(--pale); white-space: nowrap; } #cheer { top: 55%; color: var(--low) !important; } #hint { top: 61%; } #take { top: 67%; }
 #take b { display: inline-block; min-width: 28px; margin-right: 12px; padding: 0 5px; box-shadow: inset 0 0 0 1.5px var(--lit); color: var(--lit); text-align: center; }
-/* Through the rifle's scope: a round picture, black outside it. Under the helmet and its display */
+/* Through the sniper rifle's scope: a round picture, black outside it. Under the helmet and its display */
 #scope { position: fixed; left: 50%; top: 50%; width: 84vh; height: 84vh; border-radius: 50%; pointer-events: none; transform: translate(-50%, -50%); will-change: transform; box-shadow: 0 0 0 200vmax #060605, inset 0 0 5vh 1.6vh #060605; background: radial-gradient(circle, transparent 52%, rgb(6 8 10 / .2) 61%, rgb(6 6 5 / .75) 68.5%, #060605 70.6%); }
 #scope[hidden] { display: none; }
 #scope::after { content: ''; position: absolute; inset: -4px; border: 9px solid #060605; border-radius: 50%; }
 #scope svg { width: 100%; height: 100%; display: block; }
 #scope .dot { fill: #e0521c; } #scope.foe .dot { fill: #ff7a4d; stroke: #ff7a4d; stroke-width: 5; stroke-opacity: .45; }
 #scope output { position: absolute; left: 58%; top: 57%; color: #8dffb0; font: 18px/1 Visor, sans-serif; letter-spacing: .05em; text-shadow: 0 0 3px rgb(2 16 8 / .95); }
-#sight.low b { opacity: 0; } #sight.low::before { opacity: .5; }
+#sight.wait[class] b { opacity: .45; } #sight.low[class] b { opacity: 0; } #sight.low::before { opacity: .5; }
 @media (min-width: 1700px) and (min-height: 900px) { #vitals { transform: translateX(-50%) scale(1.22); } #order { transform: scale(1.15); transform-origin: left top; } #map { transform: scale(1.2); transform-origin: left bottom; } #arms { transform: scale(1.2); transform-origin: right bottom; } #hud .note { font-size: 20px; } }
 @media (max-width: 1000px) { #vitals { transform: translateX(-50%) scale(.85); } #order { top: calc(max(20px, 8vh) + 92px); } }
 @media (max-width: 819px) { #map { transform: scale(.7); transform-origin: left bottom; } #arms { transform: scale(.76); transform-origin: right bottom; } #vitals { transform: translateX(-50%) scale(.72); } }

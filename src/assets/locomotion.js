@@ -23,6 +23,7 @@ export function createGait(root, cfg, { groundAt, collide, ledge = () => null, h
   const want = new THREE.Vector2(), vel = new THREE.Vector2(); // x, z in world space
   const foot = (offset) => ({ offset, x: 0, z: 0, yaw: 0, lift: 0, pitch: 0, swinging: false, from: null });
   const g = { feet: { L: foot(0), R: foot(0.5) }, facing: 'turn', watch: null, close: false, // close: never more than half a radian behind what he is watching
+    tuck: 0, // how far an ordinary man is folded up in the middle of a jump, 0 to 1
     duck: 0, ducked: 0, haste: 1, // duck: how low to keep, 0 (upright) to 1 (down on one knee); ducked: how low he is now. haste: how much quicker than usual he turns
     heading: 0, legYaw: 0, phase: 0.5, duty: 0.6, omega: 0, twist: 0, slope: 0, grade: 0, cross: 0, short: 0, give: 0, speed: 0, move: 0, run: 0, rear: 0, dir: new THREE.Vector2(0, 1), lean: 0, low: 0, max: cfg.max,
     // Jumping: crouch lowers the hips (m), arms swings them back (-) or up (+), hop fades the pose in, air mutes the stride
@@ -45,7 +46,7 @@ export function createGait(root, cfg, { groundAt, collide, ledge = () => null, h
   g.vel = vel;
   g.go = (x, z) => { want.set(x, z).clampLength(0, cfg.max); };
   g.jump = (power = 1) => { queued = 0.15; spring = power; }; // remembered briefly, so pressing just before landing still counts. power: how hard he pushes off
-  g.reset = () => { queued = rise = even = 0; prep = fly = stood = g.lastJump = g.climb = g.ledge = null; g.airborne = false; sink = whip = g.low = g.short = g.give = g.grade = g.cross = g.slope = g.crouch = g.arms = g.hop = g.air = g.duck = g.ducked = dive = 0; g.haste = 1; want.set(0, 0); vel.set(0, 0); g.heading = g.omega = g.twist = g.legYaw = g.speed = g.move = g.run = g.rear = g.lean = g.tilt.x = g.tilt.z = tipping.x = tipping.z = 0; g.watch = null; root.position.set(0, 0, 0); };
+  g.reset = () => { queued = rise = even = 0; prep = fly = stood = g.lastJump = g.climb = g.ledge = null; g.airborne = false; sink = whip = g.low = g.short = g.give = g.grade = g.cross = g.slope = g.crouch = g.arms = g.hop = g.air = g.tuck = g.duck = g.ducked = dive = 0; g.haste = 1; want.set(0, 0); vel.set(0, 0); g.heading = g.omega = g.twist = g.legYaw = g.speed = g.move = g.run = g.rear = g.lean = g.tilt.x = g.tilt.z = tipping.x = tipping.z = 0; g.watch = null; root.position.set(0, 0, 0); };
 
   g.step = (dt, homes, snap) => {
     // Velocity and heading
@@ -85,7 +86,7 @@ export function createGait(root, cfg, { groundAt, collide, ledge = () => null, h
     const most = fly ? 0 : (N ? cfg.accel * g.haste * (slower ? 1.35 : 1 - 0.5 * vel.length() / cfg.max) + Math.min(bend, 2.5) : cfg.accel * (slower ? 1.5 : 1) + bend) * dt;
     vel.add(goalVel.sub(vel).clampLength(0, most));
     if (dt > 0) {
-      const x0 = root.position.x, z0 = root.position.z, [x, z] = collide(x0 + vel.x * dt, z0 + vel.y * dt, cfg.radius, root.position.y);
+      const x0 = root.position.x, z0 = root.position.z, [x, z] = collide(x0 + vel.x * dt, z0 + vel.y * dt, cfg.radius + (cfg.human ? 0.22 * Math.max(0, g.ducked - 0.4) : 0), root.position.y); // down on one knee, he has the other out in front of him
       // Ease out of a rock rather than snap, for landing on the edge of one
       const out = Math.hypot(x - x0, z - z0), k = out > 0 ? Math.min(1, ((vel.length() + 3) * dt) / out) : 1;
       root.position.x = x0 + (x - x0) * k; root.position.z = z0 + (z - z0) * k;
@@ -247,6 +248,7 @@ export function createGait(root, cfg, { groundAt, collide, ledge = () => null, h
     // The arms swing through on a spring, so they gather speed and slow down instead of snapping up
     const to = prep && !prep.push ? -0.7 * (1 - 0.5 * g.run) : prep || (fly && fly.vy > -0.5) ? 0.85 * (1 - 0.6 * g.run) : fly ? 0.35 * (1 - 0.3 * g.run) : 0;
     whip += ((to - g.arms) * 170 - whip * 22) * dt; g.arms += whip * dt;
+    if (N) ease('tuck', fly ? Math.sin(Math.PI * Math.min(1, (fly.u ?? 0) * 1.15)) : 0, 12);
     ease('hop', prep || fly ? 1 : 0, prep ? 20 : 8); ease('air', fly ? 1 : 0, 12);
     return landed;
   }
@@ -300,6 +302,18 @@ export function createGait(root, cfg, { groundAt, collide, ledge = () => null, h
     g.climb = null; stood = c.to.y; rise = even = 0; g.phase = 0.5; vel.set(Math.sin(c.way), Math.cos(c.way)).multiplyScalar(want.length() > 0.3 ? 0.8 : 0);
   }
 
+  /**
+   * An ordinary man's feet in a jump, at times from take-off (0) to landing (1): [time, how far ahead of him, how high, how far the heel is up]. m, r: how much of a walk and of a run he took off at.
+   * The leading knee drives up and the leg opens out in front to land on; the other kicks off, folds up behind him and swings through under him, on its way to the next step.
+   */
+  const LEAP = (first, m, r) => (first
+    ? [[0.32, 0.06 + 0.1 * m + 0.14 * r, 0.3 + 0.16 * r, 0.1], [0.66, 0.09 + 0.17 * m + 0.26 * r, 0.2 + 0.06 * r, -0.12 - 0.12 * r], [1, 0.07 + 0.12 * m + 0.19 * r, 0, -0.06 - 0.1 * m]]
+    : [[0.2, -0.05 - 0.2 * m - 0.27 * r, 0.12 + 0.1 * r, 0.5 + 0.6 * r], [0.48, -0.07 - 0.16 * m - 0.2 * r, 0.25 + 0.24 * r, 0.45 + 0.8 * r], [0.78, -0.05 - 0.04 * m - 0.02 * r, 0.22 + 0.22 * r, 0.25 + 0.45 * r], [1, -0.03 - 0.04 * m + 0.05 * r, 0.02 + 0.2 * r, 0.1 + 0.25 * r]]);
+  /** Where a smooth line through these is at time u. keys: [time, ...values]. */
+  function through(keys, u, i) {
+    let n = 0; while (n < keys.length - 2 && u > keys[n + 1][0]) n++; const a = keys[n], b = keys[n + 1], h = b[0] - a[0], s = clamp((u - a[0]) / h), slope = (j) => { const p = keys[Math.max(0, j - 1)], q = keys[Math.min(keys.length - 1, j + 1)]; return ((q[i] - p[i]) / (q[0] - p[0])) * h; };
+    const s2 = s * s, s3 = s2 * s; return (2 * s3 - 3 * s2 + 1) * a[i] + (s3 - 2 * s2 + s) * slope(n) + (3 * s2 - 2 * s3) * b[i] + (s3 - s2) * slope(n + 1);
+  }
   /** Feet in the air: trail the pushing leg, tuck, and keep easing forward all the way, reaching for the ground in time to meet it. */
   function flight(dt, homes) {
     const p = root.position, a = g.heading + g.legYaw, c = Math.cos(a), s = Math.sin(a), toward = (was, to, rate) => was + clamp(to - was, -rate * dt, rate * dt);
@@ -314,8 +328,14 @@ export function createGait(root, cfg, { groundAt, collide, ledge = () => null, h
     if (vel.length() > 0.3 || fly.way === undefined) fly.way = g.move ? wrap(Math.atan2(vel.x, vel.y) - a) : 0;
     fly.dir = fly.dir === undefined ? fly.way : fly.dir + clamp(wrap(fly.way - fly.dir), -4 * dt, 4 * dt);
     const dx = Math.sin(fly.dir), dz = Math.cos(fly.dir), roll = dz > 0 ? 1 : 0.35;
+    if (N) fly.u = Math.max(fly.u ?? 0, toward(fly.u ?? 0, fly.t / (fly.t + Math.max(left, 0.001)), 3.2));
     for (const [k, f] of Object.entries(g.feet)) {
       const h = homes[k], first = k === fly.lead, from = fly.from[k];
+      if (N) {
+        const small = clamp((fly.t + left) / 0.5, 0.4, 1), ahead = (from.x - h.x) * dx + (from.z - h.z) * dz, keys = [[0, ahead, from.y, from.pitch], ...LEAP(first, m, r).map(([t, x, y, tip]) => [t, x * small * cfg.step, y * small * cfg.step, tip])], along = through(keys, fly.u, 1), aside = 1 - leave;
+        const x = h.x + dx * along + (from.x - h.x - dx * ahead) * aside, z = h.z + dz * along + (from.z - h.z - dz * ahead) * aside; f.x = p.x + c * x + s * z; f.z = p.z - s * x + c * z; f.yaw = a + from.yaw + wrap(h.yaw - from.yaw) * leave;
+        const below = Math.max(under(f.x, f.z), here - 0.5), end = keys.at(-1)[2], y = lerp(through(keys, fly.u, 2), end + below - here, land); f.lift = Math.max(0, p.y + y - under(f.x, f.z)); f.pitch = through(keys, fly.u, 3) * lerp(1, roll, leave); f.swinging = false; f.carry = null; continue;
+      }
       const up = first ? [0.02 + 0.1 * m + 0.1 * r, 0.17 + 0.13 * r, -0.05 - 0.1 * r] : [-0.08 - 0.19 * m - 0.23 * r, 0.15 + 0.19 * r, 0.4 + 0.6 * r];
       const down = first ? [0.07 + 0.1 * m + 0.15 * r, 0, -0.12 * m] : [0.04 - 0.18 * m - 0.22 * r, 0.17 * r, 0.15 * m + 0.7 * r];
       const mix = (i, start) => lerp(lerp(start, up[i], leave), down[i], reach);

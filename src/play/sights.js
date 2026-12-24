@@ -1,4 +1,4 @@
-// How he looks at things: through his own eyes or from behind him, closer when he steadies his aim, and through the glass when it is the rifle.
+// How he looks at things: through his own eyes or from behind him, closer when he steadies his aim, and through the glass when it is the sniper rifle.
 import * as THREE from 'three';
 
 const GLASS = 12; // what the scope shows, degrees top to bottom
@@ -7,10 +7,10 @@ const GLASS = 12; // what the scope shows, degrees top to bottom
  * relax(): the controller should forget it was asked to steady. still: the lens when nobody is being followed, degrees.
  */
 export function createSights({ camera, chase, inst, may, first, alive, relax = () => {}, still = 36 }) {
-  let zooming = false, zoom = 0, scope = 0, drift = 0; // zoom: how far he has steadied his aim, 0 to 1. scope: how far he is into the rifle's scope. drift: his breathing, which moves the scope a little
+  let zooming = false, zoom = 0, scope = 0, drift = 0; // zoom: how far he has steadied his aim, 0 to 1. scope: how far he is into the sniper rifle's scope. drift: his breathing, which moves the scope a little
   let gripped = null, slamming = false; // the gun he had, or was reaching for, a moment ago; and whether he was hitting somebody with it
-  /** The rifle is in his hands, so steadying the aim brings the scope up, from third person as well. */
-  const scoped = () => inst()?.weapon === 'rifle' && !inst().changing;
+  /** The sniper rifle is in his hands, so steadying the aim brings the scope up, from third person as well. */
+  const scoped = () => inst()?.weapon === 'sniper' && !inst().changing;
   const seeing = () => may() && (first() || ((zooming || scope > 0.02) && scoped())) && !!inst()?.gait && alive();
   const fov = () => (inst()?.view ? THREE.MathUtils.lerp(64 - 22 * zoom, GLASS, scope) : chase.on ? 48 - 14 * zoom : still);
   return {

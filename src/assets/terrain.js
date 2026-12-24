@@ -108,6 +108,8 @@ export function buildTerrain({ groundAt, dirtAt, course, mid: MID }, trees = [])
   Object.assign(mat.defines, { SHADOW_OFF: '-.6', SHADOW_OFF_FAR: '.25' }); // shadows start right where a thing meets the ground (kit/light.js). Below nothing: looked up a little under the surface, or light shows in a line along the foot of a stone
   // In squares, each drawn coarser the farther off it is. Edges keep every point, so squares of different fineness always meet
   const mesh = new THREE.Group(), tiles = [], all = []; mesh.name = 'terrain';
+  // It casts into the sharp map as well, or a shadow would go in at the top of a hill and come out again at the foot of it. Let down by SUNK m, so that no bump in it shades the next
+  const SUNK = 0.25, sunk = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking }); sunk.customProgramCacheKey = () => 'sunk'; sunk.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed.y -= ${SUNK};`); };
   for (let tj = 0; tj < S - 1; tj += TILE) for (let ti = 0; ti < S - 1; ti += TILE) {
     const box = new THREE.Box3(), p = new THREE.Vector3(); for (let j = tj; j <= tj + TILE; j += 2) for (let i = ti; i <= ti + TILE; i += 2) box.expandByPoint(p.fromArray(pos, (i + j * S) * 3));
     const ball = box.getBoundingSphere(new THREE.Sphere()), levels = STEPS.map((step) => {
@@ -120,7 +122,7 @@ export function buildTerrain({ groundAt, dirtAt, course, mid: MID }, trees = [])
       }
       const g = shape(idx); g.boundingSphere = ball; if (step === 2) all.push(...idx); return g;
     });
-    const m = new THREE.Mesh(levels[0], mat); m.receiveShadow = true; m.renderOrder = 3; mesh.add(m); tiles.push({ m, levels, ball, whole: false, size: Math.max(AT[ti + TILE] - AT[ti], AT[tj + TILE] - AT[tj]) / TILE }); // drawn after everything standing on it, so ground that is covered costs nothing
+    const m = new THREE.Mesh(levels[0], mat); m.receiveShadow = m.castShadow = true; m.customDepthMaterial = sunk; m.renderOrder = 3; mesh.add(m); tiles.push({ m, levels, ball, whole: false, size: Math.max(AT[ti + TILE] - AT[ti], AT[tj + TILE] - AT[tj]) / TILE }); // drawn after everything standing on it, so ground that is covered costs nothing
   }
   /** What the hills cast their long shadows with. Let down a little where the cells are big (LOW of what they are bigger by), or with the sun low each one shades the next, in stripes. */
   const LOW = 0.3, cast = shape(all), low = pos.slice(); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) low[(i + j * S) * 3 + 1] -= LOW * (Math.max(AT[Math.min(i + 1, S - 1)] - AT[Math.min(i, S - 2)], AT[Math.min(j + 1, S - 1)] - AT[Math.min(j, S - 2)]) - CELL);

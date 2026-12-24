@@ -1,7 +1,8 @@
 // Hard-surface kit for weapons and gear: bevelled extrusions and turned (lathed) parts.
 // Every edge gets a real bevel plus a support loop, so wear shows up on the edges only.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lighter } from './slim.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const norm = (a) => { const l = Math.hypot(a[0], a[1]) || 1; return [a[0] / l, a[1] / l]; };
@@ -125,7 +126,10 @@ export function stroke(path, t) {
   return [...side(1), ...side(-1).reverse()];
 }
 
-/** Collects parts by material name, then merges each material into one mesh. */
+/** Worn by shapes that only cast shadows: the stage switches it on for the shadow pass alone. */
+export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ visible: false });
+
+/** Collects parts by material name, then merges each material into one shape. */
 export class Assembly {
   parts = {};
   add(material, geo, pos = [0, 0, 0], rot = [0, 0, 0]) {
@@ -133,16 +137,20 @@ export class Assembly {
     (this.parts[material] ||= []).push(geo);
     return this;
   }
-  build(materials) {
-    const group = new THREE.Group();
-    for (const [name, list] of Object.entries(this.parts)) {
-      const g = mergeGeometries(list);
-      g.setAttribute('aRest', g.attributes.position.clone());
-      const mesh = new THREE.Mesh(g, materials[name]);
-      if (!mesh.material) throw new Error(`No material "${name}"`);
-      mesh.name = name; mesh.castShadow = mesh.receiveShadow = true;
-      group.add(mesh);
-    }
-    return group;
+  /** { seen: [[material's name, shape]], cast: what all of it throws a shadow with, in one piece and without the fine detail }. To be used for any number of the same thing. */
+  shapes() {
+    const seen = Object.entries(this.parts).map(([name, list]) => { const g = mergeGeometries(list); g.setAttribute('aRest', g.attributes.position.clone()); return [name, g]; });
+    const bare = seen.map(([, g]) => { const b = new THREE.BufferGeometry(); b.setAttribute('position', g.attributes.position); b.setIndex(g.index); return b; }); if (!bare.length) return { seen, cast: null };
+    const all = mergeVertices(mergeGeometries(bare), 1e-5); all.computeVertexNormals(); const cast = lighter(all, 0.0012); cast.deleteAttribute('normal'); return { seen, cast };
   }
+}
+/** One of them, in these materials. */
+export function assemble({ seen, cast }, materials) {
+  const group = new THREE.Group();
+  for (const [name, g] of seen) {
+    if (!materials[name]) throw new Error(`No material "${name}"`);
+    const mesh = new THREE.Mesh(g, materials[name]); mesh.name = name; mesh.receiveShadow = true; group.add(mesh);
+  }
+  if (cast) { const mesh = new THREE.Mesh(cast, SHADOW_ONLY); mesh.name = 'shade'; mesh.castShadow = true; mesh.userData.fixed = true; group.add(mesh); }
+  return group;
 }

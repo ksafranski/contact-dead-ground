@@ -58,7 +58,7 @@ function cut(src, lo, hi, ends) {
  * people(): who may be underneath. changed(): called when something has started or stopped moving. press(spots): flattens the grass there, [[x, z, r]].
  */
 export function createTimber({ object, world, standing, bark, leaf, shade, raw, people, changed, press }) {
-  const logs = [], stumps = [], shaken = [], m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), O = new THREE.Matrix4().makeScale(0, 0, 0), a = V(), b = V(), c = V(), d = V(), q = new THREE.Quaternion(); let fx = null, left = 0, lying = null;
+  const logs = [], stumps = [], shaken = [], m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), O = new THREE.Matrix4().makeScale(0, 0, 0), a = V(), b = V(), c = V(), d = V(), q = new THREE.Quaternion(); let fx = null, left = 0, lying = null, version = 0;
   const shown = (mesh, parent) => { mesh.castShadow = mesh.receiveShadow = true; mesh.renderOrder = 1; mesh.matrixAutoUpdate = false; parent.add(mesh); return mesh; };
   /** Meshes for one part, all in the trunk's own measure. M: where the trunk stood. */
   function build(src, lo, hi, ends, M) {
@@ -66,7 +66,11 @@ export function createTimber({ object, world, standing, bark, leaf, shade, raw, 
     part.wood.setAttribute('aGrew', new THREE.Float32BufferAttribute(Array.from({ length: up.count }, (_, i) => (e[2] * up.getX(i) + e[6] * up.getY(i) + e[10] * up.getZ(i)) / Math.hypot(e[8], e[9], e[10])), 1)); const wood = shown(new THREE.Mesh(part.wood, bark[src.kind]), group); wood.matrix.copy(M);
     if (part.raw) shown(new THREE.Mesh(part.raw, raw), group).matrix.copy(M);
     // The crown keeps the place it grew in as its instance, which is what its color goes by; the group carries it from there
-    if (part.leaf) { const m = shown(new THREE.InstancedMesh(part.leaf, leaf[src.kind], 1), group); m.setMatrixAt(0, M); m.customDepthMaterial = shade[src.kind]; m.renderOrder = 1.5; m.matrix.identity(); }
+    if (part.leaf) {
+      const m = shown(new THREE.InstancedMesh(part.leaf, leaf[src.kind], 1), group); m.setMatrixAt(0, M); m.customDepthMaterial = shade[src.kind]; m.renderOrder = 1.5; m.matrix.identity();
+      // Which leaf is in front is settled first, as for the trees that stand (trees.js), or the ground and the sky behind would be painted over them
+      const first = shown(new THREE.InstancedMesh(part.leaf, leaf[src.kind].userData.first, 1), group); first.instanceMatrix = m.instanceMatrix; first.castShadow = first.receiveShadow = false; first.renderOrder = 1.4;
+    }
     object.add(group); return group;
   }
   const discard = (group) => { object.remove(group); group.traverse((m) => m.geometry?.dispose()); };
@@ -152,7 +156,7 @@ export function createTimber({ object, world, standing, bark, leaf, shade, raw, 
   }
   function fell(t, p, force) {
     const { src, stand, s, solid } = t, e = stand.elements, base = e[13], hc = clamp((p.y - base) / s < 0.3 ? R(0.45, 1) : (p.y - base) / s, 0.4, 2.1);
-    t.down = true; for (const m of t.group) { m.setMatrixAt(t.i, O); m.instanceMatrix.needsUpdate = true; } world.remove(solid); fx?.gone(solid);
+    version++; t.down = true; for (const m of t.group) { m.setMatrixAt(t.i, O); m.instanceMatrix.needsUpdate = true; } world.remove(solid); fx?.gone(solid);
     const at = src.line(hc).applyMatrix4(stand), top = base + hc * s, mesh = build(src, src.rings[0], hc, [null, 'new'], stand), rest = post(solid.x, solid.z, solid.r, solid.low, top, { wood: true, bend: solid.bend }); still(mesh, true); stumps.push({ mesh, solid: world.add(rest), t, at });
     let dx = at.x - p.x, dz = at.z - p.z; const far = Math.hypot(dx, dz); if (far < 0.05) { dx = rnd(); dz = rnd(); } const way = clearWay(at.x, at.z, Math.atan2(dz, dx) + rnd(0.3), (src.rings.at(-1) - hc) * s), go = V(Math.cos(way), 0, Math.sin(way));
     const l = addLog(src, hc, src.rings.at(-1), ['new', null], stand, new THREE.Matrix4(), s);
@@ -198,6 +202,8 @@ export function createTimber({ object, world, standing, bark, leaf, shade, raw, 
       const t = standing.find((o) => o.solid === solid && !o.down); if (!t) return; t.worn = (t.worn ?? 0) + damage / (650 * (solid.r / 0.2) ** 1.5);
       if (t.worn >= 1) { fell(t, point.clone().addScaledVector(dir, -1), 0.5); changed(); }
     },
+    /** Goes up when a tree has come down, or they are all put back. */
+    get version() { return version; },
     /** Lets go of any log within r of a place, in case what held it up has gone. */
     unsettle(p, r) { for (const l of logs) if (!l.moving && nearest(l, p).d < r) wake(l); },
     update(dt) {
@@ -212,7 +218,7 @@ export function createTimber({ object, world, standing, bark, leaf, shade, raw, 
     /** Every tree back on its feet. */
     reset() {
       for (const l of [...logs]) drop(l); for (const s of stumps) { world.remove(s.solid); discard(s.mesh); } stumps.length = 0; shaken.length = 0;
-      for (const t of standing) { t.worn = 0; if (t.down) { t.down = false; world.add(t.solid); } } for (const t of standing) for (const m of t.group) { m.getMatrixAt(t.i, m4); if (!m4.equals(t.stand)) { m.setMatrixAt(t.i, t.stand); m.instanceMatrix.needsUpdate = true; } }
+      for (const t of standing) { t.worn = 0; if (t.down) { version++; t.down = false; world.add(t.solid); } } for (const t of standing) for (const m of t.group) { m.getMatrixAt(t.i, m4); if (!m4.equals(t.stand)) { m.setMatrixAt(t.i, t.stand); m.instanceMatrix.needsUpdate = true; } }
       if (lying && !lying.whole) { lying.whole = lying.group.visible = true; for (const s of lying.solids) world.add(s); }
     },
   };

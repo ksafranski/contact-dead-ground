@@ -13,23 +13,28 @@ import { pieceGeometry } from './rubble.js';
  * every: seconds between shots. spread: radians. pellets, damage (each), range (m).
  * speed: grenades fly at this, m/s, and burst with `blast` damage out to `radius`. power: how much they break, 1 unless given.
  * casing: how far behind the muzzle spent cases come out, how long after the shot, and which kind (caseShape below). hip: extra spread when he is not looking along it.
+ * burst: how many go off for one pull, `every` seconds apart, with `pause` seconds before the next lot; each after the first strays by `climb` more, radians.
+ * sure: how far off it can be counted on, m, that is where two shots in three still land (for the shotgun, where two blasts are enough; for the launcher, as far as it will throw): [from the hip, with the sights up], or one number for both. Within that the marker turns red.
  * rounds: how many you set out with, and the most you can carry for it. found: how many are in one you take off a raider. The raiders themselves never run out.
  * pierce: goes through an arm and on into the man behind it. fast: how fast its round looks, m/s, 210 unless given.
  */
 export const GUNS = {
-  handgun: { rounds: 60, found: 20, every: 0.32, spread: 0.007, pellets: 1, damage: 24, range: 90, flash: 0.7, casing: { back: 0.13, wait: 0.03, kind: 0 } },
-  rifle: { rounds: 20, found: 5, every: 1.5, spread: 0.0008, hip: 0.013, pellets: 1, damage: 84, range: 260, pierce: true, fast: 430, flash: 1.05, casing: { back: 0.76, wait: 0.66, kind: 2 } },
-  shotgun: { rounds: 24, found: 8, every: 0.95, spread: 0.034, pellets: 9, damage: 11, range: 60, flash: 1.15, casing: { back: 0.5, wait: 0.42, kind: 1 } },
-  launcher: { rounds: 12, found: 8, every: 1.15, spread: 0.008, speed: 24, blast: 130, radius: 4.2, flash: 0.8 },
+  handgun: { rounds: 60, found: 20, every: 0.32, spread: 0.0045, hip: 0.0025, pellets: 1, damage: 24, range: 90, sure: [36, 52], flash: 0.7, casing: { back: 0.13, wait: 0.03, kind: 0 } },
+  rifle: { rounds: 180, found: 60, every: 0.075, burst: 3, pause: 0.27, climb: 0.0014, spread: 0.0022, hip: 0.0068, pellets: 1, damage: 17, range: 150, sure: [28, 75], fast: 300, flash: 0.75, casing: { back: 0.53, wait: 0.02, kind: 2, size: 0.72 } },
+  sniper: { rounds: 20, found: 10, every: 1.5, spread: 0.0008, hip: 0.013, pellets: 1, damage: 84, range: 260, sure: [20, 240], pierce: true, fast: 430, flash: 1.05, casing: { back: 0.76, wait: 0.66, kind: 2 } },
+  shotgun: { rounds: 24, found: 8, every: 0.95, spread: 0.034, pellets: 9, damage: 11, range: 60, sure: 17, flash: 1.15, casing: { back: 0.5, wait: 0.42, kind: 1 } },
+  launcher: { rounds: 12, found: 8, every: 1.15, spread: 0.008, speed: 24, blast: 130, radius: 4.8, sure: 38, flash: 0.8 },
 };
+/** How far off a gun can be counted on, m. steady: how far its sights are up, 0 to 1. */
+export const sureOf = (id, steady = 0) => { const s = GUNS[id]?.sure ?? 0; return s.length ? s[0] + (s[1] - s[0]) * steady : s; };
 /** A grenade thrown by hand. speed: slowest and fastest it leaves his hand, m/s, so how far he can throw it. fuse: seconds from then until it goes off. bounce: how much it springs back; slide: how much of its speed each knock leaves it. */
-export const HAND = { blast: 125, radius: 4.2, speed: [5, 13], fuse: 2.1, bounce: 0.3, slide: 0.7 };
+export const HAND = { blast: 125, radius: 4.8, speed: [5, 13], fuse: 2.1, bounce: 0.3, slide: 0.7 };
 const GRAVITY = 9.81, HEAD = 2.2, LIMB = 0.7, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 
 /** Extra elevation that drops a grenade on something d metres away. most: how high he will aim for that; HIGH is what the raiders do, who can't see where theirs land as well as you can. */
 export const HIGH = 0.93, lobFor = (gun, d, most = 0.65) => (GUNS[gun]?.speed ? 0.5 * Math.asin(clamp((GRAVITY * d) / GUNS[gun].speed ** 2, 0, most)) : 0);
 
-/** Spent cases. 0: brass for the handgun. 1: the shotgun's, red with a brass foot. 2: the rifle's, long and drawn in at the neck. */
+/** Spent cases. 0: brass for the handgun. 1: the shotgun's, red with a brass foot. 2: a rifle's, long and drawn in at the neck. */
 function caseShape(kind) {
   if (kind === 2) { const g = new THREE.LatheGeometry([[0, -0.031], [0.0062, -0.031], [0.0062, 0.0125], [0.0043, 0.0185], [0.0043, 0.031]].map(([x, y]) => new THREE.Vector2(x, y)), 10), c = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < c.length; i += 3) c.set([0.72, 0.5, 0.2], i); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; }
   const red = kind === 1, r = red ? 0.0105 : 0.0058, h = red ? 0.062 : 0.021, g = new THREE.CylinderGeometry(r, r, h, 10, red ? 4 : 1), p = g.attributes.position, c = new Float32Array(p.count * 3);
@@ -53,9 +58,9 @@ function sliverShape(seed) {
 
 /**
  * people(): everyone who can be hit: { inst, side, alive, hurt(damage, dir, by) }.
- * field(): the land they are on (assets/field.js), or null. groundAt as for characters. heard(p, by): somebody has blown up a barrel. shake(p, k): an explosion at p, k as strong as a grenade. sound: from createSound(), if it is to be heard.
+ * field(): the land they are on (assets/field.js), or null. groundAt as for characters. heard(p, by): somebody has blown up a barrel. struck(p, dir, by, who): a shot of somebody's has just hit something at p, or someone. shake(p, k): an explosion at p, k as strong as a grenade. sound: from createSound(), if it is to be heard.
  */
-export function createCombat({ renderer, groundAt, field = () => null, people, heard = () => {}, shake = () => {}, sound = null, random = Math.random }) {
+export function createCombat({ renderer, groundAt, field = () => null, people, heard = () => {}, struck = () => {}, shake = () => {}, sound = null, random = Math.random }) {
   const object = new THREE.Group(), world = () => field()?.world, hear = (name, at, how) => sound?.play(name, at, how); object.name = 'combat';
   const fx = createEffects(renderer); object.add(fx.object);
   // One lamp, always present: adding lights mid-game would rebuild every material
@@ -101,10 +106,10 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     fuel: (p, by) => { explode(p, { harm: 140, radius: 4.8, power: 1.5, by, fuel: true }); if (by) heard(p, by); }, flame: (p, v, size) => fx.flame(p, v, size), leak: (p, v, floor) => { fx.leak(p, v, floor); leak = 0.3; leakAt.copy(p); }, clang: (p, k) => { if (k > 0.06) hear('drum-knock', p, { vol: 0.2 + 0.8 * k }); if (k > 0.3) { fx.sparks(p, UP, 5 * k, 3.5); fx.dust(p, 0.3 * k + 0.1, [0.24, 0.19, 0.13]); } },
   };
 
-  /** First thing along a ray: ground, boulder or person. dir is a unit vector. */
-  function trace(from, dir, far, { skip = null, side = null, extra = 0, bodies = true } = {}) {
+  /** First thing along a ray: ground, boulder or person. dir is a unit vector. through: the thin stuff of a roof doesn't count. */
+  function trace(from, dir, far, { skip = null, side = null, extra = 0, bodies = true, through = false } = {}) {
     let t = far, what = null, who = null, part = null, deep = null, solid = null; const normal = V(0, 1, 0);
-    const w = world()?.ray(from, dir, t); if (w) { t = w.t; what = 'rock'; solid = w.s; normal.set(w.nx, w.ny, w.nz); }
+    const w = world()?.ray(from, dir, t, through); if (w) { t = w.t; what = 'rock'; solid = w.s; normal.set(w.nx, w.ny, w.nz); }
     if (bodies) for (const m of people()) {
       if (m === skip || !m.alive || m.side === side) continue;
       const h = m.inst.hit(from, dir, t, extra); if (h) { t = h.t; what = 'body'; who = m; part = h.part; deep = h.deep; solid = null; normal.copy(dir).negate(); }
@@ -117,7 +122,7 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     }
     return { t, what, who, part, deep, solid, normal, point: from.clone().addScaledVector(dir, t) };
   }
-  const clear = (a, b, skip) => { const d = b.clone().sub(a), n = d.length(); return !trace(a, d.multiplyScalar(1 / n), n - 0.3, { skip, bodies: false }).what; };
+  const clear = (a, b, skip, through = false) => { const d = b.clone().sub(a), n = d.length(); return !trace(a, d.multiplyScalar(1 / n), n - 0.3, { skip, bodies: false, through }).what; };
 
   /** Where a path that ends on the bed goes into the water, if it does. */
   function wetAt(from, dir, hit) {
@@ -128,6 +133,7 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
   function strike({ what, point, normal, solid, who, part }, dir, damage, thin, man) {
     const stone = solid?.stone, drum = solid?.barrel, kind = what === 'rock' ? (stone ? 'stone' : drum || solid.metal ? 'metal' : solid.wood ? 'wood' : 'rock') : what;
     if ((stone && !stone.solid) || (drum && drum.solid !== solid)) return; // already gone from under it
+    if (man) struck(point, dir, man, who ?? null);
     if (who?.side !== 'player') hear(HIT[kind] ?? 'hit-dirt', point, { vol: thin < 1 ? 0.75 : 1 }); // his own shield is heard instead
     if (drum) { const { barrels } = field(), at = barrels.face(drum, point, dir); if (at) ({ point, normal } = at); fx.strike(kind, point, normal, dir, { solid, thin }); return barrels.pierce(drum, point, normal, damage, man); }
     fx.strike(kind, point, normal, dir, { solid: stone ?? solid ?? null, thin, flesh: !!who && !(who.shield > 0), head: part === 'head', far: man?.inst.core().distanceTo(point) ?? 0 });
@@ -136,7 +142,7 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     if (stone) field().ruins.chip(stone, point, dir, damage); else if (solid?.board) field().boards.chip(solid.board, point, dir, damage); else if (kind === 'wood') field().timber.chop(solid, point, dir, damage);
   }
 
-  const HIT = { stone: 'hit-stone', rock: 'hit-stone', metal: 'hit-metal', wood: 'hit-wood', water: 'hit-water', body: 'hit-body' }, SHOT = { handgun: 'pistol', rifle: 'rifle', shotgun: 'shotgun', launcher: 'launcher' };
+  const HIT = { stone: 'hit-stone', rock: 'hit-stone', metal: 'hit-metal', wood: 'hit-wood', water: 'hit-water', body: 'hit-body' }, SHOT = { handgun: 'pistol', rifle: 'rifle', sniper: 'sniper', shotgun: 'shotgun', launcher: 'launcher' };
   /**
    * Fires whatever `man` is holding at a point. shaky: extra spread (radians). weak: damage multiplier.
    * The barrel has to be more or less on target already; this only takes out the last few degrees.
@@ -147,10 +153,12 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     to.normalize(); if (gun.speed) { const lob = lobFor(man.inst.weapon, Math.hypot(to.x, to.z) * far, mine ? undefined : HIGH), flat = Math.hypot(to.x, to.z) || 1e-6, a = Math.atan2(to.y, flat) + lob; to.set((to.x / flat) * Math.cos(a), Math.sin(a), (to.z / flat) * Math.cos(a)); }
     const off = dir.angleTo(to); if (off > 0.14 && far > 1.5) to.lerp(dir, 1 - 0.14 / off).normalize();
     const scatter = (n) => { const r = n * Math.sqrt(-2 * Math.log(1 - random() * 0.98)) * 0.75, a = random() * 6.283, x = V().crossVectors(to, UP).normalize(), y = V().crossVectors(x, to); return to.clone().addScaledVector(x, Math.cos(a) * r).addScaledVector(y, Math.sin(a) * r).normalize(); };
-    const from = mine ? null : pos; hear(SHOT[man.inst.weapon], from); if (gun.pellets > 1) hear('pump', from, { delay: 0.32 }); if (man.inst.weapon === 'rifle') hear('bolt', from, { delay: 0.4 }); if (gun.speed) hear('chamber', from, { delay: 0.16 });
+    const from = mine ? null : pos; hear(SHOT[man.inst.weapon], from); if (gun.pellets > 1) hear('pump', from, { delay: 0.32 }); if (man.inst.weapon === 'sniper') hear('bolt', from, { delay: 0.4 }); if (gun.speed) hear('chamber', from, { delay: 0.16 });
     let past = mine || !sound; // whether one has gone by his head already
-    const f = gun.flash; flashAt(pos.clone().addScaledVector(dir, 0.3), 10 * f, 38); fx.muzzle(pos, dir, f, haze);
-    if (gun.casing) { const side = V().crossVectors(dir, UP).normalize(); thrown.push({ wait: gun.casing.wait, kind: gun.casing.kind, p: pos.clone().addScaledVector(dir, -gun.casing.back).addScaledVector(side, 0.03), v: side.multiplyScalar(1.7 + random() * 0.8).addScaledVector(UP, 1.5 + random() * 0.8).addScaledVector(dir, -0.3 + rnd(0.3)) }); }
+    const f = gun.flash; flashAt(pos.clone().addScaledVector(dir, 0.3), (man.inst.weapon === 'sniper' && !mine ? 4 : 10) * f, 38); // a sniper's flash is seen, but doesn't light up the trees round him
+    const hot = barrels.get(man) ?? { heat: 0, wait: 0 }; hot.heat = Math.min(1.6, hot.heat + (gun.burst ? 0.4 : 0.9)); hot.gun = man.inst.weapon; hot.haze = haze; barrels.set(man, hot);
+    fx.muzzle(pos, dir, f, haze * (mine ? 1 - 0.4 * clamp(hot.heat - 0.6) : 1), gun.burst ? 0.5 : 1, mine ? V().crossVectors(dir, UP).normalize().multiplyScalar(1.5).addScaledVector(UP, 0.35) : undefined); // his own drifts off to the right, and thins as he keeps firing
+    if (gun.casing) { const side = V().crossVectors(dir, UP).normalize(); thrown.push({ wait: gun.casing.wait, kind: gun.casing.kind, size: gun.casing.size ?? 1, p: pos.clone().addScaledVector(dir, -gun.casing.back).addScaledVector(side, 0.03), v: side.multiplyScalar(1.7 + random() * 0.8).addScaledVector(UP, 1.5 + random() * 0.8).addScaledVector(dir, -0.3 + rnd(0.3)) }); }
     if (gun.speed) {
       const mesh = new THREE.Mesh(shellGeo, shellMat); mesh.castShadow = true; mesh.position.copy(pos); object.add(mesh);
       const v = scatter(gun.spread + shaky).multiplyScalar(gun.speed); grenades.push({ mesh, p: pos.clone(), v, by: man, gun, weak, t: 0, left: 0, ...foresee(pos, v) });
@@ -160,12 +168,21 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     for (let i = 0; i < gun.pellets; i++) {
       const d = scatter(gun.spread + shaky), hit = wetAt(pos, d, trace(pos, d, gun.range, { skip: man, side: man.side })), power = clamp(1.35 - hit.t / gun.range);
       const thin = gun.pellets > 1 ? 0.55 : 1, hurts = gun.damage * power * weak;
-      fx.shot(pos, d, hit.t, { thin, hot: man.side === 'player' ? [17, 9, 3] : [17, 5, 1.8], smoke: (gun.pellets > 1 ? 0.13 : 0.26) * haze, speed: gun.fast, hit: hit.what ? () => strike(hit, d, hurts, thin, man) : null });
+      fx.shot(pos, d, hit.t, { thin, hot: man.side === 'player' ? [7.5, 4.4, 1.8] : [8.5, 3.2, 1.3], smoke: (gun.pellets > 1 ? 0.022 : 0.06) * haze, speed: gun.fast, hit: hit.what ? () => strike(hit, d, hurts, thin, man) : null });
       if (!past) { const by = sound.ear.clone().sub(pos), along = by.dot(d); if (along > 3 && along < hit.t && by.addScaledVector(d, -along).length() < 1.7) { past = true; hear('whizz', pos.clone().addScaledVector(d, along), { delay: Math.max(0, along / (gun.fast ?? 210) - 0.06) }); } }
       if (hit.who) { const h = hits.get(hit.who) ?? { hit, sum: 0, part: null }; const part = gun.pierce ? hit.deep : hit.part; h.sum += gun.damage * power * weak * (part === 'head' ? HEAD : part === 'limb' ? LIMB : 1); h.part = h.part === 'head' ? 'head' : part; hits.set(hit.who, h); }
     }
     for (const [who, { sum, part, hit }] of hits) if (who.alive) who.hurt(sum, to, man, 0, { by: 'shot', gun: man.inst.weapon, part, far: hit.t });
     return true;
+  }
+
+  /** Smoke still coming out of barrels that have just been fired: who, and { heat, gun, haze, wait }. */
+  const barrels = new Map(), end = V(), still = V();
+  function cool(dt, eye) {
+    for (const [m, o] of barrels) {
+      if ((o.heat -= dt * 0.62) <= 0 || m.inst.weapon !== o.gun || !m.alive) { barrels.delete(m); continue; }
+      if ((o.wait -= dt) > 0) continue; o.wait = 0.055 + random() * 0.03; m.inst.muzzle(end); if (end.distanceTo(eye) > 30) continue; const { vel } = m.inst.gait; fx.wisp(end, still.set(vel.x * 0.35, 0, vel.y * 0.35), Math.min(1, o.heat) * o.haze);
+    }
   }
 
   /** Where a grenade is going, for those it is coming at: { path: points a twentieth of a second apart, land: where it comes down }. */
@@ -199,16 +216,18 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
       fx.smoulder(Array.from({ length: 5 }, () => down(at(any(), r * R(0.15, 1.35)))));
     });
   }
-  /** Throws a grenade by hand from a point at another, as near to it as he can. */
-  function lob(man, from, target) {
-    const [slow, fast] = HAND.speed, dx = target.x - from.x, dz = target.z - from.z, flat = Math.hypot(dx, dz) || 1e-3, dy = target.y - from.y, up = Math.atan2(dy, flat);
+  /** How a grenade thrown by hand from one point at another would go: { v (how it leaves the hand), path (points along the way), land (where it ends up) }. */
+  function arc(man, from, target, { fuse = HAND.fuse, fast = HAND.speed[1], lift: least = 0 } = {}) {
+    const [slow] = HAND.speed, dx = target.x - from.x, dz = target.z - from.z, flat = Math.hypot(dx, dz) || 1e-3, dy = target.y - from.y, up = Math.atan2(dy, flat);
     // An easy underhand arc close by, higher the further it has to go, and never at a slope it could not get up
-    let a = clamp(0.32 + 0.022 * flat, 0.32, 0.72); a = clamp(Math.max(a, up + 0.3), -1, 1.25); const lift = flat * Math.tan(a) - dy, v = clamp(Math.sqrt((GRAVITY * flat * flat) / (2 * Math.cos(a) ** 2 * Math.max(lift, 0.05))), slow, fast);
-    const mesh = fragMesh(), vel = V((dx / flat) * Math.cos(a), Math.sin(a), (dz / flat) * Math.cos(a)).multiplyScalar(v); mesh.position.copy(from); object.add(mesh);
-    const g = { mesh, p: from.clone(), v: vel, by: man, gun: HAND, weak: 1, t: 0, left: 0, turn: V(rnd(), rnd(), rnd()).normalize(), spin: 9 + random() * 6, wet: false, still: false };
-    // Where it will end up, for those who have to get away from it
-    const o = { p: g.p.clone(), v: vel.clone(), by: man, still: false, wet: false }, path = [o.p.clone()]; for (let i = 1; i < HAND.fuse * 60 && !o.still; i++) { tumble(o, 1 / 60); if (i % 3 === 0) path.push(o.p.clone()); } path.push(o.p.clone());
-    grenades.push(Object.assign(g, { path, land: path.at(-1) }));
+    let a = clamp(0.32 + 0.022 * flat, 0.32, 0.72); a = clamp(Math.max(a, up + 0.3, least), -1, 1.25); const lift = flat * Math.tan(a) - dy, much = clamp(Math.sqrt((GRAVITY * flat * flat) / (2 * Math.cos(a) ** 2 * Math.max(lift, 0.05))), slow, fast);
+    const v = V((dx / flat) * Math.cos(a), Math.sin(a), (dz / flat) * Math.cos(a)).multiplyScalar(much), o = { p: from.clone(), v: v.clone(), by: man, still: false, wet: false }, path = [o.p.clone()];
+    for (let i = 1; i < fuse * 60 && !o.still; i++) { tumble(o, 1 / 60); if (i % 3 === 0) path.push(o.p.clone()); } path.push(o.p.clone()); return { v, path, land: path.at(-1) };
+  }
+  /** Throws a grenade by hand from a point at another, as near to it as he can. weak: damage multiplier. fuse: seconds until it goes off. fast: the hardest he can throw, m/s. lift: the least angle to throw it up at. It knows where it will end up, for those who have to get away from it. */
+  function lob(man, from, target, { weak = 1, fuse = HAND.fuse, fast, lift } = {}) {
+    const mesh = fragMesh(); mesh.position.copy(from); object.add(mesh);
+    grenades.push({ mesh, p: from.clone(), by: man, gun: HAND, weak, fuse, t: 0, left: 0, turn: V(rnd(), rnd(), rnd()).normalize(), spin: 9 + random() * 6, wet: false, still: false, ...arc(man, from, target, { fuse, fast, lift }) });
   }
   /** Moves a thrown grenade on: it flies, bounces, rolls and lies still, and sinks in water. knock(speed, what, p): called when it hits something. */
   function tumble(g, dt, knock = null) {
@@ -232,14 +251,14 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
    * unless it is fuel, which also burns on the ground for a while.
    * v: which way it was going. hit: what it went off against, from trace(), if anything.
    */
-  function explode(p, { harm = 130, radius = 4.2, power = 1, by = null, v = V(0, -1, 0), hit = null, fuel = false } = {}) {
+  function explode(p, { harm = 130, radius = 4.8, power = 1, by = null, v = V(0, -1, 0), hit = null, fuel = false } = {}) {
     const f = field(), k = Math.cbrt(power), floor = groundAt(p.x, p.z), level = f?.waterAt(p.x, p.z) ?? -Infinity, wet = level > floor + 0.05, stone = hit?.what === 'rock' && !hit.solid.wood && !hit.solid.barrel && !hit.solid.metal, base = Math.max(floor, wet ? level : -Infinity), low = p.y - base < 1.4 * k;
     flashAt(p.clone().setY(Math.max(p.y, floor + 0.5)), 95 * k, 9); fx.burst(p, base, { wet: wet && low, stony: stone, fuel, size: k }); air.blast(p); hear(wet && low ? 'water-blast' : fuel ? 'fuel-blast' : 'blast', p); if (low && !wet) hear('rubble', p, { delay: 0.4 }); jolt.size = Math.max(jolt.size, k); jolt.at = p.clone(); jolt.t = 0;
     shake(p, k);
     // People first: whatever they are behind takes it for them, even if it is the last thing it does
     for (const m of people()) {
       if (!m.alive) m.inst.shove?.(p, k); else if (by && !fuel && m.side === by.side && m !== by) continue;
-      const c = m.inst.core(), d = c.distanceTo(p), near = 1 - d / radius; if (near < 0 || !clear(p.clone().setY(Math.max(p.y, floor + 0.3)), c)) continue;
+      const c = m.inst.core(), d = c.distanceTo(p), near = 1 - d / radius; if (near < 0 || !clear(p.clone().setY(Math.max(p.y, floor + 0.3)), c, null, true)) continue;
       if (m.alive) m.hurt(harm * (m === by ? 0.5 : 1) * (1 - smooth(0.8, radius, d)), c.sub(p).normalize(), by, near, { by: fuel ? 'fuel' : 'blast' }); wreck(m, near, p, k, fuel);
     }
     if (wet && low) { for (let i = 0; i < 4; i++) f.water.ring(p.x + rnd(0.5), p.z + rnd(0.5), 1.5); for (let i = 0; i < 7; i++) { const a = random() * 6.283, d = 0.5 + random() * 2.2; drips.push({ t: 0.7 + random() * 1.3, x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d }); } }
@@ -320,14 +339,14 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
   }
 
   return {
-    object, trace, clear, fire, lob, explode, people, grenades, hear, fx,
+    object, trace, clear, /** How far it is to something solid that way, or `far`. */ room: (from, dir, far) => world()?.ray(from, dir, far)?.t ?? far, fire, arc, lob, explode, people, grenades, hear, fx,
     /** The sound of a gun dropped at p. */
     dropped: (p, speed) => clunk(speed * 1.5, 'ground', p, 0.62),
     /** Barrels on fire: [{ p, fuse }]. */
     get lit() { return field()?.barrels.lit ?? []; },
     /** A grenade to draw once ahead of time, so the first one fired doesn't stall the game. */
     sample,
-    reset() { for (const g of grenades) object.remove(g.mesh); grenades.length = thrown.length = fires.length = torches.length = drips.length = 0; left.length = 0; fx.clear(); for (const c of loose) c.clear(); glow = lamp.intensity = jolt.size = ember = leak = 0; },
+    reset() { for (const g of grenades) object.remove(g.mesh); grenades.length = thrown.length = fires.length = torches.length = drips.length = 0; barrels.clear(); left.length = 0; fx.clear(); for (const c of loose) c.clear(); glow = lamp.intensity = jolt.size = ember = leak = 0; },
     /** A knock at p, much smaller than an explosion (k, 0 to 1), that the view should feel. */
     rock(p, k) { if (k > jolt.size) { jolt.size = k; jolt.at = p.clone(); jolt.t = 0; } },
     /** How hard an explosion is shaking the view from here, as small turns: up and down, side to side, over. */
@@ -340,13 +359,13 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
       const f = field(); if (f && f.fx !== breaking) f.fx = breaking;
       glow *= Math.exp(-dt * fade); lamp.intensity = glow < 0.05 ? 0 : glow; if (!lamp.intensity) glow = 0;
       jolt.t += dt; jolt.size *= Math.exp(-dt * 3.4);
-      for (let i = thrown.length - 1; i >= 0; i--) if ((thrown[i].wait -= dt) < 0) { const { p, v, kind } = thrown[i]; cases[kind].add(p, v, 1); thrown.splice(i, 1); }
-      smolder(dt); for (const m of people()) if (m.load > 0) m.load -= 45 * dt;
+      for (let i = thrown.length - 1; i >= 0; i--) if ((thrown[i].wait -= dt) < 0) { const { p, v, kind, size } = thrown[i]; cases[kind].add(p, v, size); thrown.splice(i, 1); }
+      smolder(dt); cool(dt, camera.position); for (const m of people()) if (m.load > 0) m.load -= 45 * dt;
       burn(dt, camera.position); tread(camera.position); if (sound) { handle(); leak -= dt; sound.hum('leak', leak > 0 ? 1 : 0, leakAt); } for (let i = 0; i < 10 && left.length; i++) { const [p, r] = left.shift(); for (const c of loose) c.unsettle(p, r); } for (const c of loose) c.update(dt);
       for (let i = grenades.length - 1; i >= 0; i--) {
         const g = grenades[i], was = g.p.clone(); g.t += dt;
         if (g.gun.fuse) { // thrown by hand
-          for (let n = 0; n < 2; n++) tumble(g, dt / 2, clunk); if (g.t > g.gun.fuse) { object.remove(g.mesh); grenades.splice(i, 1); burst({ ...g, v: V(g.v.x, -1, g.v.z) }, null); if (g.by) heard(g.p, g.by); continue; }
+          for (let n = 0; n < 2; n++) tumble(g, dt / 2, clunk); if (g.t > g.fuse) { object.remove(g.mesh); grenades.splice(i, 1); burst({ ...g, v: V(g.v.x, -1, g.v.z) }, null); if (g.by) heard(g.p, g.by); continue; }
           g.mesh.position.copy(g.p); const speed = g.v.length(); if (speed > 0.05) g.mesh.quaternion.premultiply(rolled.setFromAxisAngle(g.turn, Math.min(g.spin, speed / FRAG) * dt)); continue;
         }
         g.v.y -= GRAVITY * dt; g.p.addScaledVector(g.v, dt);

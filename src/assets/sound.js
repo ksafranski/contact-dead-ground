@@ -1,6 +1,7 @@
 // What is heard. Loads the sounds, plays each from where it happens, and keeps a busy fight from turning to mush. The files are in public/sounds.
 import * as THREE from 'three';
 import { clamp, smooth } from '../kit/noise.js';
+import { LINES } from './voices.js';
 
 /**
  * files: how many versions there are; no version plays twice running. vol: how loud, close to. near: metres within which it is that loud; from there it halves each time
@@ -9,7 +10,7 @@ import { clamp, smooth } from '../kit/noise.js';
 const S = (files, vol, near = 3, { most = 4, gap = 0.04, vary = 0.05 } = {}) => ({ files, vol, near, most, gap, vary });
 export const SOUNDS = {
   // Weapons
-  pistol: S(3, 0.5, 9, { most: 5, vary: 0.03 }), shotgun: S(2, 0.72, 11, { most: 5, vary: 0.03 }), rifle: S(2, 0.8, 14, { most: 3, vary: 0.02 }), launcher: S(3, 0.55, 8, { vary: 0.03 }), pump: S(3, 0.2, 2.5), bolt: S(2, 0.2, 2.5, { vary: 0.02 }), empty: S(2, 0.16, 2.5, { most: 1, vary: 0.03 }), chamber: S(3, 0.16, 2.5),
+  pistol: S(3, 0.5, 9, { most: 5, vary: 0.03 }), shotgun: S(2, 0.72, 11, { most: 5, vary: 0.03 }), rifle: S(3, 0.46, 11, { most: 6, gap: 0.03, vary: 0.025 }), sniper: S(2, 0.8, 14, { most: 3, vary: 0.02 }), launcher: S(3, 0.55, 8, { vary: 0.03 }), pump: S(3, 0.2, 2.5), bolt: S(2, 0.2, 2.5, { vary: 0.02 }), empty: S(2, 0.16, 2.5, { most: 1, vary: 0.03 }), chamber: S(3, 0.16, 2.5),
   brass: S(3, 0.07, 1.5, { gap: 0.03, vary: 0.08 }), hull: S(3, 0.08, 1.5, { vary: 0.08 }), draw: S(3, 0.17, 2), unholster: S(3, 0.17, 2), stow: S(2, 0.14, 2),
   // His hands: a grenade's pin, his gun or his fist swung and landing, and the grenade landing
   pin: S(3, 0.3, 2.5, { most: 1, vary: 0.03 }), swing: S(2, 0.1, 2, { vary: 0.08 }), check: S(3, 0.36, 6, { most: 2, vary: 0.05 }), punch: S(3, 0.5, 5, { most: 2, vary: 0.07 }), 'frag-knock': S(3, 0.24, 4, { most: 3, gap: 0.05, vary: 0.07 }), 'frag-soft': S(3, 0.2, 3.5, { most: 3, gap: 0.05, vary: 0.08 }),
@@ -26,7 +27,8 @@ export const SOUNDS = {
   // The run: a horn far off when more are coming, the flag going up its pole, and the last seconds counted down
   horn: S(3, 0.34, 26, { most: 1, gap: 2, vary: 0.02 }), flag: S(2, 0.3, 4, { most: 1, gap: 2, vary: 0.03 }), tick: S(1, 0.1, 3, { most: 1, vary: 0 }),
   // Voices
-  hurt: S(3, 0.36, 3, { most: 1, gap: 0.45, vary: 0.03 }), dying: S(2, 0.42, 3, { most: 1, vary: 0.02 }), 'raider-hurt': S(4, 0.42, 6, { most: 3, gap: 0.16, vary: 0.03 }), 'raider-dying': S(3, 0.46, 7, { most: 3, gap: 0.12, vary: 0.03 }), 'raider-shout': S(4, 0.5, 8, { most: 2, gap: 0.7, vary: 0.03 }),
+  hurt: S(3, 0.36, 3, { most: 1, gap: 0.45, vary: 0.03 }), dying: S(2, 0.42, 3, { most: 1, vary: 0.02 }), 'raider-hurt': S(13, 0.42, 6, { most: 3, gap: 0.16, vary: 0.03 }), 'raider-cry': S(12, 0.4, 6, { most: 3, gap: 0.16, vary: 0.03 }), 'raider-dying': S(7, 0.46, 7, { most: 3, gap: 0.12, vary: 0.03 }),
+  ...Object.fromEntries(Object.keys(LINES).map((line) => [`ru-${line}`, S(4, 0.42, 8, { most: 2, gap: 0.5, vary: 0.02 })])),
 };
 /** Sounds that go on: they run round and round. every: seconds before each repeats, just as it was made. */
 export const LOOPS = {
@@ -63,25 +65,28 @@ export function createSound({ folder = `${import.meta.env?.BASE_URL ?? '/'}sound
 
   /**
    * Plays one. at: where it comes from, or null for the player's own, which are heard the same whichever way he faces. follow: `at` is moving, so keep up with it.
-   * vol: how much of the usual loudness. delay: seconds from now. pitch: 1 is as recorded.
+   * vol: how much of the usual loudness. delay: seconds from now. pitch: 1 is as recorded. among: only these versions, [how many to pass over, how many to choose from].
+   * Returns it, for `hush`, if it could be heard at all.
    */
-  function play(name, at = null, { vol = 1, delay = 0, pitch = 1, follow = false } = {}) {
+  function play(name, at = null, { vol = 1, delay = 0, pitch = 1, follow = false, among = null } = {}) {
     if (!listening()) return;
     const s = SOUNDS[name], d = at ? at.distanceTo(ear) : 0, level = s.vol * vol * loudness(at, s.near), now = ctx.currentTime, when = now + delay + (d > 5 ? d / SPEED : 0);
     if (level < FAINT || Math.abs(when - (started[name] ?? -9)) < s.gap) return;
     const same = voices.filter((v) => v.name === name && !v.over); if (same.length >= s.most) hush(same[0]);
     if (voices.length >= VOICES) { const least = voices.reduce((a, b) => (b.level < a.level ? b : a)); if (least.level > level) return; hush(least); }
-    let i = 1 + Math.floor(Math.random() * s.files); if (i === latest[name] && s.files > 1) i = (i % s.files) + 1; const buffer = store.get(`${name}-${i}`); if (!buffer) return;
+    const [over, n] = among ?? [0, s.files]; let k = Math.floor(Math.random() * n); if (over + k + 1 === latest[name] && n > 1) k = (k + 1) % n; const i = over + k + 1; const buffer = store.get(`${name}-${i}`); if (!buffer) return;
     latest[name] = i; started[name] = when;
     const src = new AudioBufferSourceNode(ctx, { buffer, playbackRate: pitch * (1 + (Math.random() * 2 - 1) * s.vary) }), gain = new GainNode(ctx, { gain: level }), v = { name, src, gain, pan: null, at: at && (follow ? at : at.clone()), near: s.near, vol: s.vol * vol, level, over: false };
     let end = src.connect(gain); if (d > 9) end = end.connect(new BiquadFilterNode(ctx, { type: 'lowpass', Q: 0.4, frequency: 1500 + 16500 * Math.exp(-d / 40) })); // distance takes the edge off first
     if (at) { v.pan = new StereoPannerNode(ctx, { pan: side(at) }); end = end.connect(v.pan); } end.connect(bus);
-    voices.push(v); src.onended = () => { const k = voices.indexOf(v); if (k >= 0) voices.splice(k, 1); end.disconnect(); }; src.start(when);
+    voices.push(v); src.onended = () => { const j = voices.indexOf(v); if (j >= 0) voices.splice(j, 1); v.over = true; end.disconnect(); }; src.start(when); return v;
   }
 
   return {
     load, play, ear,
-    /** Cuts one short. */
+    /** Cuts short what `play` returned. */
+    hush(v) { if (v && !v.over) hush(v, 0.07); },
+    /** Cuts short all of one kind. */
     stop(name) { if (ctx) for (const v of voices) if (v.name === name) hush(v, 0.12); },
     /** Keeps one of the LOOPS going, for as long as this is called every frame. level: 0 to 1. at: where it is, or null for all around. */
     hum(name, level, at = null) { const h = (hums[name] ??= { want: 0, at: null, src: null, still: 0 }); h.want = level; h.at = at ? (h.at ?? new THREE.Vector3()).copy(at) : null; },

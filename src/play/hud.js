@@ -6,15 +6,16 @@ import { createHelmet } from './helmet.js';
 
 const TAU = Math.PI * 2, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const INK = '141,255,176', DARK = '#05130b', FOE = '#ff7a4d', AMBER = '#ffc46b', // the same colors as in style.css
-  NAMES = { handgun: 'Handgun', rifle: 'Rifle', shotgun: 'Shotgun', launcher: 'Grenade launcher' }, GIFTS = { handgun: 'handgun round', rifle: 'rifle round', shotgun: 'shell', launcher: 'launcher round', grenade: 'grenade' };
+  NAMES = { handgun: 'Handgun', rifle: 'Assault rifle', shotgun: 'Shotgun', sniper: 'Sniper rifle', launcher: 'Grenade launcher' }, GIFTS = { handgun: 'handgun round', rifle: 'rifle round', sniper: 'sniper round', shotgun: 'shell', launcher: 'launcher round', grenade: 'grenade' };
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const MAP = 176, WIDE = 340, HIGH = 30, FONT = 'Visor, sans-serif'; // px
-const NOTE = 6; // seconds a line under the order stays
+const NOTE = 6, DANGER = 2.5; // NOTE: seconds a line under the order stays. DANGER: how far outside a grenade's reach he is first told of it, m
 
 /** The guns from the side, barrel to the left, traced from the models: [width, height, outline]. */
 const SHAPES = {
   handgun: [108, 87, 'M14 1l6 4 72 0 6 -4 0 4 9 8 -5 7 -1 -2 -5 2 -86 0 -2 -2 -4 2 -3 -3 0 -9 3 -4 3 0 1 3 6 -2zM17 22l83 1 -2 8 -10 2 11 41 -3 6 4 -1 2 3 -15 3 -11 0 10 -4 -6 -2 -10 -35 0 4 -5 5 -16 0 -6 -5 -1 -15 -5 0 0 2 -16 -2 -2 2 -4 -7zM44 33l1 13 4 5 15 0 4 -4 -1 -12 -1 -2 -8 0 1 7 -3 7 0 -14z'],
-  rifle: [351, 84, 'M221 1l7 0 -1 6 52 -2 0 13 -31 -2 -1 7 9 -2 1 4 9 0 0 3 12 -1 2 6 -4 2 32 0 -3 -2 2 -5 6 -3 21 1 3 7 -3 2 6 1 2 2 2 -4 5 1 1 32 -1 4 -4 2 -2 -4 -3 2 -9 0 -10 -6 3 5 -8 -8 -46 -13 -3 -4 -4 4 -12 0 6 29 -3 4 -8 1 -2 -2 -9 -30 0 8 -3 4 -14 0 -4 -4 -1 -9 -3 1 0 10 0 10 -20 2 -2 -1 -1 -21 -3 -2 -88 2 0 3 -6 0 -1 -3 -4 -1 0 -16 -83 2 -1 -9 121 0 72 -2 1 -4 9 2 -1 -7 -13 0 -8 4 -22 0 0 -16 22 0 8 3 31 0zM209 16l0 5 2 2 25 0 6 -2 0 -5zM215 49l1 9 8 4 6 0 4 -4 -1 -8 -6 -1 1 5 -3 5 0 -10z'],
+  rifle: [287, 92, 'M192 0l1 2 0 7 3 0 2 4 4 -1 4 5 24 2 2 -3 45 0 2 3 1 -3 4 1 2 6 -1 36 -5 3 -1 -4 -3 2 -6 -1 -5 -3 -12 -18 -5 -3 -1 3 -8 -2 -1 -3 2 0 -8 -2 -2 -3 -23 0 2 4 -4 6 -14 1 7 28 -1 5 -10 3 -3 -2 -9 -31 0 7 -3 4 -13 0 -5 -3 -3 1 -3 24 -4 12 1 2 -2 2 -17 -5 -2 -3 5 -9 4 -25 -3 -1 -4 -11 1 -8 -4 -3 -2 16 -64 0 -1 4 -6 0 0 -4 -2 0 0 -16 -6 -1 -2 2 -5 -2 -31 2 -4 -3 0 -4 3 -2 32 1 3 -2 4 2 6 0 2 -7 4 -2 0 -9 3 1 0 8 3 3 126 0 2 -4 2 0zM165 44l-1 -5 -7 0 -2 2 -1 9 1 -2 5 3z'],
+  sniper: [351, 84, 'M221 1l7 0 -1 6 52 -2 0 13 -31 -2 -1 7 9 -2 1 4 9 0 0 3 12 -1 2 6 -4 2 32 0 -3 -2 2 -5 6 -3 21 1 3 7 -3 2 6 1 2 2 2 -4 5 1 1 32 -1 4 -4 2 -2 -4 -3 2 -9 0 -10 -6 3 5 -8 -8 -46 -13 -3 -4 -4 4 -12 0 6 29 -3 4 -8 1 -2 -2 -9 -30 0 8 -3 4 -14 0 -4 -4 -1 -9 -3 1 0 10 0 10 -20 2 -2 -1 -1 -21 -3 -2 -88 2 0 3 -6 0 -1 -3 -4 -1 0 -16 -83 2 -1 -9 121 0 72 -2 1 -4 9 2 -1 -7 -13 0 -8 4 -22 0 0 -16 22 0 8 3 31 0zM209 16l0 5 2 2 25 0 6 -2 0 -5zM215 49l1 9 8 4 6 0 4 -4 -1 -8 -6 -1 1 5 -3 5 0 -10z'],
   shotgun: [316, 71, 'M212 1l4 1 1 7 8 1 8 6 24 -3 -1 -3 6 -3 32 0 4 3 -2 2 9 0 2 4 2 -4 4 1 2 36 -3 6 -80 -21 -16 1 8 29 -3 4 -8 2 -11 -32 0 7 -4 4 -15 0 -5 -5 -1 -9 -27 0 -4 -3 -15 0 -1 4 -43 0 -1 -4 -57 1 -3 -2 0 -7 14 -1 0 -3 -38 2 -1 -11 40 1 1 -10 4 10 102 0 9 -3 1 -3 50 1zM46 20l0 3 40 -1 1 -2zM235 23l12 2 16 8 33 8 2 -16zM180 35l0 8 4 4 13 0 3 -3 -1 -8 -7 -1 -2 10 0 -10z'],
   launcher: [245, 89, 'M119 1l3 12 43 5 13 13 31 0 2 -2 10 -1 3 3 9 0 5 -5 4 1 1 5 0 27 -2 5 -6 0 -2 -4 0 -12 -9 0 -2 2 -44 -2 -5 5 -16 0 9 28 -4 6 -11 -1 -8 -30 0 6 -3 5 -18 -3 -48 1 -6 -4 4 -1 -2 -18 -18 0 3 3 -1 27 -7 4 -4 -4 -3 -30 -17 0 -1 -4 10 -1 -20 3 -11 -2 2 -20 56 2 6 -13 3 6 50 0zM74 19l4 3 0 39 1 -40 39 1 -1 39 2 -40 3 -2zM179 37l0 5 30 0 0 -5zM224 37l0 5 9 0 0 -5zM126 53l0 10 4 2 10 -1 0 -10 -6 -1 -2 10 0 -10z'],
   grenade: [62, 84, 'M17 0H48L58 12V44L52 40V17L45 9H39V18H21V9H17ZM21 22H39L52 34L56 48H4L8 34ZM4 53H56L51 68L39 80H21L9 68Z'],
@@ -26,7 +27,7 @@ const shape = (id) => { const [w, h, d] = SHAPES[id]; return `<svg viewBox="0 0 
 const cells = '<div class="cells"><i></i><i></i></div>';
 function gauge(box) { const [lost, lit] = box.children; let was = ''; return (share) => { const v = `inset(0 ${(100 - 100 * clamp(share)).toFixed(1)}% 0 0)`; if (v !== was) lost.style.clipPath = lit.style.clipPath = was = v; }; }
 
-/** What the rifle's scope shows over the picture: a cross with marks along it, and the edge of the glass. */
+/** What the sniper rifle's scope shows over the picture: a cross with marks along it, and the edge of the glass. */
 const SCOPE = `<svg viewBox="-500 -500 1000 1000" aria-hidden="true"><g fill="none" stroke="#0b0b0a"><path stroke-width="9" d="M-500 0H-250M500 0H250M0 500V250"/><path stroke-width="1.7" d="M-250 0H-14M250 0H14M0 250V14M0 -500V-14"/>
   <path stroke-width="1.7" d="${[1, 2, 3, 4].map((i) => [-1, 1].map((s) => `M${s * i * 50} -${i % 2 ? 6 : 10}V${i % 2 ? 6 : 10}`).join('') + `M-${i % 2 ? 6 : 10} ${i * 50}H${i % 2 ? 6 : 10}`).join('')}"/></g><circle class="dot" r="3.2"/></svg><output></output>`;
 
@@ -52,11 +53,11 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
   const rim = createHelmet(helmet); scope.innerHTML = SCOPE; const distance = scope.querySelector('output');
   box.innerHTML = `<div id="vitals">${['shield', 'health'].map((id) => `<div class="${id}" role="img">${shape(id)}${cells}<b></b></div>`).join('')}<canvas id="compass"></canvas></div><canvas id="map"></canvas>
     <div id="arms"><p id="news"></p><ol>${`<li>${cells}<b></b></li>`.repeat(3)}</ol><div id="bombs">${shape('grenade').repeat(fight.pockets)}</div></div>
-    <div id="order"><strong></strong><p></p><div id="along" class="cells"><i></i><i></i></div><span></span></div><div id="goals"></div><div id="struck"></div><p id="cheer" class="note"></p><p id="hint" class="note" hidden></p><p id="take" class="note" hidden><b></b><span></span></p>`;
+    <div id="order"><strong></strong><p></p><div id="along" class="cells"><i></i><i></i></div><span></span></div><div id="goals"></div><div id="struck"></div><div id="frag">${shape('grenade')}</div><p id="cheer" class="note"></p><p id="hint" class="note" hidden></p><p id="take" class="note" hidden><b></b><span></span></p>`;
   const $ = (s) => box.querySelector(s), all = (s) => [...box.querySelectorAll(s)], dpr = Math.min(devicePixelRatio, 2), ratio = (c, w, h) => { c.width = w * dpr; c.height = h * dpr; c.style.width = `${w}px`; c.style.height = `${h}px`; const p = c.getContext('2d'); p.scale(dpr, dpr); return p; };
   const strip = ratio($('#compass'), WIDE, HIGH), map = ratio($('#map'), MAP, MAP), vitals = $('#vitals'), [shield, health] = ['Shield', 'Health'].map((name) => { const row = $(`.${name.toLowerCase()}`), bar = gauge(row.querySelector('.cells')), count = row.querySelector('b'); return (v) => { bar(v); const n = `${Math.ceil(clamp(v) * 100)}`; if (count.textContent !== n) { count.textContent = n; row.setAttribute('aria-label', `${name} ${n}`); } }; });
   const slots = all('#arms li').map((row) => ({ row, id: null, bar: gauge(row.querySelector('.cells')), count: row.querySelector('b') })), bombs = $('#bombs'), pins = all('#bombs svg'), news = $('#news');
-  const [order, tally, along, note] = $('#order').children, goals = $('#goals'), signs = [], progress = gauge(along), struck = $('#struck'), hint = $('#hint'), cheer = $('#cheer'), take = $('#take'), [takeKey, takeWhat] = take.children;
+  const [order, tally, along, note] = $('#order').children, goals = $('#goals'), signs = [], progress = gauge(along), struck = $('#struck'), frag = $('#frag'), hint = $('#hint'), cheer = $('#cheer'), take = $('#take'), [takeKey, takeWhat] = take.children;
   const text = (node, v) => { if (node.textContent !== v) node.textContent = v; };
   const spot = new THREE.Vector3(), gate = new THREE.Vector3();
   /** The stones still standing, from above, redrawn when some of them come down. */
@@ -68,7 +69,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
   }
   // Signs in the view stay below the panel at the top. Measured again when the window changes
   let clear = 0; const measure = () => { const r = vitals.getBoundingClientRect(); clear = r.height ? r.bottom + 36 : 0; }; addEventListener('resize', () => { clear = 0; });
-  let land = null, landOf = null, range = 70, able = 0, since = 0, turn = 0, lift = 0, was = null, skip = 0;
+  let land = null, landOf = null, range = 70, able = 0, since = 0, turn = 0, lift = 0, was = null, skip = 0, drew = 9;
   strip.font = `15px ${FONT}`; strip.textAlign = 'center';
   /** Fine lines across the map, like a screen's. */
   const rows = (() => { const c = Object.assign(document.createElement('canvas'), { width: 1, height: 3 }), p = c.getContext('2d'); p.fillStyle = 'rgba(0,0,0,.3)'; p.fillRect(0, 0, 1, 1); return map.createPattern(c, 'repeat'); })();
@@ -128,7 +129,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
     const now = inst.wanted ?? inst.weapon, { rounds, dry } = fight;
     slots.forEach((slot, i) => {
       const id = inst.kit[i]; slot.row.hidden = !id; if (!id) return; const { rounds: most } = GUNS[id], left = rounds[id];
-      if (id !== slot.id) { slot.id = id; slot.row.querySelector('svg.gun')?.remove(); slot.row.insertAdjacentHTML('afterbegin', shape(id)); slot.row.firstChild.classList.add('gun'); slot.row.style.setProperty('--n', most > 30 ? most / 3 : most); }
+      if (id !== slot.id) { slot.id = id; slot.row.querySelector('svg.gun')?.remove(); slot.row.insertAdjacentHTML('afterbegin', shape(id)); slot.row.firstChild.classList.add('gun'); slot.row.style.setProperty('--n', most > 90 ? most / 9 : most > 60 ? most / 4.5 : most > 30 ? most / 3 : most); }
       slot.bar(left / most); text(slot.count, `${left}`); const on = id === now, { classList: c } = slot.row; c.toggle('on', on); c.toggle('low', left <= most * 0.25); c.toggle('out', on && dry.gun < 0.7);
     });
     pins.forEach((p, i) => p.classList.toggle('gone', i >= fight.bombs)); bombs.classList.toggle('low', !fight.bombs); bombs.classList.toggle('out', dry.bombs < 0.7);
@@ -138,10 +139,12 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
     }
   }
 
+  const chart = (ground) => { if (ground && ground !== landOf) { land = survey(ground); landOf = ground; } };
   return {
+    /** Draws the map of the ground they are on, so that it needn't be done as play begins. */ chart: () => chart(field()),
     /** How knocked about the visor is; see helmet.js. */
     visor(look) { rim.look = look; }, /** Draws the helmet's rim without the rest, for a menu. */ rim() { rim.draw(); helmet.style.transform = ''; },
-    /** yaw, pitch: where he looks. first: through his eyes, so the helmet shows. through: how far he is into the rifle's scope, 0 to 1. sticks: playing with a controller. */
+    /** yaw, pitch: where he looks. first: through his eyes, so the helmet shows. through: how far he is into the sniper rifle's scope, 0 to 1. sticks: playing with a controller. */
     update(dt, { on, first, yaw, pitch, through = 0, sticks = false }) {
       scope.hidden = !through; helmet.classList.toggle('scoped', through > 0.5); box.hidden = !on; helmet.hidden = !(on && first); if (!on) return void (scope.hidden = true);
       const { player } = fight, { inst } = player; if (!inst) return void (box.hidden = helmet.hidden = true);
@@ -151,13 +154,13 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
       if (first) { rim.draw(); helmet.style.transform = `translate3d(${(-turn * 3.2).toFixed(2)}px, ${(-lift * 3.2 + inst.jarred * 7).toFixed(2)}px, 0)`; }
       if (through) {
         // The glass comes up to his eye, and slides about a little against it as he turns
-        scope.style.opacity = clamp(through * 1.6).toFixed(3); scope.style.transform = `translate(-50%, -50%) translate(${(turn * 7).toFixed(2)}px, ${(lift * 7 + inst.jarred * 16).toFixed(2)}px) scale(${(0.62 + 0.38 * through).toFixed(4)})`; scope.classList.toggle('foe', fight.onFoe); text(distance, fight.range === null ? '' : `${Math.round(fight.range)} m`);
+        scope.style.opacity = clamp(through * 1.6).toFixed(3); scope.style.transform = `translate(-50%, -50%) translate(${(turn * 7).toFixed(2)}px, ${(lift * 7 + inst.jarred * 16).toFixed(2)}px) scale(${(0.62 + 0.38 * through).toFixed(4)})`; scope.classList.toggle('foe', fight.good); text(distance, fight.range === null ? '' : `${Math.round(fight.range)} m`);
       }
       const { offer } = fight; take.hidden = !offer; if (offer) { text(takeKey, sticks ? 'R1' : 'Q'); text(takeWhat, `Pick up the ${NAMES[offer.id].toLowerCase()}`); }
-      if (ground && ground !== landOf) { land = survey(ground); landOf = ground; }
+      chart(ground);
       const nearest = men.reduce((d, m) => (m.alive ? Math.min(d, Math.hypot(m.inst.object.position.x - me.x, m.inst.object.position.z - me.z)) : d), Infinity), to = clamp((nearest < Infinity ? nearest : marks.length ? Math.min(...marks.map((m) => Math.hypot(m.x - me.x, m.z - me.z))) : 40) * 1.7, 17, 78);
       range = lerp(range, to, 1 - Math.exp(-dt * 1.2));
-      if ((skip = !skip)) { drawCompass(yaw, me, marks); drawMap(yaw, me, men, marks); } // every other frame is plenty
+      if (Math.abs(wrap(yaw - drew)) > 0.0015 || (skip = !skip)) { drew = yaw; drawCompass(yaw, me, marks); drawMap(yaw, me, men, marks); } // every other frame is plenty, unless he is turning
 
       const up = player.alive ? player.shield / fight.most.shield : 0, well = Math.max(0, player.health) / fight.most.health;
       shield(up); health(well); vitals.classList.toggle('down', up <= 0); vitals.classList.toggle('hurt', well < 0.4); drawArms(inst);
@@ -175,6 +178,9 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
       // Something he could climb: shown once he has stood at it a moment
       able = inst.gait.ledge && !inst.gait.climb && player.alive ? able + dt : 0; const { dry } = fight, spent = dry.gun < 1.2 ? `${NAMES[inst.weapon] ?? 'Gun'} empty` : dry.bombs < 1.2 ? 'No grenades left' : ''; hint.hidden = !spent && able < 0.25; if (!hint.hidden) text(hint, spent || 'Jump to climb');
       const { from, age } = fight.blow; struck.style.opacity = age < 1.1 ? (1 - age / 1.1).toFixed(2) : 0; if (age < 1.1) struck.style.transform = `rotate(${yaw - from}rad)`;
+      // A live grenade of theirs near enough to hurt him: which way it is
+      let live = null, close = DANGER; for (const g of fight.combat.grenades) { if (!g.fuse || g.by.side === 'player') continue; const d = Math.hypot(g.p.x - me.x, g.p.z - me.z); if (d < g.gun.radius + close) { live = g; close = d - g.gun.radius; } }
+      frag.style.opacity = !live || !player.alive ? 0 : close < 0 ? 1 : 0.6; if (live) { const a = yaw - Math.atan2(live.p.x - me.x, live.p.z - me.z); frag.style.transform = `translate(${(Math.sin(a) * 124).toFixed(1)}px, ${(-Math.cos(a) * 124).toFixed(1)}px)`; }
     },
   };
 }

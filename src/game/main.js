@@ -84,7 +84,7 @@ async function build(order) {
   } else state.field.reset();
   bar(0.4); await breath(); await people; if (mine !== turn) return; const plan = (state.plan = makePlan(place, { ...order, open })); order.seed = plan.seed; order.twist = plan.twist; screens.brief({ place, plan, order });
   const made = await state.squad.ready(musterOf(plan), (k) => bar(0.4 + 0.4 * k)); if (mine !== turn) return; setUp(plan); bar(0.85); await breath(); if (mine !== turn) return;
-  if (fresh || made) { state.squad.object.visible = false; await screen.warm(state.squad.object, fight.combat.sample); state.squad.object.visible = true; } if (mine !== turn) return;
+  if (fresh || made) { state.squad.object.visible = false; await screen.warm(state.squad.object, fight.combat.sample); state.squad.object.visible = true; } if (mine !== turn) return; if (fresh) { hud.chart(); look(0); screen.gauge(() => draw(0)); }
   bar(1); state.ready = true; screens.ready();
 }
 /** Everybody and everything where this run has it. */
@@ -128,9 +128,9 @@ function resize() {
   screen.size(innerWidth, innerHeight); camera.setViewOffset(innerWidth, innerHeight, 0, 0, innerWidth, innerHeight); camera.fov = sights.fov(); camera.updateProjectionMatrix(); $('sight').style.transform = `translate(${innerWidth / 2}px, ${innerHeight / 2}px)`; if (state.at === 'pause') draw(0);
 }
 addEventListener('resize', resize);
-const timer = new THREE.Timer(), focus = new THREE.Vector3(); let time = 0, stood = 0;
+const timer = new THREE.Timer(), focus = new THREE.Vector3(); let time = 0;
 function tick(now) {
-  timer.update(now); const raw = timer.getDelta(); gamepad.update(Math.min(raw, 0.05)); if (state.at !== 'play') hud.rim(); if (state.at === 'home' || !state.run) return; screen.adapt(raw, { loading: !state.ready, fighting: state.squad.roused }); if (state.at === 'pause' || !state.ready) return;
+  timer.update(now); const raw = timer.getDelta(); gamepad.update(Math.min(raw, 0.05)); if (state.at !== 'play') hud.rim(); if (state.at === 'home' || !state.run) return; screen.adapt(raw, { loading: !state.ready }); if (state.at === 'pause' || !state.ready) return;
   advance(Math.min(raw, 0.05));
 }
 function advance(raw) {
@@ -145,8 +145,8 @@ const look = (dt) => { const { inst } = state; if (inst.view) chase.see(dt, inst
 function draw(dt) {
   const { field: f, inst } = state; camera.updateMatrixWorld(); f.update(dt, time, stage.sunDir, camera); focus.copy(inst.object.position); focus.y += 0.9; stage.focus(focus, 1.9); stage.update(time, camera);
   hud.update(dt, { on: state.at === 'play', first: !!inst.view, yaw: chase.yaw, pitch: chase.pitch, through: sights.scope, sticks: pad.sticks }); camera.updateMatrixWorld(); if (state.at !== 'pause') surroundings(sound, f.course, dt); sound.update(dt, camera);
-  f.prepare(renderer, scene, camera); if (f.version !== stood) { stood = f.version; stage.recast(); } picture.render(scene, camera, { sun: stage.sunDir });
+  f.prepare(renderer, scene, camera); stage.recast(f); picture.render(scene, camera, { sun: stage.sunDir });
 }
 
-stage.setTime(9.2); stage.setMode('field'); resize(); dress(); document.body.classList.add('away'); screens.home(); await screen.time(); renderer.setAnimationLoop(tick); sound.load();
-if (import.meta.env.DEV) window.workshop = { sound, get ratio() { return screen.ratio; }, state, camera, renderer, picture, stage, scene, fight, chase, pad, gamepad, hud, sights, screens, records, prepare, start, home, finished, setUp, go, draw: () => draw(0), setMenu() {}, tick: advance };
+stage.setTime(9.2); stage.setMode('field'); resize(); dress(); document.body.classList.add('away'); hud.rim(); screens.open(); await screen.time(); renderer.setAnimationLoop(tick); sound.load();
+if (import.meta.env.DEV) window.workshop = { sound, get ratio() { return screen.ratio; }, get load() { return screen.load; }, state, camera, renderer, picture, stage, scene, fight, chase, pad, gamepad, hud, sights, screens, records, prepare, start, home, finished, setUp, go, draw: () => draw(0), setMenu() {}, tick: advance, screen };

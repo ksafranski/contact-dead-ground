@@ -6,6 +6,7 @@ import { createGlint } from '../assets/glint.js';
 import { RAMPAGE } from './plan.js';
 import { createScore } from './score.js';
 
+const WINK = [0.55, 0.3]; // a sharpshooter's scope catches the light once, from this long before he shoots until this long before, s
 const HOLD = 4.5, NEAR = 2.8; // s it takes to change the flag, and how close he has to stay to the pole, m
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /**
@@ -108,7 +109,7 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
 
   return {
     plan, score, done, get time() { return t; }, get over() { return over; },
-    update(dt) { t += dt; still = squad.roused || kind !== 'goal' ? still + dt : still; if (glint) { const m = up().find((o) => o.tag === 'sharp'); glint.update(m?.inst ?? null, camera, dt, m?.sight ? 1 : m?.alert ? 0.7 : 0.3); } if (over) return; arrive(dt); goal.update(dt); if (!player.alive) finish(false, 'You went down'); },
+    update(dt) { t += dt; still = squad.roused || kind !== 'goal' ? still + dt : still; if (glint) { const m = up().find((o) => o.tag === 'sharp'); glint.update(m?.inst ?? null, camera, dt, m && squad.sure(m) < WINK[0] && squad.sure(m) > WINK[1] ? 1 : 0); } if (over) return; arrive(dt); goal.update(dt); if (!player.alive) finish(false, 'You went down'); },
     fell(m, how) {
       still = 0;
       score.fell(m, { ...how, tag: m.tag }, { airborne: how.by === 'shot' && player.inst.gait.airborne }); if (m.tag === 'bounty') say('You have the papers');
