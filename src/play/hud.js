@@ -155,7 +155,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
   /** What he needs to lay a heavy weapon: which way it points and how far off it will come down, and in the view, where that is. For the mortar a ring lying on the ground there, as wide as what it does, with the distance beside it to hold against the one over what he is after. */
   function drawLay(sticks, marks) {
     const { crew } = fight, h = crew.on; laid.hidden = !h; if (!h || !crew.known) return void (aim.hidden = true); const high = h.gun.high, [way, far] = laid.children;
-    if (crew.since < 7) { take.hidden = false; text(takeKey, sticks ? 'R1' : 'Q'); text(takeWhat, high ? `Leave it.  ${sticks ? 'Left stick turns it and sets the range' : 'A and D turn it, W and S set the range, Shift is quicker'}` : 'Leave it.  It turns to where you look'); }
+    if (crew.since < 7) { take.hidden = false; text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, high ? `Leave it.  ${sticks ? 'Left stick turns it and sets the range' : 'A and D turn it, W and S set the range, Shift is quicker'}` : 'Leave it.  It turns to where you look'); }
     text(way, `Bearing ${String(Math.round(crew.way) % 360).padStart(3, '0')}`); text(far, high ? `Range ${Math.round(crew.range)} m` : `${crew.cool > 0 ? 'Loading' : 'Ready'}`);
     const [ring, there] = aim.children; gate.copy(crew.land); spot.copy(gate).applyMatrix4(camera.matrixWorldInverse); const ahead = spot.z < -1; spot.copy(gate).project(camera); aim.hidden = !ahead || Math.abs(spot.x) > 0.95 || Math.abs(spot.y) > 0.95; aim.className = high ? `high${crew.steady && marks.some((m) => m.plot && Math.hypot(m.x - crew.land.x, m.z - crew.land.z) < h.gun.radius * 0.45) ? ' on' : ''}` : crew.steady ? 'on' : '';
     if (high && !aim.hidden) { const away = Math.max(4, gate.distanceTo(camera.position)), px = (innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / away) * h.gun.radius * 0.8, flat = clamp((camera.position.y - gate.y) / away, 0.13, 1); ring.style.width = `${(px * 2).toFixed(1)}px`; ring.style.height = `${(px * 2 * flat).toFixed(1)}px`; there.style.top = `${(px * flat + 8).toFixed(1)}px`; text(there, `${Math.round(crew.range)} m`); }
@@ -167,7 +167,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
     /** Draws the map of the ground they are on, so that it needn't be done as play begins. */ chart: () => chart(field()),
     /** How knocked about the visor is; see helmet.js. */
     visor(look) { rim.look = look; }, /** Draws the helmet's rim without the rest, for a menu. */ rim() { rim.draw(); helmet.style.transform = ''; },
-    /** yaw, pitch: where he looks. first: through his eyes, so the helmet shows. through: how far he is into the sniper rifle's scope, 0 to 1. sticks: playing with a controller. */
+    /** yaw, pitch: where he looks. first: through his eyes, so the helmet shows. through: how far he is into the sniper rifle's scope, 0 to 1. sticks: playing with a controller, and what it calls its buttons. */
     update(dt, { on, first, yaw, pitch, through = 0, sticks = false }) {
       scope.hidden = !through; helmet.classList.toggle('scoped', through > 0.5); box.hidden = !on; helmet.hidden = !(on && first); if (!on) return void (scope.hidden = true);
       const { player } = fight, { inst } = player; if (!inst) return void (box.hidden = helmet.hidden = true);
@@ -179,7 +179,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
         // The glass comes up to his eye, and slides about a little against it as he turns
         scope.style.opacity = clamp(through * 1.6).toFixed(3); scope.style.transform = `translate(-50%, -50%) translate(${(turn * 7).toFixed(2)}px, ${(lift * 7 + inst.jarred * 16).toFixed(2)}px) scale(${(0.62 + 0.38 * through).toFixed(4)})`; scope.classList.toggle('foe', fight.good); text(distance, fight.range === null ? '' : `${Math.round(fight.range)} m`);
       }
-      const { offer } = fight; take.hidden = !offer; if (offer) { text(takeKey, sticks ? 'R1' : 'Q'); text(takeWhat, offer.heavy ? `Man the ${NAMES[offer.heavy.kind].toLowerCase()}` : `Pick up the ${NAMES[offer.id].toLowerCase()}`); }
+      const { offer } = fight; take.hidden = !offer; if (offer) { text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, offer.heavy ? `Man the ${NAMES[offer.heavy.kind].toLowerCase()}` : `Pick up the ${NAMES[offer.id].toLowerCase()}`); }
       drawLay(sticks, marks);
       chart(ground);
       const nearest = men.reduce((d, m) => (m.alive ? Math.min(d, Math.hypot(m.inst.object.position.x - me.x, m.inst.object.position.z - me.z)) : d), Infinity), to = clamp((nearest < Infinity ? nearest : marks.length ? Math.min(...marks.map((m) => Math.hypot(m.x - me.x, m.z - me.z))) : 40) * 1.7, 17, 78); const { crew } = fight, reach = crew.on ? Math.max(to, clamp(crew.land.distanceTo(me) * 1.18, 30, 122)) : to;

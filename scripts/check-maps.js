@@ -35,7 +35,7 @@ for (const n of wanted) if (!files.has(n)) say(n, 'is in assets/sound.js, but th
 
 // ── Maps ──────────────────────────────────────────────────────────────────
 const awards = new Set([...read('src/game/run.js').matchAll(/done\.add\('(\w+)'\)/g)].map((m) => m[1])), listed = new Set(Object.keys(PLACES));
-for (const f of readdirSync(new URL('src/maps', root))) { const id = f.replace('.js', ''); if (!['index', 'place', 'homes', 'woodwork'].includes(id) && !listed.has(id)) say(f, 'is not in maps/index.js'); }
+for (const f of readdirSync(new URL('src/maps', root))) { const id = f.replace('.js', ''); if (!['index', 'place', 'homes', 'woodwork', 'steelwork'].includes(id) && !listed.has(id)) say(f, 'is not in maps/index.js'); }
 const values = Object.fromEntries(FIELD.params.map((p) => [p.key, p.default]));
 for (const place of Object.values(PLACES)) {
   const { id } = place; if (!wantedId(id)) continue; const t0 = performance.now(), before = faults; console.log(id);
@@ -56,6 +56,11 @@ for (const place of Object.values(PLACES)) {
   each(place.spots, (s, i) => beat(`spots[${i}]`, s, camp)); if (place.perch) beat('perch', place.perch, place.stops ? asIs : camp); each(place.shelves, (s, i) => stands(`shelves[${i}]`, camp(s), 0.3)); each(place.hides, (s, i) => stands(`hides[${i}]`, camp(s), 0.25)); each(place.starts, (s, i) => { stands(`starts[${i}]`, s.at, 0.5, { steep: 0.65 }); if (s.rifle) stands(`starts[${i}].rifle`, s.rifle, 0.25); if (s.box) stands(`starts[${i}].box`, s.box, 0.3); });
   for (const k of ['lots', 'dumps']) each(place[k], (l, i) => l.forEach((d, n) => stands(`${k}[${i}][${n}]`, camp(d), 0.27))); each(place.always, (l, i) => (Array.isArray(l[0]) ? l : [l]).forEach((d) => stands(`always[${i}]`, camp(d), 0.27))); each(place.exits, (e, i) => walks(`exits[${i}]`, e)); if (place.flag) walks('flag', camp(place.flag));
   each(place.entries, (w, i) => w.forEach((p, n) => walks(`entries[${i}][${n}]`, p, { deep: 0.9, steep: 0.8 })));
+  // What it has standing about of concrete and steel: each piece stands on the ground, or lies on one that does, and none of them is in the way
+  const pieces = field.built.list.map((b) => { const P = b.shape.attributes.position, pts = Array.from({ length: P.count }, (_, i) => new Vector3().fromBufferAttribute(P, i).applyQuaternion(b.q).add(b.p)); return { b, pts, held: pts.some((v) => v.y < world.ground(v.x, v.z) + 0.03), name: `built: ${b.kind} at ${place.toCamp(b.p.x, b.p.z).map((v) => v.toFixed(1)).join(', ')}` }; }), on = new Vector3();
+  const touch = (a, { b }) => a.pts.some((v) => { on.copy(v).sub(b.p).applyQuaternion(b.q.clone().conjugate()); return Math.abs(on.x) < b.half.x + 0.05 && Math.abs(on.y) < b.half.y + 0.05 && Math.abs(on.z) < Math.max(b.half.z, 0.03) + 0.05; });
+  for (let more = true; more; ) { more = false; for (const a of pieces) if (!a.held && pieces.some((o) => o.held && (touch(a, o) || touch(o, a)))) a.held = more = true; }
+  for (const { b, held, name } of pieces) { if (!held) say(name, 'hangs in the air'); if (place.offPath(b.p.x, b.p.z) < 1.2 && b.p.y - world.ground(b.p.x, b.p.z) < 2) say(name, 'stands on a path'); }
   if (place.officers) { each(place.officers.posts, (p, i) => { walks(`officers.posts[${i}]`, camp(p.at)); if (p.to) walks(`officers.posts[${i}].to`, camp(p.to)); p.guards.forEach((g, n) => walks(`officers.posts[${i}].guards[${n}]`, camp(g))); }); each(place.officers.late, (l, i) => walks(`officers.late[${i}].to`, camp(l.to))); }
   each(place.stops, (s, i) => { const at = `stops[${i}]`; walks(at, s.at); s.posts.forEach((p, n) => { walks(`${at}.posts[${n}]`, p.at); if (p.to) walks(`${at}.posts[${n}].to`, p.to); }); s.shelves.forEach((p, n) => stands(`${at}.shelves[${n}]`, p, 0.3)); s.hides.forEach((p, n) => stands(`${at}.hides[${n}]`, p, 0.25)); s.back.forEach((w, n) => w.forEach((p) => walks(`${at}.back[${n}]`, p, { deep: 0.9, steep: 0.8 }))); if (s.supplies.length > s.shelves.length) say(at, `has ${s.supplies.length} supplies for ${s.shelves.length} shelves`); });
 

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { fbm2, noise2, smooth, lerp, clamp } from '../kit/noise.js';
 import { patch } from '../kit/materials.js';
-import { GLSL_SURF, SURF } from '../kit/textures.js';
+import { GLSL_SURF, LAYER, SURF } from '../kit/textures.js';
 import { createCraters } from './craters.js';
 import { createCourse } from './water.js';
 
@@ -31,7 +31,7 @@ export function makeGround({ hills = 1, dirt = 0.5 }, place) {
   const pits = (place.heavy ?? []).map(({ at: [x, z] }) => ({ x, z, h: eased(x, z) })), raw = (x, z) => { let h = eased(x, z); for (const p of pits) { const d = Math.hypot(x - p.x, z - p.z); if (d < 9) h = lerp(h, p.h + (h - p.h) * 0.05, 1 - smooth(3.6, 9, d)); } return h; };
   const zero = raw(0, 0), natural = (x, z) => raw(x, z) - zero, course = createCourse(natural, place);
   return {
-    course, mid: place.mid, grain: place.grain, groundAt: (x, z) => course.carve(x, z, natural(x, z)),
+    course, mid: place.mid, grain: place.grain, land, site, groundAt: (x, z) => course.carve(x, z, natural(x, z)),
     dirtAt: (x, z) => {
       const patches = smooth(0.72 - dirt * 0.26, 0.8 - dirt * 0.26, fbm2(x * 0.11 + 31, z * 0.11 + 5, 4) - 0.07 * smooth(25, 80, Math.hypot(x, z)));
       const worn = (1 - smooth(...site.worn, Math.hypot(x - site.x, z - site.z) + (fbm2(x * 0.35, z * 0.35, 3) - 0.5) * 7)) * 0.9;
@@ -56,7 +56,9 @@ function gridOf({ cell: CELL = 0.365, dense: DENSE = 170 } = {}) {
 }
 
 /** trees: [{ x, z, s }], for the litter under them. Returns { mesh, surfaceAt, chart, craters }. */
-export function buildTerrain({ groundAt, dirtAt, course, mid: MID, grain }, trees = []) {
+/** What a map's land may be covered with besides the usual (its `land`): tone, what its color is multiplied by, and size, repeats a metre. */
+const COVER = { sand: { tone: [0.92, 0.9, 0.88], size: 0.42 }, mud: { tone: [0.62, 0.6, 0.56], size: 0.4 }, cobbles: { tone: [0.8, 0.765, 0.71], size: 0.5 }, dirt: { tone: [1, 1, 1], size: 0.45 }, moss: { tone: [0.8, 0.85, 0.75], size: 0.6 } }, CRAG = { rock: [0.5, 0.475, 0.43], slate: [0.7, 0.69, 0.68], sandstone: [0.6, 0.61, 0.62] };
+export function buildTerrain({ groundAt, dirtAt, course, mid: MID, grain, land = {}, site = { x: 0, z: 0 } }, trees = []) {
   const { CELL, S, AT, cell } = gridOf(grain), pos = new Float32Array(S * S * 3), nor = new Float32Array(S * S * 3), mix = new Float32Array(S * S * 4);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const k = i + j * S, x = MID[0] + AT[i], z = MID[1] + AT[j], h = groundAt(x, z); pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z;
@@ -80,12 +82,15 @@ export function buildTerrain({ groundAt, dirtAt, course, mid: MID, grain }, tree
   };
   const share = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3), aMix: new THREE.BufferAttribute(mix, 4), aScar: new THREE.BufferAttribute(new Uint8Array(S * S * 4), 4, true) }; let craters = null;
   const shape = (idx) => { const g = new THREE.BufferGeometry(); for (const k in share) g.setAttribute(k, share[k]); g.setIndex(idx); return g; };
+  // land.bank, land.patch: { of: one of COVER, much: 0 to 1 }, patches of it along the water and on bare soil. within: [a, b], m from the middle of the camp, where a patch thins out and ends. land.rock: what steep places are of
+  const cover = (o) => { if (!o) return { a: new THREE.Vector4(0, 1, 0, 0), t: new THREE.Vector3(1, 1, 1) }; const c = COVER[o.of]; if (!c) throw new Error(`there is no such cover for the land as “${o.of}”: COVER in assets/terrain.js`); return { a: new THREE.Vector4(LAYER[o.of], c.size, o.much, 0), t: new THREE.Vector3(...c.tone) }; }, bank = cover(land.bank), spread = cover(land.patch), crag = land.rock ?? 'rock';
   const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.95 }), {
-    key: 'land', bent: true, uniforms: SURF,
+    key: 'land', bent: true, uniforms: { ...SURF, uBank: { value: bank.a }, uBankTone: { value: bank.t }, uPatch: { value: spread.a }, uPatchTone: { value: spread.t }, uPatchIn: { value: new THREE.Vector4(site.x, site.z, ...(land.patch?.within ?? [1e4, 2e4])) }, uCrag: { value: new THREE.Vector4(...CRAG[crag], LAYER[crag]) } },
     vertexPars: 'attribute vec4 aMix, aScar; varying vec4 vMix, vScar; varying vec3 vW, vWN;', vertex: 'vMix = aMix; vScar = aScar; vW = position; vWN = normal;',
-    fragmentPars: `${GLSL_SURF}\nvarying vec4 vMix, vScar; varying vec3 vW, vWN;
+    fragmentPars: `${GLSL_SURF}\nvarying vec4 vMix, vScar; varying vec3 vW, vWN; uniform vec4 uBank, uPatch, uPatchIn, uCrag; uniform vec3 uBankTone, uPatchTone;
       // Lays one covering over what is there, its high parts coming through first
-      void lay(inout Surf s, vec2 uv, vec2 dx, vec2 dy, float l, float size, float k){ if (k < .003) return; Surf b = flat1(uv * size, l, dx * size, dy * size); float t = smoothstep(.34, .66, k + (b.h - s.h) * .33); s.c = mix(s.c, b.c, t); s.h = mix(s.h, b.h, t); s.n = mix(s.n, b.n, t); s.r = mix(s.r, b.r, t); s.o = mix(s.o, b.o, t); }`,
+      void lay(inout Surf s, vec2 uv, vec2 dx, vec2 dy, float l, float size, float k){ if (k < .003) return; Surf b = flat1(uv * size, l, dx * size, dy * size); float t = smoothstep(.34, .66, k + (b.h - s.h) * .33); s.c = mix(s.c, b.c, t); s.h = mix(s.h, b.h, t); s.n = mix(s.n, b.n, t); s.r = mix(s.r, b.r, t); s.o = mix(s.o, b.o, t); }
+      void cover(inout Surf s, vec2 uv, vec2 dx, vec2 dy, vec4 l, vec3 tone, float k){ if (k < .003) return; Surf b = flat1(uv * l.y, l.x, dx * l.y, dy * l.y); float t = smoothstep(.34, .66, k + (b.h - s.h) * .4); s.c = mix(s.c, b.c * tone, t); s.h = mix(s.h, b.h, t); s.n = mix(s.n, b.n, t); s.r = mix(s.r, b.r, t); s.o = mix(s.o, b.o, t); }`,
     surface: /* glsl */ `
       vec2 uv = vW.xz, dx = dFdx(uv), dy = dFdy(uv); float dist = length(vViewPosition), away = smoothstep(9., 40., dist); vec3 N = normalize(vWN);
       vec4 broad = noiseAt(uv * .0131), mid = noiseAt(uv * .107 + .37); float n = (mid.g - .5) + (mid.b - .5) * .6, slope = 1. - N.y;
@@ -105,11 +110,14 @@ export function buildTerrain({ groundAt, dirtAt, course, mid: MID, grain }, tree
         // Far off, where no blades are drawn, it takes on their color
         s.c = mix(s.c, mix(vec3(.094, .113, .036), vec3(.176, .16, .068), dry) * (.62 + .76 * mid.g), smoothstep(20., 80., dist) * .82);
       }
-      lay(s, uv, dx, dy, 6., .5, under); lay(s, uv, dx, dy, 0., .42, soil); lay(s, uv, dx, dy, 2., .62, bed); s.n *= mix(1., .62, bed); s.c *= mix(vec3(1.), vec3(1.26, 1.06, .84), bed);
+      lay(s, uv, dx, dy, 6., .5, under); lay(s, uv, dx, dy, 0., .42, soil);
+      if (uPatch.z > 0.) cover(s, uv, dx, dy, uPatch, uPatchTone, soil * smoothstep(uPatchIn.w, uPatchIn.z, length(uv - uPatchIn.xy) + n * 9.) * smoothstep(1. - uPatch.z, 1.28 - uPatch.z, .5 + n * .8 + (broad.g - .5) * 1.1));
+      lay(s, uv, dx, dy, 2., .62, bed); s.n *= mix(1., .62, bed); s.c *= mix(vec3(1.), vec3(1.26, 1.06, .84), bed);
+      if (uBank.z > 0.) { float near = clamp(max(vMix.y * 1.5, vMix.w * 1.15 - .1) + n * .5 * step(.02, vMix.w), 0., 1.); cover(s, uv, dx, dy, uBank, uBankTone, near * smoothstep(1. - uBank.z, 1.3 - uBank.z, .5 + (mid.b - .5) * .9 + (broad.b - .5) * 1.2)); }
       // Turned earth: dark, damp and in clods
-      if (hurt && scar.x > .003) { vec2 w = uv + (speck.xy - .5) * .12; Surf b = flat1(w * .21 + .4, 3., dx * .21, dy * .21), g = flat1(uv.yx * 1.3, 0., dx.yx * 1.3, dy.yx * 1.3); float t = smoothstep(.3, .7, scar.x + (b.h - s.h) * .3); vec3 earth = mix(vec3(.030, .021, .014), vec3(.142, .100, .066), clamp(g.h * .75 + (b.h - .5) * .8 + (speck.y - .5) * .7 + (speck.x - .5) * .5, 0., 1.)); s.c = mix(s.c, mix(earth, g.c * .6, .22), t); s.h = mix(s.h, b.h * .6 + g.h * .4, t); s.n = mix(s.n, b.n * .8 + g.n.yx * 1.15, t); s.r = mix(s.r, .93, t); s.o = mix(s.o, min(b.o, g.o), t); }
+      if (hurt && scar.x > .003) { vec2 w = uv + (speck.xy - .5) * .12; Surf b = flat1(w * .52 + .4, 10., dx * .52, dy * .52), g = flat1(uv.yx * 1.3, 0., dx.yx * 1.3, dy.yx * 1.3); float t = smoothstep(.3, .7, scar.x + (b.h - s.h) * .3); vec3 earth = mix(vec3(.030, .021, .014), vec3(.142, .100, .066), clamp(g.h * .75 + (b.h - .5) * .8 + (speck.y - .5) * .7 + (speck.x - .5) * .5, 0., 1.)); s.c = mix(s.c, mix(earth, g.c * .6, .22), t); s.h = mix(s.h, b.h * .6 + g.h * .4, t); s.n = mix(s.n, b.n * .8 + g.n.yx * 1.15, t); s.r = mix(s.r, .93, t); s.o = mix(s.o, min(b.o, g.o), t); }
       vec3 b3 = normalize(N + vec3(s.n.x, 0., s.n.y) * mix(1., .55, away));
-      if (rocky > .01) { vec3 c, rn; float h, o; wrapped(vW * .3, N, 3., c, h, rn, o); float t = smoothstep(.34, .66, rocky + (h - s.h) * .33); c *= vec3(.5, .475, .43); if (away > 0.) { vec3 c2, n2; float h2, o2; wrapped(vW * .062, N, 3., c2, h2, n2, o2); c = mix(c, c * (.25 + 2.3 * h2), away * .85); rn = normalize(rn + (n2 - N) * away * 1.6); o = mix(o, o2, away * .7); } s.c = mix(s.c, c, t); s.o = mix(s.o, o, t); s.r = mix(s.r, .86, t); b3 = normalize(mix(b3, rn, t)); }
+      if (rocky > .01) { vec3 c, rn; float h, o; wrapped(vW * .3, N, uCrag.w, c, h, rn, o); float t = smoothstep(.34, .66, rocky + (h - s.h) * .33); c *= uCrag.rgb; if (away > 0.) { vec3 c2, n2; float h2, o2; wrapped(vW * .062, N, 3., c2, h2, n2, o2); c = mix(c, c * (.25 + 2.3 * h2), away * .85); rn = normalize(rn + (n2 - N) * away * 1.6); o = mix(o, o2, away * .7); } s.c = mix(s.c, c, t); s.o = mix(s.o, o, t); s.r = mix(s.r, .86, t); b3 = normalize(mix(b3, rn, t)); }
       // Wet beside the water, charred where something burned
       float wet = smoothstep(.62, .97, vMix.w + n * .4); base = s.c * mix(.8, 1.18, broad.g) * mix(1., .6, wet); rough = mix(s.r, .66 + .2 * s.h, wet * .85);
       float tuft = (1. - soil) * (1. - bed) * (1. - under) * (1. - rocky); cavity = mix(1., s.o, .85) * mix(1., .72, tuft * (1. - smoothstep(10., 40., dist)));

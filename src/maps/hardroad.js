@@ -2,6 +2,7 @@
 import { lerp, smooth, fbm2 } from '../kit/noise.js';
 import { layRoad, makePlace } from './place.js';
 import { house } from './homes.js';
+import { hedgehogs, shelter } from './steelwork.js';
 import { leanTo, logPile } from './woodwork.js';
 
 const SITE = { x: 30, z: -3, yaw: 0, level: 15, fade: 26, worn: [9, 16] };
@@ -19,7 +20,7 @@ export const hardroad = makePlace({
   road: ROAD, mid: [0, 0], grain: { cell: 0.42, dense: 234 }, span: 200, walk: [0, 0], cells: 322, afoot: 46, plan: 194,
   heavy: [{ kind: 'mortar', at: [45, 66], yaw: -2.2, shells: 10 }, { kind: 'mortar', at: [-50, -1], yaw: 2.05, shells: 10 }, { kind: 'mortar', at: [-5, -69.5], yaw: -1.31, shells: 10 }],
   battery: { every: [6.5, 9.5], wide: [10, 7.5, 5.5, 4.5], lost: 9, near: 17, follows: false, forget: 9, weak: 0.7 }, lookout: 66, behind: { after: 38, most: 2 },
-  land: { shift: [21.4, 63.8, 31, 8, 52, 27], rolling: 40, bumps: 5, rim: 34, open: [10, 66], track: false,
+  land: { shift: [21.4, 63.8, 31, 8, 52, 27], rolling: 40, bumps: 5, rim: 34, open: [10, 66], track: false, rock: 'slate',
     shape(h, x, z) {
       const n = (k, a, b = 0) => fbm2(x * k + a, z * k + b, 3) - 0.5, bell = (v, w) => Math.exp(-((v / w) ** 2)), burn = bell(x - 13, 10), r = road.off(x, z), d = r ? r.d : 14;
       // The low road; a wooded brae; the farm and the moor above it
@@ -63,6 +64,13 @@ export const hardroad = makePlace({
     const at = (x, z) => { const [u, v] = f(x, z); return { x: u, z: v }; }; leanTo(put, { ...at(-29.6, 71.6), yaw: Math.PI, wide: 3.6, deep: 2.4, gaps: [3, 9], ...tools }); logPile(put, { ...at(-41.4, 68), yaw: 0.5, n: 5, rows: 3, ...tools }); logPile(put, { ...at(-26, 58), yaw: 1.3, n: 4, rows: 3, ...tools }); logPile(put, { ...at(-39.4, 57.6), yaw: -0.3, n: 4, rows: 2, ...tools });
     leanTo(put, { ...at(37, -2.6), yaw: 0.05, wide: 3, deep: 2, gaps: [6], ...tools }); logPile(put, { ...at(33.6, 53.8), yaw: 1.2, n: 4, rows: 2, ...tools });
   },
+  /** Brick gateposts and what is left of the wall beside them, where the road comes into the farm; a barrier and a shelter at the ford. */
+  built(put, tools) {
+    for (const [x, z] of [[17, -0.7], [17.4, 5.5]]) { put('bricks', f(x, z), { size: [0.51, 1.53, 0.51], whole: true, on: f(x, z), up: -0.12, moss: 0.3 }); put('block', f(x, z), { size: [0.64, 0.12, 0.64], on: f(x, z), up: 1.41, moss: 0.5, worn: 0.3 }); }
+    put('bricks', f(16.9, -1.95), { yaw: Math.PI / 2, size: [1.785, 1.36, 0.24], sink: 0.1, seed: 4, moss: 0.4 }); put('bricks', f(17.9, 7), { yaw: Math.PI / 2 + 0.12, size: [2.295, 1.36, 0.24], sink: 0.1, seed: 7, moss: 0.4 });
+    hedgehogs(put, f(49, 49.6), f(50.6, 58.8), 2, tools); put('block', f(46.4, 51), { yaw: 0.5, size: [1.7, 0.85, 0.62], sink: 0.08 }); shelter(put, { x: 49.6 - SITE.x, z: 63.4 - SITE.z, yaw: -1.2 });
+  },
+  bushes: { gorse: 70, bramble: 36 },
   hearths: [f(-33, 69), f(28.6, -4.4)],
   // Nobody is about but those at the posts. at, to: where he stands, and what he walks to and from. face: which way he looks
   spots: [], count: [0, 0], shelves: [], supplies: [], loot: [], perch: { stop: 3, beat: [[-58.4, 3.4], [-56.6, 5.6]] },

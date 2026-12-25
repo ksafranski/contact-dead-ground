@@ -6,6 +6,7 @@ import '../play/hud.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ASSETS, defaults } from '../assets/index.js';
+import { letGo } from '../kit/materials.js';
 import { KIT } from '../assets/characters.js';
 import { createSquad } from '../assets/squad.js';
 import { PLACES } from '../maps/index.js';
@@ -16,7 +17,7 @@ import { createFight } from '../play/fight.js';
 import { createChase } from '../play/chase.js';
 import { createHud } from '../play/hud.js';
 import { createSound, surroundings } from '../assets/sound.js';
-import { createGamepad, LAYOUT } from '../play/gamepad.js';
+import { createGamepad, labels } from '../play/gamepad.js';
 import { exportGLB } from './export.js';
 
 const $ = (id) => document.getElementById(id);
@@ -51,7 +52,7 @@ const lineMat = new THREE.MeshBasicMaterial({ color: 0x14110e, wireframe: true, 
 const busy = (on, text = '', frac = 0) => { $('loading').classList.toggle('on', on); $('loading-text').textContent = text; $('loading-bar').style.transform = `scaleX(${frac})`; };
 let toastTimer;
 const toast = (msg) => { $('toast').textContent = msg; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 2600); };
-const free = (o) => o?.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.dispose?.(); } });
+const free = (o) => o?.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.dispose?.(); } }), gone = []; // gone: the land there was before, until the next has been drawn
 const outside = () => (state.mode === 'field' ? state.field : null);
 const onField = (x, z, r, y) => outside()?.collide(x, z, r, y) ?? [x, z];
 const collide = (x, z, r, y) => onField(...(state.squad?.object.visible ? state.squad.block(x, z, r, null, y) : [x, z]), r, y);
@@ -84,7 +85,7 @@ async function refine() {
   busy(false); if (inst === state.inst) { applyLook(); stats(); }
 }
 function buildField() {
-  if (state.field) { scene.remove(state.field.object); free(state.field.object); state.field.dispose(); }
+  letGo(gone, scene); if (state.field) { scene.remove(state.field.object); free(state.field.object); state.field.dispose(); gone.push(state.field.object); }
   state.field = byId.field.create(settingsFor('field'), state.place); stage.over(state.place);
   state.field.object.visible = state.mode === 'field';
   state.field.people = () => fight.combat.people(); scene.add(state.field.object); stage.recast();
@@ -195,7 +196,7 @@ function follows(on) { chase.set(on); controls.enabled = !on; fly = null; resize
 
 // ── Controller ────────────────────────────────────────────────────────────
 let cardTimer;
-$('controls').append(el('h2', { className: 'title', textContent: 'Controller' }), el('dl', {}, ...LAYOUT.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })])));
+const card = (names) => $('controls').replaceChildren(el('h2', { className: 'title', textContent: 'Controller' }), el('dl', {}, ...labels(names, { start: 'Return to start', select: 'Show or hide this', pad: 'Pick a gun. Down: first or third person' }).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })])));
 const showCard = (on, ms) => { clearTimeout(cardTimer); $('controls').hidden = !on; if (on && ms) cardTimer = setTimeout(() => showCard(false), ms); };
 const playing = () => state.asset?.category === 'Characters' && !!state.inst?.gait;
 /** Has him take this gun in hand. */
@@ -216,8 +217,8 @@ const gamepad = createGamepad({
     jump: () => playing() && pad.jump(),
     check: () => playing() && fight.check(), grenade: () => { if (!playing()) return; if (!chase.on) follows(true); fight.grenade(); },
     weapon,
-    restart: () => playing() && returnToStart(), help: () => showCard($('controls').hidden),
-    connected() { pad.sticks = true; toast('Controller connected'); showCard(true, 9000); },
+    start: () => playing() && returnToStart(), select: () => showCard($('controls').hidden),
+    connected(names) { pad.sticks = names; card(names); toast('Controller connected'); showCard(true, 9000); },
     gone() { pad.sticks = false; showCard(false); chase.release(); toast('Controller disconnected'); },
   },
 });

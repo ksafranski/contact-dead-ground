@@ -111,3 +111,12 @@ export function weathered(controls, { color, roughness = 0.6, metalness = 0, und
 
 export const visorMaterial = (color) => new THREE.MeshPhysicalMaterial({ color, metalness: 0.9, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.5 });
 export const glowMaterial = (color, i = 3) => new THREE.MeshStandardMaterial({ color: 0x111111, emissive: color, emissiveIntensity: i, roughness: 0.4 });
+
+/**
+ * Lets go of the materials of things that have been taken down. The renderer holds on to those with shaders of their own until they are disposed of, and through them to the whole map they were made for.
+ * Best done when what comes after has been drawn: shaders that both use are then kept. live: the scene, whose materials are left alone. Empties the list `gone`.
+ */
+export function letGo(gone, live) {
+  const each = (root, f) => root.traverse((o) => { for (const m of [o.material, o.customDepthMaterial, o.customDistanceMaterial].flat()) if (m) f(m); }), used = new Set(), old = new Set(); if (!gone.length) return;
+  each(live, (m) => used.add(m)); for (const o of gone.splice(0)) each(o, (m) => { if (!used.has(m)) old.add(m); }); for (const m of old) m.dispose();
+}

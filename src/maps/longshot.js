@@ -14,7 +14,7 @@ export const longshot = makePlace({
   dares: [['Let none of the six get away', 'all'], ['Do it in nine rounds', 'sparing'], ['Three shots to the head', 'heads']], sparing: 9, landmark: { name: 'keep', x: -3.4, z: -3, r: 4, above: 1.6 },
   kit: ['handgun', 'sniper'], hand: 'sniper', rounds: { sniper: 16 }, twists: [null, null, 'sharp'], loot: [],
   mid: [0, 10], cells: 78, plan: 30,
-  land: { shift: [18.4, 52.7, 9, 27, 63, 4], rolling: 40, bumps: 5, rim: 32, open: [10, 64], track: false,
+  land: { shift: [18.4, 52.7, 9, 27, 63, 4], rolling: 40, bumps: 5, rim: 32, open: [10, 64], track: false, rock: 'sandstone', bank: { of: 'mud', much: 0.6 },
     /** The crag he lies on to the south, the floor of the glen, and the keep's low rise. */
     shape(h, x, z) { const crag = 9.5 * smooth(35, 54, z + 3 * Math.sin(x * 0.07) - Math.abs(x) * 0.05), floor = crag + 1.4 * smooth(6, -8, z) + (fbm2(x * 0.09, z * 0.09, 3) - 0.5) * 1.5 + (fbm2(x * 0.5, z * 0.5, 2) - 0.5) * 0.2, k = (1 - smooth(40, 68, Math.abs(x))) * (1 - smooth(46, 70, -z)); return h + (floor - h) * k; } },
   /** Where an officer may be standing, and to and fro between; his guards round about him. here: how many are there from the start. late: those who come in along one of the entries, after so many seconds. skulk: how long one hides before he runs, s. */
@@ -29,6 +29,7 @@ export const longshot = makePlace({
   paths: [[[2, -8], [4, 4], [3, 17], [9, 30], [22, 42]], [[-7, -14], [-24, -12], [-46, -20], [-70, -26]], [[8, -16], [28, -20], [52, -30], [76, -34]], [[1, -22], [3, -38], [-4, -60], [-2, -80]]],
   stream: BURN, deep: 0.4, ford: [{ x: 3, z: 17.6, deep: 0.4 }],
   woods: { most: 420, thick: 0.05, clear: 17, start: 9, path: 3, low: 10, tries: 8000, log: null, /** Kept clear, so that he can see across. */ open: (x, z) => (Math.abs(x) < 46 && z > -42 && z < 66 && (z > 10 || fbm2(x * 0.08 + 7, z * 0.08, 3) < 0.6)) },
+  bushes: { gorse: 26 },
   boulders: [[-4.6, 57.2, 1.5, 0.6, 0], [6.4, 56.8, 1.7, 2.2, 3], [-1.2, 55.6, 0.7, 1, 1], [-27, 56, 1.6, 0.4, 5], [-19.4, 55.4, 1.2, 3, 2], [21.6, 56.6, 1.5, 1.7, 4], [29.4, 55.8, 1.3, 4.1, 0], [12.4, 54, 1.0, 5, 1], [-11.5, 54.8, 1.2, 2.8, 3], [-16.5, 3.4, 1.2, 1.2, 2], [18, 2, 1.3, 3.5, 5], [-28, -6, 1.1, 0.2, 0], [30, -9.5, 1.2, 2.6, 4], [12.5, 26, 0.9, 1.4, 1], [-9, 28, 1.0, 4.4, 3]],
   walls: [
     ...house({ x: -3.4, z: -3, wide: 6.2, deep: 5.6, high: 4.6, gable: null, doors: { s: 2.4 }, slits: { n: 3, w: 2.6, e: 2.4 }, worn: { n: 0.2, e: 0.5, s: 0.35, w: 0.12 }, seed: 3 }), ...house({ x: 7.2, z: 2.4, wide: 6.4, deep: 4.6, turn: -0.25, high: 2.2, doors: { w: 1.7 }, slits: { s: 3 }, worn: { n: 0.6, e: 0.4, s: 0.3, w: 0.5 }, seed: 8 }),

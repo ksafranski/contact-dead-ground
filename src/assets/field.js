@@ -11,6 +11,8 @@ import { buildRuins } from './ruins.js';
 import { buildBarrels } from './barrels.js';
 import { buildAmmo } from './ammo.js';
 import { buildBoards } from './boards.js';
+import { buildBuilt } from './surfaces.js';
+import { buildBushes } from './bushes.js';
 import { buildHeavy } from './heavy.js';
 import { makeGround, buildTerrain } from './terrain.js';
 import { createGrass } from './grass.js';
@@ -52,7 +54,9 @@ export function rockGeometry(seed, { detail = 24, cuts = 15, rough = 1, flat = 0
   g.computeVertexNormals();
   return g;
 }
-export const rockUniforms = () => ({ ...SURF, uTone: { value: new THREE.Color().setRGB(0.6, 0.575, 0.53) }, uMoss: { value: new THREE.Color(0x4a5224) }, uMossy: { value: 0.5 }, uLayer: { value: LAYER.rock }, uTile: { value: 0.42 } });
+/** The kinds of rock a map's boulders and steep places may be of (its `rock`). tone: what its color is multiplied by; tile: repeats a metre; mossy: how readily moss takes. */
+export const ROCKS = { rock: { name: 'Gritstone', tone: [0.6, 0.575, 0.53], tile: 0.42, mossy: 0.5 }, slate: { name: 'Slate', tone: [0.92, 0.92, 0.92], tile: 0.42, mossy: 0.4 }, sandstone: { name: 'Sandstone', tone: [0.7, 0.71, 0.72], tile: 0.34, mossy: 0.25 } };
+export const rockUniforms = (kind = 'rock') => { const k = ROCKS[kind]; return { ...SURF, uTone: { value: new THREE.Color().setRGB(...k.tone) }, uMoss: { value: new THREE.Color(0x4a5224) }, uMossy: { value: k.mossy }, uLayer: { value: LAYER[kind] }, uTile: { value: k.tile } }; };
 /** Stone, from the painted textures, wrapped round each piece and carried along when it moves. uLayer: which; uTile: how many repeats a metre. */
 export function rockMaterial(u) {
   return patch(new THREE.MeshStandardMaterial({ roughness: 0.9 }), {
@@ -106,7 +110,7 @@ function stones() {
 /** strewn: from createStrewn, told of the pebbles. The group's userData.rubble is what explosions work on (rubble.js). */
 function rocks(map, ground, amount, world, strewn, debris, changed, soon) {
   const { site, pool, mid } = map;
-  const group = new THREE.Group(), mat = rockMaterial(rockUniforms()); group.name = 'rocks'; group.userData.rubble = { refine() {}, scatter: () => [], blast: () => [], unsettle() {}, settle() {} };
+  const group = new THREE.Group(), mat = rockMaterial(rockUniforms(map.land.rock)); group.name = 'rocks'; group.userData.rubble = { refine() {}, scatter: () => [], blast: () => [], unsettle() {}, settle() {} };
   const { variants, small, rough, pieces, drawn, middling } = (STONES ??= stones()), lists = variants.map(() => []), far = small.map(() => []);
   const pebble = [rockGeometry(21, { detail: 1, cuts: 9 }), rockGeometry(22, { detail: 0, cuts: 5 })], plists = [[], []]; // the second for the smallest
   const rise = (x, z, e) => [(ground.groundAt(x + e, z) - ground.groundAt(x - e, z)) / (2 * e), (ground.groundAt(x, z + e) - ground.groundAt(x, z - e)) / (2 * e)], tilt = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), lie = new THREE.Vector3();
@@ -179,18 +183,18 @@ export const FIELD = {
     object.add(mesh, stones, trees.object, turf.object, water.object);
     const dressed = rockUniforms(); dressed.uTone.value.setRGB(0.74, 0.7, 0.63); dressed.uMossy.value = 0.42; dressed.uLayer.value = LAYER.stone; dressed.uTile.value = 0.62;
     const ruins = buildRuins({ place, groundAt: surfaceAt, waterAt: ground.course.waterAt, world, debris, material: rockMaterial(dressed), rock: (seed) => rockGeometry(seed, { detail: 5, cuts: 11 }) }); object.add(ruins.object);
-    const barrels = buildBarrels({ place, groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }), ammo = buildAmmo({ place, groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }); const boards = buildBoards({ place, base: ruins.base, stones: ruins.stones, groundAt: surfaceAt, world, debris, moved: (at) => { changed(at, 1); ruins.stir(at); } }); const heavy = buildHeavy({ place, groundAt: surfaceAt, world }); let shaken = 0; object.add(barrels.object, ammo.object, boards.object, heavy.object); for (const { at: [x, z] } of place.heavy ?? []) strewn.clear(x, z, 3); for (const { p } of ammo.list) strewn.clear(p.x, p.z, 0.42); ruins.survey();
+    const barrels = buildBarrels({ place, groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }), ammo = buildAmmo({ place, groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }); const boards = buildBoards({ place, base: ruins.base, stones: ruins.stones, groundAt: surfaceAt, world, debris, moved: (at) => { changed(at, 1); ruins.stir(at); } }); const built = buildBuilt({ place, groundAt: surfaceAt, world }); for (const { p, half } of built.list) strewn.clear(p.x, p.z, Math.max(half.x, half.z) * 0.9); const bushes = buildBushes({ place, trees: wood, groundAt: surfaceAt, course: ground.course, world, strewn }); object.add(built.object, bushes.object); const heavy = buildHeavy({ place, groundAt: surfaceAt, world }); let shaken = 0; object.add(barrels.object, ammo.object, boards.object, heavy.object); for (const { at: [x, z] } of place.heavy ?? []) strewn.clear(x, z, 3); for (const { p } of ammo.list) strewn.clear(p.x, p.z, 0.42); ruins.survey();
     const hearths = (place.hearths ?? []).map(([x, z]) => { const [u, v] = place.fromCamp(x, z); return { p: new THREE.Vector3(u, surfaceAt(u, v), v), wait: 0, out: false }; });
     // What stands still, for the wide shadow map; the land itself only casts there
-    for (const o of [trees.object, ruins.object, barrels.object, ammo.object, boards.object, object.getObjectByName('rocks')]) o.traverse((m) => { if (m.castShadow && m.layers.isEnabled(0) && !m.userData.near) m.layers.enable(1); });
+    for (const o of [trees.object, ruins.object, barrels.object, ammo.object, boards.object, built.object, bushes.object, object.getObjectByName('rocks')]) o.traverse((m) => { if (m.castShadow && m.layers.isEnabled(0) && !m.userData.near) m.layers.enable(1); });
     object.add(hills);
     // Too small to be missed in a reflection
-    const slight = [turf.object, ...trees.object.children.filter((o) => o.userData.low)];
+    const slight = [turf.object, bushes.object, ...trees.object.children.filter((o) => o.userData.low)];
     /** How far the ground may move: whatever still stands keeps what it stands on, and so do the banks of the water. */
     const standing = (x, z, r) => { const near = [...world.around(x, z, r)].filter((s) => { if (s.bit || s.log || s.barrel || s.ammo || s.board?.fallen) return false; const y = surfaceAt(s.x, s.z); return s.low < y + 0.5 && s.top > y - 0.25; }); return (px, pz) => { const y = surfaceAt(px, pz); let k = 1 - smooth(0.15, 0.6, ground.course.dampAt(px, pz, y)); for (const s of near) if (k > 0) k = Math.min(k, smooth(0.05, 0.5, world.gap(s, px, pz, y))); return k; }; };
     return {
       /** soon(f): runs f within a frame or a few, one such thing a frame. The flash of an explosion hides that. */
-      place, object, world, debris, ruins, barrels, ammo, boards, heavy, hearths, rubble, timber, water, soon, dirtAt: ground.dirtAt, course: ground.course, waterAt: ground.course.waterAt,
+      place, object, world, debris, ruins, barrels, ammo, boards, built, bushes, heavy, hearths, rubble, timber, water, soon, dirtAt: ground.dirtAt, course: ground.course, waterAt: ground.course.waterAt,
       /** The highest thing to stand on no higher than y; without y, the bare ground. */
       groundAt: world.floorAt, collide: world.push, ledge: world.ledge, headroom: world.filled,
       /** f: gives everyone a falling stone could land on. */
@@ -233,7 +237,7 @@ export const FIELD = {
       /** Before the picture is drawn: what the pool reflects. */
       prepare(renderer, scene, camera) { water.mirror(renderer, scene, camera, slight); },
       /** Lets go of what it holds on the graphics card besides the shapes. Pictures that others use too are simply sent again. */
-      dispose() { water.dispose(); clearLand(); trees.dispose(); const maps = new Set(); object.traverse((m) => { for (const mat of [m.material, m.customDepthMaterial].flat()) if (mat) for (const v of [...Object.values(mat), ...Object.values(mat.uniforms ?? {}).map((u) => u?.value)]) if (v?.isTexture) maps.add(v); }); for (const t of maps) t.dispose(); },
+      dispose() { water.dispose(); clearLand(); trees.dispose(); bushes.dispose(); const maps = new Set(); object.traverse((m) => { for (const mat of [m.material, m.customDepthMaterial].flat()) if (mat) for (const v of [...Object.values(mat), ...Object.values(mat.uniforms ?? {}).map((u) => u?.value)]) if (v?.isTexture) maps.add(v); }); for (const t of maps) t.dispose(); },
     };
   },
 };
@@ -241,17 +245,18 @@ export const FIELD = {
 export const BOULDER = {
   id: 'boulder', name: 'Boulder', category: 'Props', blurb: 'Fractured rock. Each shape number is a different stone.', length: 2,
   params: [
+    { key: 'of', label: 'Rock', type: 'select', options: Object.entries(ROCKS).map(([k, r]) => [k, r.name]), default: 'rock' },
     { key: 'seed', label: 'Shape', type: 'range', min: 1, max: 60, step: 1, default: 1, rebuild: true },
     { key: 'cuts', label: 'Facets', type: 'range', min: 4, max: 30, step: 1, default: 15, rebuild: true },
     { key: 'rough', label: 'Roughness', type: 'range', min: 0, max: 2, step: 0.01, default: 1, rebuild: true },
     { key: 'moss', label: 'Moss', type: 'range', min: 0, max: 1, step: 0.01, default: 0.5 },
-    { key: 'tone', label: 'Stone color', type: 'color', default: '#fff8ee' },
+    { key: 'tone', label: 'Tint', type: 'color', default: '#ffffff' },
   ],
   create(v) {
-    const u = rockUniforms(); u.uMossy.value = v.moss; u.uTone.value.set(v.tone).multiplyScalar(0.6);
+    const u = rockUniforms(v.of), own = u.uTone.value.clone(), tint = (hex) => u.uTone.value.set(hex).multiply(own); u.uMossy.value = v.moss; tint(v.tone);
     const m = new THREE.Mesh(rockGeometry(v.seed, { cuts: v.cuts, rough: v.rough, detail: 40 }), rockMaterial(u));
     m.scale.setScalar(0.7); m.position.y = 0.34; m.castShadow = m.receiveShadow = true;
     const object = new THREE.Group(); object.name = 'boulder'; object.add(m);
-    return { object, set(k, x) { if (k === 'moss') u.uMossy.value = x; if (k === 'tone') u.uTone.value.set(x).multiplyScalar(0.6); } };
+    return { object, set(k, x) { if (k === 'moss') u.uMossy.value = x; if (k === 'tone') tint((v.tone = x)); if (k === 'of') { const o = rockUniforms(x); own.copy(o.uTone.value); u.uLayer.value = o.uLayer.value; u.uTile.value = o.uTile.value; tint(v.tone); } } };
   },
 };

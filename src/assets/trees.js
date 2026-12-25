@@ -9,7 +9,7 @@ import { createTimber, rawGeometry, torn } from './timber.js';
 
 // ── Painted cards ─────────────────────────────────────────────────────────
 /** draw(pen, r, ink): called once for color and once, in white, for what is solid. ink(css) picks the color to use. */
-function card(size, ground, seed, draw) {
+export function card(size, ground, seed, draw) {
   const sheet = (mask) => {
     const c = Object.assign(document.createElement('canvas'), { width: size, height: size }), pen = c.getContext('2d', { willReadFrequently: true }); pen.fillStyle = mask ? '#000' : ground; pen.fillRect(0, 0, size, size); pen.lineCap = 'round';
     draw(pen, rng(seed), (css) => { pen.strokeStyle = pen.fillStyle = mask ? '#fff' : css; }); return pen.getImageData(0, 0, size, size).data;
@@ -24,7 +24,7 @@ function card(size, ground, seed, draw) {
   }
   const t = new THREE.DataTexture(levels[0].data, size, size); t.mipmaps = levels; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.anisotropy = 4; t.flipY = false; t.needsUpdate = true; return t;
 }
-const hsl = (h, s, l) => `hsl(${h.toFixed(0)} ${s.toFixed(0)}% ${l.toFixed(0)}%)`;
+export const hsl = (h, s, l) => `hsl(${h.toFixed(0)} ${s.toFixed(0)}% ${l.toFixed(0)}%)`;
 const CARDS = {
   // y runs up the card: 0 at the stem
   pine: () => card(512, '#26301a', 5, (p, r, ink) => {
@@ -55,7 +55,7 @@ const CARDS = {
 };
 
 /** Leaves on cards: soft edges, light through them, and movement in the wind. sway: how far, m. */
-function leafMaterial(map, { sway = 0.12, glow = 0.5, tint = 0xffffff, low = false } = {}) {
+export function leafMaterial(map, { sway = 0.12, glow = 0.5, tint = 0xffffff, low = false } = {}) {
   const own = { uSway: { value: sway }, uGlow: { value: glow } }, blown = (s) => {
     Object.assign(s.uniforms, AIR, own);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray uColor; uniform float uSway; ${GLSL_AIR}\nattribute float aLoose; varying float vHigh; varying vec3 vWP; varying float vTone;`)
@@ -83,7 +83,7 @@ function leafMaterial(map, { sway = 0.12, glow = 0.5, tint = 0xffffff, low = fal
   first.onBeforeCompile = (s) => { blown(s); s.vertexShader = s.vertexShader.replace('vViewPosition = -mvPosition.xyz;', ''); s.fragmentShader = 'uniform sampler2D map; varying vec2 vMapUv; void main(){ float a = texture2D(map, vMapUv).a; a = clamp((a - .5) / max(fwidth(a), .0001) + .5, 0., 1.); if (a < .02) discard; gl_FragColor = vec4(0., 0., 0., a); }'; };
   Object.assign(m, { depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); return m;
 }
-const shadeMaterial = (map) => new THREE.MeshDepthMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide, depthPacking: THREE.BasicDepthPacking });
+export const shadeMaterial = (map) => new THREE.MeshDepthMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide, depthPacking: THREE.BasicDepthPacking });
 /** Bark, plain or white as a birch's. lying: moss grows along the top. felled: for cut wood, which says itself where its moss is (aGrew). */
 export function barkMaterial({ white = 0, tone = 0xffffff, lying = 0, felled = 0 } = {}) {
   return patch(new THREE.MeshStandardMaterial({ color: tone }), {

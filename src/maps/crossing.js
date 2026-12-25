@@ -17,7 +17,7 @@ export const crossing = makePlace({
   about: 'Keep the bridge and the mill through five waves.', brief: 'They want the crossing. Hold the mill and the bridge while they come over the river, five times. Walls that go stay gone.',
   dares: [['Bring down the bridge', 'tower'], ['Hit three of them with your gun', 'butts'], ['Never lose any health', 'unhurt']], landmark: { name: 'bridge', x: BRIDGE.x, z: -12.5, r: 6.4, above: 0.05 },
   mid: w(0, -8), cells: 104, plan: 34, water: true,
-  land: { shift: [12.6, 33.1, 21, 14, 40, 8], rolling: 46, bumps: 6, rim: 30, open: [6, 60], track: false,
+  land: { shift: [12.6, 33.1, 21, 14, 40, 8], rolling: 46, bumps: 6, rim: 30, open: [6, 60], track: false, bank: { of: 'sand', much: 0.72 },
     /** Level meadows along the river, and the bed it has cut in them. */
     shape(h, x, z) { const d = offRiver(x, z), meadow = 0.011 * x + (fbm2(x * 0.06, z * 0.06, 3) - 0.5) * 1.1 * smooth(9, 26, d) + (fbm2(x * 0.6, z * 0.6, 2) - 0.5) * 0.16; return h + (meadow - h) * (1 - smooth(20, 46, d)) - 0.6 * (1 - smooth(3.9, 6.6, d)); } },
   site: SITE, hours: [6.7, 7.5], hour: 7.1, par: 420, air: { mist: 4.2, low: -1.2, thin: 0.16 },
@@ -26,6 +26,7 @@ export const crossing = makePlace({
   paths: [W([[-46, 34], [-28, 20], [-13, 10.5], [-3, 7.8], [0.5, 1], [0.5, -6.5]]), W([[0.5, -18.6], [2, -28], [6, -40], [14, -62]]), W([[-9, 9], [-18, 1.5], [-21, -5.4]]), W([[-21, -16], [-19, -24], [-8, -33], [2, -36]]), W([[3, 5], [14, 0], [21, -5], [23, -8.4]]), W([[23, -19], [20, -28], [8, -38]])],
   stream: RIVER, deep: 0.8, ford: [[-21, -10.7], [23, -13.7]].map(([x, z], i) => { const [a, b] = w(x, z); return { x: a, z: b, deep: 0.42, reach: [3.4, 7], stones: [[-3.1, 0.3, 0.42], [-2.2, -0.2, 0.4], [-1.25, 0.15, 0.46], [-0.35, -0.12, 0.4], [0.55, 0.2, 0.43], [1.5, -0.15, 0.4], [2.45, 0.12, 0.45], [3.3, -0.1, 0.4]].map(([p, o, s]) => [i ? -p : p, o, s]) }; }),
   woods: { most: 460, thick: 0.045, clear: 14, start: 6, path: 3.4, low: 9, tries: 7000, log: null, /** Kept clear, so that he can see them come. */ open: (x, z) => { const [u, v] = [SITE.x - x, SITE.z - z], d = offRiver(x, z); return d < 6.6 || (Math.abs(u) < 34 && v < -8 && d < 19 + 3 * Math.sin(u * 0.31)) || (Math.abs(u) < 26 && v > -9 && v < 13); } },
+  bushes: { bramble: 16 },
   bare: (x, z) => { const u = SITE.x - x, v = SITE.z - z; return Math.abs(u - BRIDGE.x) < 3.4 && v < -4 && v > -21.5; },
   boulders: [[-9.6, -25.4, 1.05, 0.6, 0], [-8.5, -24.6, 0.5, 2, 1], [11.6, -24.8, 1.25, 1.1, 3], [13.1, -24.2, 0.6, 5, 1], [-25.5, -19.6, 0.95, 2.2, 5], [28.4, -23.5, 1.0, 0.4, 2], [3.6, -30.5, 0.85, 3.1, 4], [-15.4, -4.8, 0.8, 0.9, 0], [16.8, -6.6, 0.9, 2.8, 4], [-3.4, -27.6, 0.7, 4.2, 2], [18.4, -29.6, 1.1, 3.4, 5]].map(([x, z, ...o]) => [...w(x, z), ...o]),
 

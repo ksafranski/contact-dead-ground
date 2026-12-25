@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { ASSETS, defaults } from '../assets/index.js';
 import { createSquad } from '../assets/squad.js';
 import { SOUNDS, createSound, surroundings } from '../assets/sound.js';
+import { letGo } from '../kit/materials.js';
 import { PLACES } from '../maps/index.js';
 import { createScreen } from '../play/screen.js';
 import { createSights } from '../play/sights.js';
@@ -31,7 +32,7 @@ const ground = {
   groundAt: (x, z, y, wide) => field()?.groundAt(x, z, y, wide) ?? 0, faces: (x, y, z, r, to, margin) => field()?.world.faces(x, y, z, r, to, margin) ?? 0,
   ledge: (...a) => field()?.ledge(...a) ?? null, headroom: (...a) => field()?.headroom(...a) ?? null, waterAt: (x, z) => field()?.waterAt(x, z) ?? -Infinity,
 }, { groundAt, faces } = ground;
-const free = (o) => o.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.dispose?.(); } });
+const free = (o) => o.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.dispose?.(); } }), gone = []; // gone: maps that have been left, until the next one is up
 
 // ── Playing him ───────────────────────────────────────────────────────────
 const pad = createMovePad(document.createElement('div'), camera, { onReturn() {}, onFire: (on) => fight.trigger(on && listens()), onCheck: () => listens() && fight.check(), onGrenade: () => listens() && fight.grenade(), onWeapon: (n, exact) => weapon(n, exact) });
@@ -51,8 +52,8 @@ const gamepad = createGamepad({
   slow: () => (fight.onFoe ? 0.6 : 1) * (1 - 0.6 * sights.scope), menu: () => state.at !== 'play',
   on: {
     move: (right, up) => listens() && pad.push(right, up), look: (yaw, pitch) => playing() && chase.turn(yaw, pitch), take: () => playing() && chase.take(), steady: (on) => sights.steady(on), fire: (on) => fight.trigger(on && listens()),
-    jump: () => listens() && pad.jump(), check: () => listens() && fight.check(), grenade: () => listens() && fight.grenade(), weapon, view: () => { state.first = !state.first; }, restart: () => pause(), help: () => pause(),
-    nav: (x, y) => screens.move(x, y), pick: () => screens.pick(), back: () => screens.back(), connected() { pad.sticks = true; screens.sticks(true); }, gone() { pad.sticks = false; screens.sticks(false); chase.release(); pause(); },
+    jump: () => listens() && pad.jump(), check: () => listens() && fight.check(), grenade: () => listens() && fight.grenade(), weapon, view: () => { state.first = !state.first; }, select: () => { state.first = !state.first; }, start: () => (state.at === 'play' ? pause() : screens.start()),
+    nav: (x, y) => screens.move(x, y), pick: () => screens.pick(), back: () => screens.back(), connected(names) { pad.sticks = names; screens.sticks(names); }, gone() { pad.sticks = false; screens.sticks(false); chase.release(); pause(); },
   },
 });
 
@@ -79,12 +80,12 @@ async function build(order) {
   const mine = ++turn, place = PLACES[order.map], fresh = state.place !== place; state.ready = false; state.run?.dispose(); state.run = null; state.order = order; go('brief'); screens.brief({ place, plan: null, order }); const bar = (k) => { if (mine === turn) screens.progress(k); };
   bar(0.08); await breath(); if (mine !== turn) return;
   if (fresh) {
-    if (state.field) { scene.remove(state.field.object); free(state.field.object); state.field.dispose(); state.field = null; }
+    if (state.field) { scene.remove(state.field.object); free(state.field.object); state.field.dispose(); gone.push(state.field.object); state.field = null; }
     state.place = place; state.field = byId.field.create(settingsFor('field'), place); stage.over(place); state.field.people = () => fight.combat.people(); scene.add(state.field.object);
   } else state.field.reset();
   bar(0.4); await breath(); await people; if (mine !== turn) return; const plan = (state.plan = makePlan(place, { ...order, open })); order.seed = plan.seed; order.twist = plan.twist; screens.brief({ place, plan, order });
   const made = await state.squad.ready(musterOf(plan), (k) => bar(0.4 + 0.4 * k)); if (mine !== turn) return; setUp(plan); bar(0.85); await breath(); if (mine !== turn) return;
-  if (fresh || made) { state.squad.object.visible = false; await screen.warm(state.squad.object, fight.combat.sample); state.squad.object.visible = true; } if (mine !== turn) return; if (fresh) { hud.chart(); look(0); screen.gauge(() => draw(0)); }
+  if (fresh || made) { state.squad.object.visible = false; await screen.warm(state.squad.object, fight.combat.sample); state.squad.object.visible = true; } if (mine !== turn) return; letGo(gone, scene); if (fresh) { hud.chart(); look(0); screen.gauge(() => draw(0)); }
   bar(1); state.ready = true; screens.ready();
 }
 /** Everybody and everything where this run has it. */

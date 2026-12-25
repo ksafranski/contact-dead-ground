@@ -1,6 +1,7 @@
 // The Big Gun: an old hilltop battery with a raider howitzer in it, looking down the way he has to come. Take it, and turn it on what is behind him.
 import { smooth, fbm2 } from '../kit/noise.js';
 import { makePlace } from './place.js';
+import { hedgehogs, teeth } from './steelwork.js';
 import { leanTo, logPile } from './woodwork.js';
 
 const SITE = { x: 0, z: 0, yaw: 0, level: 12, fade: 21, worn: [9, 15] };
@@ -33,6 +34,11 @@ export const biggun = makePlace({
   ],
   columns: [], litter: [[7.6, 0, 20, 1.6], [-5.6, 9.4, 12, 1.2], [-7, -9.2, 12, 1.2], [3.6, 3, 10, 1.2], [9.4, -5.6, 10, 1.2]], clearings: [[4.4, -1.8, 0.7], [4.6, 0.5, 0.6], [-1, 7.9, 0.6], [1.4, -8, 0.6], [6.6, 4.4, 0.6], [6.4, -5.2, 0.6]],
   wood(put, tools) { leanTo(put, { x: 0.6, z: 7.4, yaw: Math.PI, wide: 3.4, deep: 2.2, gaps: [3, 11], ...tools }); logPile(put, { x: 0.8, z: -7.4, yaw: 0.1, n: 4, rows: 3, ...tools }); },
+  /** Dragon's teeth in front of the gun, hedgehogs down by the burn, and what the magazine was roofed with. */
+  built(put, tools) {
+    teeth(put, { x: -13.8, z: -1.5, yaw: Math.PI / 2, n: 4, skip: (i, j) => i === 2 && j === 1, ...tools }); hedgehogs(put, [-40.2, 12.6], [-40.6, 9.2], 2, tools); hedgehogs(put, [-40.8, -0.4], [-40.8, -0.4], 1, tools); hedgehogs(put, [-41.2, -9.6], [-40.8, -18.2], 2, tools);
+    put('sheet', [0.4, -1.1], { yaw: 0.4, roll: Math.PI / 2, lie: true, sink: 0.012 }); put('sheet', [1.1, 0.7], { yaw: 1.1, roll: Math.PI / 2, lie: true, sink: -0.02 }); put('beam', [0.2, 2.3], { yaw: 0.25, lie: true, moss: 0.4 });
+  },
   spots: [{ beat: [[-6.4, -4.6], [-5.4, 5.2]], hold: 14 }, { beat: [[-12.4, 7.6], [-9.4, 10.4]], hold: 15 }, { beat: [[-12.6, -8.4], [-7.4, -11]], hold: 15 }, { beat: [[0.6, 4.4], [4, 7.4]], hold: 12 }, { beat: [[0.4, -5.4], [5, -6.6]], hold: 12 }, { beat: [[-18.6, 4.6], [-16.4, -2]], hold: 15 }, { beat: [[-19, -9.4], [-23, -5.6]], hold: 15 }, { beat: [[-23.4, 9.6], [-18, 14.6]], hold: 15 }, { beat: [[7.2, 1], [7, -3.6]], hold: 12 }, { beat: [[-28, 3.2], [-27, -5]], hold: 16 }],
   count: [6, 8], more: [5, 6], perch: { beat: [[-9, 7.8], [-8.6, 6]], hold: 60 },
   /** The fuel, down in the valley behind him. All of it goes. */

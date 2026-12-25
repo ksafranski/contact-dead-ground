@@ -58,13 +58,21 @@ has just fallen was the last) and `dispose()`; `finish(won, why)` ends the run. 
 
 **A sound.** Put the files in `public/sounds/` as `name-1.mp3`, `name-2.mp3` and so on, and add a line to `SOUNDS` in `src/assets/sound.js`.
 
+**A surface.** Four short steps, all named at the top of `src/kit/textures.js`: a name in `LAYER`, how it is painted in `PAINT`, its depth and roughness in `RELIEF`, and its
+name and size in `SURFACES` in `src/assets/surfaces.js`. It then shows at `/stage` under Surfaces, on a slab, a wall, a post and a ball, with moss and soot to try on it.
+Each takes about 11 MB of graphics memory.
+
+**Something built.** A map's `built(put)` sets out pieces of concrete, brick, steel and iron: `put('beam', [x, z], { yaw, size, of, moss, soot })`. The kinds are `PIECES` in `src/assets/surfaces.js`,
+and `of` is any surface. `src/maps/steelwork.js` has some ready made: a `shelter`, `hedgehogs` and dragon's `teeth`. They stop bullets and people, but nothing breaks them yet.
+`npm run check` says if one hangs in the air or stands on a path.
+
 **Is it still fast enough?** See Speed, below: about 12 ms a frame at the worst moment is the limit.
 
 ## Where things live
 - `src/kit/sdf.js`: sculpting kit (blend, cut, plate, groove). Used for the body and armor.
 - `src/kit/hardsurface.js`: beveled extrusions and lathed parts. Used for weapons.
-- `src/kit/materials.js`: weathered materials (paint chips, grime, dust, mud).
-- `src/kit/textures.js`: ground, rock, stone, bark and noise textures, painted by the graphics card at start-up. No image files.
+- `src/kit/materials.js`: weathered materials (paint chips, grime, dust, mud). `letGo` clears up after a map that has been left; without it every map ever loaded stays in memory.
+- `src/kit/textures.js`: every surface, painted by the graphics card at start-up: ground, rock and bark, and what people build with. No image files.
 - `src/kit/light.js`: haze, cloud shade and the shadow maps, for every material at once.
 - `src/kit/world.js`: what is solid: standing, bumping, climbing, bullets, falling stones and falling bodies all ask it.
 - `src/kit/contact.js`: where two tilted blocks touch. Loose stones lie on each other by this.
@@ -231,6 +239,10 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
 `src/assets/field.js` puts it together. Everything grows out of the same ground, so changing the hills moves the rest with them.
 
 - `terrain.js`: the shape of the ground and how its textures blend: turf, soil, gravel, pine litter and bare rock where it is steep.
+  A map's `land` can change it: `rock` (`slate` or `sandstone`, for boulders and crags), `bank` (what lies along the water) and `patch` (what shows here and there), each of the last two
+  `{ of, much, within }` with `of` one of `COVER`: `sand`, `mud`, `cobbles`, `dirt` or `moss`.
+- `bushes.js`: gorse, juniper and bramble. `bushes: { gorse: 30 }` in a map's file is how many at most; they keep off paths, camps and water. People push through them, and explosions clear them away.
+- `surfaces.js`: the list of surfaces, and what is built of concrete, brick, steel and iron.
 - `water.js`: the stream and pool. The stream's course is the list `stream` in the map's file; it cuts its own bed, and where it is steep it drops in steps. Foam boils where a drop lands and breaks up as it drifts off, and `buildSpray` adds drops and mist. `ford` there is where the path crosses.
 - `grass.js`, `trees.js`: blades round the camera, and pines, birches, heather, bracken and rushes, and the fallen trunk across the stream.
 - `air.js`: the wind they all share. Gusts roll across the grass, it parts round people, explosions flatten it.
@@ -308,6 +320,13 @@ The `stone-thud`, `stone-knock`, `stone-crumble`, `rubble` and `collapse` files 
 
 ## Controller
 
-`src/play/gamepad.js` reads any controller the browser can see. Stick speeds and the button map are at the top; what each button does is in
-`LAYOUT` there and `createGamepad` in `src/game/main.js` and `src/workshop/main.js`. Buttons go by position, not by the letters printed on them.
-L1 and R1 go round the guns he carries; left, right and up on the D-pad go straight to one. On the keyboard that is Q, and 1 to 3.
+`src/play/gamepad.js` reads any controller the browser can see. Stick speeds are at the top, then which button is where (`KNOWN`) and what each make calls them (`MAKES`): Nintendo
+(8BitDo pads mostly show up as one), PlayStation, and Xbox for the rest. The screens and the helmet display use those names; `labels` is the list of what does what.
+
+- A always hits with the gun and B always jumps, wherever the make has put them; on a PlayStation pad that is Circle and Cross. Everything else goes by position.
+- R2 fires, L2 throws a grenade, L1 and R1 go round the guns he carries or take what is on the ground. Left, right and up on the D-pad go straight to a gun. On the keyboard that is Q, and 1 to 3.
+- Clicking the right stick steadies the aim, clicking the left one runs. Running ends the steady aim, and the other way about.
+- Start pauses, carries on, and starts whatever is waiting to be started. Select changes between first and third person, and so does down on the D-pad. At `/stage` Start goes back to the start and Select shows the list.
+- In a menu A and B wait half a second when it comes up (`CALM`), so that a blow struck just then doesn't pick something.
+
+`npm run check -- controller` plays with make-believe pads of eight kinds and says which button does the wrong thing. Run it after changing any of this.

@@ -76,7 +76,7 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
     set divert(d) { if (d === divert) return; divert?.push(0, 0); divert = d; dir.set(0, 0); if (gait) gait.go(0, 0); if (held.size) keys(); }, get divert() { return divert; },
     /** A controller's stick: right and up, length 0 to 1. Zero lets go. */
     push(right, up) { if (right || up) { stick = [right, up]; steer(right, up); } else if (stick) { stick = null; if (!keep) stop(); } },
-    /** Whether to describe the controller or the keys. */
+    /** What the controller calls its buttons, or false to describe the keys. */
     set sticks(v) { sticks = v; }, get sticks() { return sticks; },
     /** Asked for more than a walk. */
     hurrying: () => dir.length() > 0.7,
@@ -86,7 +86,7 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
       const a = yaw(), s = Math.sin(a), c = Math.cos(a);
       knob.style.transform = `translate(calc(-50% + ${(s * dir.y - c * dir.x) * 56}px), calc(-50% - ${(s * dir.x + c * dir.y) * 56}px))`;
       needle.style.transform = `rotate(${a - gait.heading}rad)`;
-      speed.textContent = `${gait.speed.toFixed(1)} m/s`; const j = gait.lastJump; note.textContent = j ? `Last jump ${j.distance.toFixed(1)} m long, ${j.height.toFixed(1)} m high` : sticks ? 'Left stick moves, right stick aims, R2 fires, L2 throws a grenade, A hits with the gun, L1 and R1 change weapon' : 'Arrows or WASD move, Shift runs, Space jumps, click fires, E hits with the gun, G throws a grenade, Q changes weapon';
+      speed.textContent = `${gait.speed.toFixed(1)} m/s`; const j = gait.lastJump; note.textContent = j ? `Last jump ${j.distance.toFixed(1)} m long, ${j.height.toFixed(1)} m high` : sticks ? `Left stick moves, right stick aims, ${sticks.r2} fires, ${sticks.l2} throws a grenade, ${sticks[sticks.hit]} hits with the gun, ${sticks.l1} and ${sticks.r1} change weapon` : 'Arrows or WASD move, Shift runs, Space jumps, click fires, E hits with the gun, G throws a grenade, Q changes weapon';
       name.textContent = gait.airborne ? 'Jump' : NAMES.find(([v]) => gait.speed < v)[1];
     },
   };
