@@ -22,6 +22,11 @@
 /* Launcher: a line to either side, and a ladder below for the drop */
 #sight[data-gun=launcher] b { width: 14px; height: 2px; top: -1px; } #sight[data-gun=launcher] b:nth-of-type(1) { left: -7px; transform: translateY(calc(var(--gap) + 7px)); } #sight[data-gun=launcher] b:nth-of-type(2) { left: -4px; width: 8px; transform: translateY(calc(var(--gap) + 15px)); }
 #sight[data-gun=launcher] b:nth-of-type(3) { left: -7px; transform: translateX(calc(-1 * var(--gap) - 16px)); } #sight[data-gun=launcher] b:nth-of-type(4) { left: -7px; transform: translateX(calc(var(--gap) + 16px)); }
+/* Rocket launcher: a chevron under the dot, and a line to either side */
+#sight[data-gun=rocket] b { width: 15px; height: 2px; top: -1px; left: -7.5px; } #sight[data-gun=rocket] b:nth-of-type(1) { transform: translate(-6px, calc(var(--gap) + 9px)) rotate(-38deg); } #sight[data-gun=rocket] b:nth-of-type(2) { transform: translate(6px, calc(var(--gap) + 9px)) rotate(38deg); }
+#sight[data-gun=rocket] b:nth-of-type(3) { transform: translateX(calc(-1 * var(--gap) - 18px)); } #sight[data-gun=rocket] b:nth-of-type(4) { transform: translateX(calc(var(--gap) + 18px)); }
+/* At a heavy weapon: a plain dot between four short corners */
+#sight:is([data-gun=mortar], [data-gun=howitzer]) b { height: 8px; top: -4px; } #sight[data-gun=mortar] b, #sight[data-gun=mortar]::before { display: none; }
 #sight span { position: absolute; top: 34px; left: 0; transform: translateX(-50%); z-index: 0; --out: -16px -60px; color: #d9ffe6; font: 14px/1.2 Visor, sans-serif; letter-spacing: .05em; text-shadow: 0 0 3px rgb(2 16 8 / .8), 0 1px 1px rgb(2 16 8 / .55); white-space: nowrap; }
 body.aiming #sight span { display: none; }
 #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 140px 30px rgb(150 24 12 / .75); }
@@ -31,9 +36,9 @@ body.play.aiming { cursor: none; }
 #helmet svg { position: absolute; left: calc(24px + (100% - 48px) * .014); top: calc(24px + (100% - 48px) * .014); width: calc((100% - 48px) * .972); height: calc((100% - 48px) * .972); overflow: visible; }
 #helmet canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #helmet .glass { transition: opacity .12s; } #helmet.scoped .glass { opacity: 0; } /* nothing shows on the visor with the scope up against it */
-/* The display itself: green lines and letters straight on the glass, with a little shade behind to read them by. --lit: full strength. --edge, --foot: how far in the helmet's rim comes */
+/* The display itself: green lines and letters straight on the glass, with a little shade behind to read them by. --lit: full strength. --edge, --foot: how far in from the window it stays, to be on the glass */
 @font-face { font-family: Visor; src: url('/fonts/visor.ttf') format('truetype'); font-display: block; }
-#hud { --lit: #8dffb0; --pale: #d9ffe6; --faint: rgb(141 255 176 / .2); --low: #ffc46b; --bad: #ff7a4d; --edge: max(30px, 6.4vw); --foot: max(28px, 10.2vh); --dark: 0 0 3px rgb(2 16 8 / .8), 0 1px 1px rgb(2 16 8 / .55);
+#hud { --lit: #8dffb0; --pale: #d9ffe6; --faint: rgb(141 255 176 / .2); --low: #ffc46b; --bad: #ff7a4d; --edge: max(34px, 7.4vw); --foot: max(34px, 14.6vh); --dark: 0 0 3px rgb(2 16 8 / .8), 0 1px 1px rgb(2 16 8 / .55);
   position: fixed; inset: 0; pointer-events: none; color: var(--lit); font: 16px/1.2 Visor, sans-serif; letter-spacing: .05em; text-shadow: var(--dark); }
 #helmet[hidden], #hud[hidden], #hud [hidden] { display: none !important; }
 #hud output { color: inherit; font: inherit; }
@@ -47,7 +52,7 @@ body.play.aiming { cursor: none; }
 #hud .cells::before { background: rgb(141 255 176 / .24); }
 #hud .cells i { background: currentColor; } #hud .cells i:first-child { background: var(--pale); opacity: .7; transition: clip-path .4s ease-in .15s; }
 
-#vitals { position: absolute; left: 50%; top: max(20px, 8vh); width: 400px; transform: translateX(-50%); transform-origin: top; z-index: 0; }
+#vitals { position: absolute; left: 50%; top: max(22px, 9vh); width: 400px; transform: translateX(-50%); transform-origin: top; z-index: 0; }
 #vitals, #arms, #order { contain: layout style; }
 #vitals > div { display: grid; grid-template-columns: 20px 1fr 42px; align-items: center; gap: 12px; height: 23px; color: var(--lit); } #vitals .shield { color: #7deadb; }
 #vitals svg { height: 18px; width: 20px; fill: currentColor; } #vitals .health svg { height: 15px; }
@@ -69,15 +74,20 @@ body.play.aiming { cursor: none; }
 #bombs { display: flex; justify-content: flex-end; gap: 9px; margin-top: 7px; } #bombs svg { height: 21px; width: 16px; fill: currentColor; } #bombs svg.gone { fill: none; stroke: currentColor; stroke-width: 4; opacity: .4; } #bombs.low { color: var(--low); }
 #news { --out: -14px -34px; position: absolute; right: 0; bottom: calc(100% + 12px); margin: 0; font-size: 16px; white-space: nowrap; opacity: 0; }
 
-#order { position: absolute; left: calc(var(--edge) + 1.4vw); top: max(24px, 12vh); z-index: 0; display: grid; gap: 8px; } #order :is(strong, span) { position: relative; justify-self: start; } #order strong { --out: -26px -48px -34px; font-size: 19px; line-height: 1; } #order span { --out: -18px -44px; --shade: .26; font-size: 13px; color: var(--pale); transition: opacity .8s; } #order span.past { opacity: 0; }
+#order { position: absolute; left: calc(var(--edge) + 1.9vw); top: max(26px, 13vh); z-index: 0; display: grid; gap: 8px; } #order :is(strong, span) { position: relative; justify-self: start; } #order strong { --out: -26px -48px -34px; font-size: 19px; line-height: 1; } #order span { --out: -18px -44px; --shade: .26; font-size: 13px; color: var(--pale); transition: opacity .8s; } #order span.past { opacity: 0; }
 #order p { display: flex; gap: 4px; margin: 0; } #order p i { width: 20px; height: 5px; background: var(--bad); transform: skewX(-18deg); } #order p i[hidden] { display: none; } #hud #along { --n: 24; width: 236px; height: 9px; transform: skewX(-18deg); color: var(--low); } #order i.gone { background: rgb(141 255 176 / .24); }
 .goal { position: absolute; left: 0; top: 0; width: 0; height: 0; } .goal b { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border: 2px solid var(--low); transform: rotate(45deg); box-shadow: 0 0 2px rgb(2 16 8 / .8), inset 0 0 2px rgb(2 16 8 / .8); }
-#hud .goal output { position: absolute; bottom: 14px; left: 0; transform: translateX(-50%); font-size: 15px; line-height: 1; color: var(--low); white-space: nowrap; }
+#hud .goal output { position: absolute; bottom: 14px; left: 0; transform: translateX(-50%); font-size: 15px; line-height: 1; color: var(--low); white-space: nowrap; transition: margin-bottom .18s; }
 #frag { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; color: var(--bad); } #frag svg { position: absolute; left: -11px; top: -15px; width: 22px; height: 30px; fill: currentColor; }
 #struck { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
 #struck::before { content: ''; position: absolute; left: -110px; top: -110px; width: 220px; height: 220px; border-radius: 50%; border: 7px solid transparent; border-top-color: #ff5a36; }
 #hud .note { --out: -16px -60px; position: absolute; left: 50%; transform: translateX(-50%); z-index: 0; min-height: 0; margin: 0; font-size: 17px; line-height: 28px; color: var(--pale); white-space: nowrap; } #cheer { top: 55%; color: var(--low) !important; } #hint { top: 61%; } #take { top: 67%; }
 #take b { display: inline-block; min-width: 28px; margin-right: 12px; padding: 0 5px; box-shadow: inset 0 0 0 1.5px var(--lit); color: var(--lit); text-align: center; }
+/* At a heavy weapon: how it is laid, and where its round would come down */
+#laid { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); display: flex; gap: 34px; font-size: 19px; line-height: 1; white-space: nowrap; color: var(--pale); } #laid span { min-width: 128px; } #laid span:first-child { text-align: right; }
+#aim { position: absolute; left: 0; top: 0; width: 0; height: 0; color: var(--low); } #aim::before { content: ''; position: absolute; left: -11px; top: -11px; width: 18px; height: 18px; border: 2px solid currentColor; border-radius: 50%; box-shadow: 0 0 2px rgb(2 16 8 / .8), inset 0 0 2px rgb(2 16 8 / .8); } #aim.on { color: var(--lit); }
+#aim i, #aim output { display: none; } #aim.high::before { display: none; } #aim.high i { display: block; position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); border: 2px solid var(--lit); border-radius: 50%; box-sizing: border-box; box-shadow: 0 0 2px rgb(2 16 8 / .8), inset 0 0 2px rgb(2 16 8 / .8); } #aim.high i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: var(--lit); }
+#hud #aim.high output { display: block; position: absolute; left: 0; transform: translateX(-50%); font-size: 17px; line-height: 1; color: var(--lit); white-space: nowrap; } #aim.high.on i { border-width: 3px; border-color: var(--pale); } #hud #aim.high.on output { color: var(--pale); }
 /* Through the sniper rifle's scope: a round picture, black outside it. Under the helmet and its display */
 #scope { position: fixed; left: 50%; top: 50%; width: 84vh; height: 84vh; border-radius: 50%; pointer-events: none; transform: translate(-50%, -50%); will-change: transform; box-shadow: 0 0 0 200vmax #060605, inset 0 0 5vh 1.6vh #060605; background: radial-gradient(circle, transparent 52%, rgb(6 8 10 / .2) 61%, rgb(6 6 5 / .75) 68.5%, #060605 70.6%); }
 #scope[hidden] { display: none; }

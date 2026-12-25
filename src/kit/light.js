@@ -13,6 +13,8 @@ export const SHARP = { back: 150, past: 45, near: 1, fades: 13, gone: 25 };
 const beyond = (m) => ((SHARP.back - SHARP.near + m) / (SHARP.back + SHARP.past - SHARP.near)).toFixed(5);
 for (const k of ['standard', 'physical', 'basic', 'lambert', 'phong', 'points', 'dashed', 'sprite']) if (ShaderLib[k]) Object.assign(ShaderLib[k].uniforms, { uHaze: { value: HAZE }, uFolk: { value: FOLK } });
 
+// What follows can only be put into three.js once. While somebody is working on the code, a file saved as the page loads can bring this one in a second time: start again, then
+if (import.meta.hot && ShaderChunk.fog_vertex.includes('vHaze')) location.reload();
 ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vHaze;\n#endif';
 ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vHaze = transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif'; // from the eye to here, in the world
 ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogDensity; uniform float uHaze[12]; varying vec3 vHaze;\n#endif';
@@ -38,7 +40,7 @@ ShaderChunk.shadowmap_pars_fragment += /* glsl */ `
     }
     // What the crowns of the trees let through: broad and soft, as the shade of leaves is, however near
     float canopy( sampler2DShadow map, float texel, float bias, vec3 at ) {
-      at.z += bias; if ( at.z > 1. ) return 1.; vec2 a = vec2( .9, .35 ) * texel, b = vec2( -.35, .9 ) * texel;
+      at.z += bias; if ( at.z > 1. || any( lessThan( at.xy, vec2( 0. ) ) ) || any( greaterThan( at.xy, vec2( 1. ) ) ) ) return 1.; vec2 a = vec2( .9, .35 ) * texel, b = vec2( -.35, .9 ) * texel;
       return ( texture( map, vec3( at.xy + a, at.z ) ) + texture( map, vec3( at.xy - a, at.z ) ) + texture( map, vec3( at.xy + b, at.z ) ) + texture( map, vec3( at.xy - b, at.z ) ) ) * .25;
     }
   #else

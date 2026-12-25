@@ -51,6 +51,12 @@ export function createStage(renderer, scene) {
   // close by, they cost more than everything else that casts put together, for a shade that is soft in any case: the sun is wide, and they are high up
   const crowns = new THREE.DirectionalLight(0xffffff, 0); crowns.castShadow = true; crowns.shadow.mapSize.copy(far.shadow.mapSize); crowns.shadow.bias = far.shadow.bias; crowns.shadow.autoUpdate = false; crowns.target = far.target;
   Object.assign(crowns.shadow.camera, { left: -REACH, right: REACH, top: REACH, bottom: -REACH, near: 1, far: 420 }); crowns.shadow.camera.layers.set(3);
+  /** Gives a light its map, n points across. Only how deep things are is ever read from it, but three.js draws a color beside that as well, and makes room for it: with one byte to a point instead of four, the maps take 150 MB less. */
+  function mapOf({ shadow }, n = shadow.mapSize.x) {
+    shadow.mapSize.set(n, n); shadow.map?.depthTexture.dispose(); shadow.map?.dispose(); const deep = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); Object.assign(deep, { format: THREE.DepthFormat, compareFunction: THREE.LessEqualCompare, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    shadow.map = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat, depthTexture: deep }); shadow.camera.updateProjectionMatrix();
+  }
+  for (const l of [sun, far, folk, crowns]) mapOf(l);
   // Simple stand-ins cast the characters' shadows. By this point the visible scene is already listed, so they are drawn into the shadow only
   const aim = sun.shadow.updateMatrices; sun.shadow.updateMatrices = function (...a) { SHADOW_ONLY.visible = true; aim.apply(this, a); };
   scene.onAfterRender = () => { SHADOW_ONLY.visible = false; };
@@ -98,7 +104,7 @@ export function createStage(renderer, scene) {
       horizon.setRGB(0.62, 0.7, 0.76).lerp(new THREE.Color().setRGB(0.72, 0.5, 0.35), low);
       // The sun as good as gone: what light there is comes from the sky
       // Long, soft shadows out of a wood full of trees: half the detail looks the same and draws much faster
-      const fine = dusk ? 2048 : 4096; if (sun.shadow.mapSize.x !== fine) { sun.shadow.mapSize.set(fine, fine); sun.shadow.radius = dusk ? 1.4 : 2.5; sun.shadow.map?.depthTexture?.dispose(); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+      const fine = dusk ? 2048 : 4096; if (sun.shadow.mapSize.x !== fine) { mapOf(sun, fine); sun.shadow.radius = dusk ? 1.4 : 2.5; }
       if (dusk) { skyU.uSunCol.value.multiplyScalar(1 - 0.66 * dusk); skyU.uZenith.value.lerp(new THREE.Color().setRGB(0.026, 0.045, 0.115), dusk); horizon.lerp(new THREE.Color().setRGB(0.235, 0.16, 0.17), dusk); }
       sun.color.copy(skyU.uSunCol.value); sun.intensity = THREE.MathUtils.lerp(4.4, 2.6, low) * (1 - 0.45 * dusk);
       fog.color.copy(horizon).multiplyScalar(0.74); const g = skyU.uSunCol.value; HAZE.set([sunDir.x, sunDir.y, sunDir.z, g.r * 0.34, g.g * 0.29, g.b * 0.22, 0.0034 * mist, thin, lie, 0.97]); HAZE[11] = 0.72; DAY.sun.value.copy(sun.color).multiplyScalar(sun.intensity * 0.3); DAY.sky.value.copy(horizon).lerp(skyU.uZenith.value, 0.35).multiplyScalar(0.62);

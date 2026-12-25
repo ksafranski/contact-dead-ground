@@ -49,13 +49,13 @@ function layout(place) {
 
 // ── Finding a way round ───────────────────────────────────────────────────
 const CELL = 0.6;
-/** A map of where a man can walk about the site, N squares each way. survey() draws it again after something has moved. */
-function createPaths(world, { site, cells: N }, waterAt) {
-  const HALF = (N * CELL) / 2, index = (x, z) => [Math.floor((x - site.x + HALF) / CELL), Math.floor((z - site.z + HALF) / CELL)], middle = (i, j) => [site.x - HALF + (i + 0.5) * CELL, site.z - HALF + (j + 0.5) * CELL];
+/** A map of where a man can walk, N squares each way, about the site or about `walk` if the map has one. survey() draws it again after something has moved. On a big one nobody looks for a way farther than `afoot`, m. */
+function createPaths(world, { site, cells: N, walk: [ox, oz] = [site.x, site.z], afoot = Infinity }, waterAt) {
+  const HALF = (N * CELL) / 2, index = (x, z) => [Math.floor((x - ox + HALF) / CELL), Math.floor((z - oz + HALF) / CELL)], middle = (i, j) => [ox - HALF + (i + 0.5) * CELL, oz - HALF + (j + 0.5) * CELL];
   const shut = new Uint8Array(N * N), deck = new Uint8Array(N * N), high = new Float32Array(N * N), slow = new Uint8Array(N * N); // deck: up on a bridge; high: how high one stands there; slow: deep water
   /** The top of a bridge over a place, if it has one. */
   const bridge = (x, z) => { let h = -Infinity; for (const s of world.around(x, z, 0)) if (s.stone?.part === 'deck' && !s.stone.fallen) h = Math.max(h, world.topOf(s, x, z)); return h > -999 ? h : null; };
-  const survey = (cx = site.x, cz = site.z, r = HALF * 1.5) => { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const [x, z] = middle(i, j); if (Math.abs(x - cx) > r || Math.abs(z - cz) > r) continue; const k = i + j * N, bare = world.ground(x, z), over = bridge(x, z), y = over ?? bare, [u, v] = world.push(x, z, over === null ? 0.44 : 0.38, y); shut[k] = Math.hypot(u - x, v - z) > 1e-6 ? 1 : 0; deck[k] = over === null ? 0 : 1; high[k] = y; slow[k] = over === null && waterAt(x, z) > bare + 0.5 ? 1 : 0; } };
+  const survey = (cx = ox, cz = oz, r = HALF * 1.5) => { const [i0, j0] = index(cx - r, cz - r).map((v) => clamp(v, 0, N - 1)), [i1, j1] = index(cx + r, cz + r).map((v) => clamp(v, 0, N - 1)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const [x, z] = middle(i, j); if (Math.abs(x - cx) > r || Math.abs(z - cz) > r) continue; const k = i + j * N, bare = world.ground(x, z), over = bridge(x, z), y = over ?? bare, [u, v] = world.push(x, z, over === null ? 0.44 : 0.38, y); shut[k] = Math.hypot(u - x, v - z) > 1e-6 ? 1 : 0; deck[k] = over === null ? 0 : 1; high[k] = y; slow[k] = over === null && waterAt(x, z) > bare + 0.5 ? 1 : 0; } };
   /** Whether one can step from one square to the next: not off the side of a bridge, or up onto it. */
   const level = (k, m) => !(deck[k] || deck[m]) || Math.abs(high[k] - high[m]) < 0.44;
   const open = (i, j) => i >= 0 && j >= 0 && i < N && j < N && !shut[i + j * N];
@@ -77,7 +77,7 @@ function createPaths(world, { site, cells: N }, waterAt) {
     return cost;
   }
   /** next(x, z) gives the point to head for on the way to a place; far(x, z) about how many metres it is on foot. most: how far from the place it needs to know about. */
-  function wayTo(gx, gz, most = Infinity) {
+  function wayTo(gx, gz, most = afoot) {
     let cost = null;
     return {
       far(x, z) { const d = Math.hypot(x - gx, z - gz); if (direct(x, z, gx, gz)) return d; const [i, j] = index(x, z); return i < 0 || j < 0 || i >= N || j >= N ? d : Math.max(d, (cost ??= mapTo(gx, gz, most / CELL))[i + j * N] * CELL); },
@@ -166,11 +166,13 @@ function solidOf(p, q, half, extra) {
  */
 export function buildRuins({ place, groundAt, waterAt = () => -Infinity, world, debris, material, rock }) {
   const { site, gate, fromCamp } = place, object = new THREE.Group(), base = groundAt(site.x, site.z); object.name = 'ruins';
+  /** The level a wall is built up from: that of the site, or of whichever other level place it stands on. */
+  const levels = place.grounds.map(({ at: [x, z], fade }) => ({ x, z, fade, y: groundAt(x, z) })), levelAt = (x, z) => levels.find((l) => Math.hypot(x - l.x, z - l.z) < l.fade)?.y ?? base;
   const kinds = [...[1, 2, 3, 4, 5].map((s) => plain(stone(s))), plain(drum(1)), plain(drum(2)), ...[5, 6, 9].map((s) => plain(rock(s))), shard(1), shard(2), shard(3), shard(4, { both: true }), shard(5, { corner: true }), shard(6, { corner: true }), halfDrum(3), chunk(51), chunk(52), chunk(53)], list = layout(place), sum = (f) => kinds.reduce((n, g, i) => n + f(g, list.filter((s) => s.kind === i).length), 0);
   const mesh = new THREE.BatchedMesh(list.length + PIECES, sum((g) => g.attributes.position.count), sum((g) => g.index.count), material), room = list.length, ids = kinds.map((g, i) => mesh.addGeometry(i > 6 && i < 10 ? lighter(g, 0.01, { bend: 0.38 }) : g)), m4 = new THREE.Matrix4(), tint = new THREE.Color(), shade = rng(9);
   list.forEach((s, i) => {
     const [x, z] = fromCamp(s.x, s.z); s.i = i; s.id = mesh.addInstance(ids[s.kind]); s.size = V(...s.scale);
-    s.p0 = V(x, (s.part === 'loose' || s.part === 'litter' ? groundAt(x, z) : base) + s.y, z); s.q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(s.tip[0], site.yaw + s.yaw, s.tip[1], 'YXZ')); s.p = s.p0.clone(); s.q = s.q0.clone();
+    s.base = levelAt(x, z); s.p0 = V(x, (s.part === 'loose' || s.part === 'litter' ? groundAt(x, z) : s.base) + s.y, z); s.q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(s.tip[0], site.yaw + s.yaw, s.tip[1], 'YXZ')); s.p = s.p0.clone(); s.q = s.q0.clone();
     s.half = s.kind < 5 ? V(s.scale[0] / 2, SIZE[0] * s.scale[1], SIZE[1] * s.scale[2]) : s.kind < 7 ? V(0.5 * s.scale[0], COURSE * 0.8, 0.5 * s.scale[2]) : V(s.scale[0] * 0.8, s.scale[1] * 0.62, s.scale[2] * 0.8);
     s.tough = clamp(s.half.x * s.half.y * s.half.z * 8 * 900, 40, 170) * (s.crown ? 0.55 : 1);
     mesh.setMatrixAt(s.id, m4.compose(s.p, s.q, s.size)); const k = 0.86 + shade() * 0.3, warm = (shade() - 0.5) * 0.1; mesh.setColorAt(s.id, tint.setRGB(k * (1 + warm), k, k * (1 - warm))); s.tint = tint.clone();
@@ -231,7 +233,7 @@ export function buildRuins({ place, groundAt, waterAt = () => -Infinity, world, 
         const away = s.p.clone().sub(p), k = 1 - d / reach; away.y += 0.25; away.normalize();
         const thrown = () => away.clone().multiplyScalar(2 + 4.5 * k).add(V((Math.random() - 0.5) * 1.5, 0.6 + Math.random() * 1.4, (Math.random() - 0.5) * 1.5));
         if (d < 0.55 && burst < 9) { burst++; if (s.bit || s.half.x < 0.17 || spare.length < 6) crumble(s, away.multiplyScalar(3.5)); else split(s, thrown(), V(), 1.7 + k * 0.5); continue; }
-        if (s.p0.y - base < 0 && s.part !== 'deck' && s.p.equals(s.p0)) continue; // footings stay put
+        if (s.p0.y - (s.base ?? base) < 0 && s.part !== 'deck' && s.p.equals(s.p0)) continue; // footings stay put
         if (!s.bit && s.kind < 7 && d < 1.1 && spare.length > 20 && Math.random() < k * 0.9) { split(s, thrown(), V(), 1); continue; }
         if (Math.random() < k * 2.2) loosen(s, away.multiplyScalar(2 + 5.5 * k).add(V((Math.random() - 0.5) * 1.5, 0.6 + Math.random() * 1.6, (Math.random() - 0.5) * 1.5)), null);
         else s.worn = (s.worn ?? 0) + s.tough * k;

@@ -1,5 +1,5 @@
 // What a run is made of: who is where, what lies about, what light it is, and the one thing that is odd about it. All of it follows from the map and a number, so the same number is always the same run.
-import { clamp, lerp, rng } from '../kit/noise.js';
+import { lerp, rng } from '../kit/noise.js';
 
 export const TWISTS = {
   keg: { name: 'Powder keg', about: 'Twice the fuel drums' },
@@ -9,54 +9,69 @@ export const TWISTS = {
   bounty: { name: 'Bounty', about: 'One of them carries papers, and will run for it' },
 };
 const SKINS = ['#a8785c', '#6f4a35', '#c09075', '#8d6047', '#b58468', '#7d543d', '#cda085'];
-export const RAMPAGE = 90; // s
 
 /** Shuffles a copy. */
 const mixed = (r, list) => { const l = [...list]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
 /** A new number for a run. */
 export const roll = () => 1 + Math.floor(Math.random() * 9998);
-/** The number that goes with a day, and which map and which odd thing it falls to. */
-export function today(places, date = new Date()) {
-  const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`, n = [...day].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261), r = rng(n);
-  return { day, seed: 1 + Math.floor(r() * 9998), map: places[Math.floor(r() * places.length)].id, twist: Object.keys(TWISTS)[Math.floor(r() * 5)] };
-}
 
-/** kind: 'goal' or 'rampage'. twist: one of TWISTS, or left to the number. open(a, b): whether somebody at one place on the ground could see somebody at the other. */
-export function makePlan(place, { seed = roll(), kind = 'goal', twist = null, open = () => false } = {}) {
-  const r = rng(seed * 7919 + 13), R = (a, b) => lerp(a, b, r()), whole = ([a, b]) => a + Math.floor(r() * (b - a + 1)), one = (l) => l[Math.floor(r() * l.length)], wild = kind === 'rampage';
-  const odd = one(Object.keys(TWISTS)); twist = wild ? null : twist ?? odd; const world = ([x, z]) => place.fromCamp(x, z), { site } = place;
+/** twist: one of TWISTS, or left to the number. open(a, b): whether somebody at one place on the ground could see somebody at the other. */
+export function makePlan(place, { seed = roll(), twist = null, open = () => false } = {}) {
+  const r = rng(seed * 7919 + 13), R = (a, b) => lerp(a, b, r()), whole = ([a, b]) => a + Math.floor(r() * (b - a + 1)), one = (l) => l[Math.floor(r() * l.length)];
+  const odd = one(place.twists ?? Object.keys(TWISTS)); twist = twist ?? odd; const world = ([x, z]) => place.fromCamp(x, z), { site } = place;
   const start = one(place.starts), hour = R(...place.hours);
 
   // Guns are dealt so that no two runs have quite the same mix, but never more than two launchers
-  const held = place.goal === 'waves' && !wild, count = held ? 0 : whole(place.count), // when they come in waves nobody is there to begin with
+  const held = place.goal === 'waves', count = held ? 0 : whole(place.count), // when they come in waves nobody is there to begin with
     guns = mixed(r, [r() < 0.8 ? 'launcher' : 'shotgun', count > 9 && r() < 0.4 ? 'launcher' : 'handgun', 'shotgun', 'handgun', 'shotgun', 'handgun', 'shotgun', 'handgun', 'handgun', 'shotgun', 'handgun', 'shotgun', 'handgun', 'shotgun'].slice(0, count));
   const away = (s) => { const [x, z] = world(s.beat[0]); return Math.hypot(x - start.at[0], z - start.at[1]); };
   // Nobody has him in view as he sets out, if there are places enough where they wouldn't
   const bad = (s) => (away(s) < 30 ? 2 : 0) + (away(s) < 60 && open(start.at, world(s.beat[0])) ? 1 : 0), spots = mixed(r, place.spots).map((s) => [bad(s), s]).sort((a, b) => a[0] - b[0]).map(([, s]) => s).slice(0, count), man = (s, weapon, i) => ({ weapon, at: world(s.beat[0]), beat: s.beat.map(world), hold: weapon === 'launcher' ? 17 : s.hold, skin: SKINS[(i + seed) % SKINS.length], temper: s.temper ?? null });
   const raiders = spots.map((s, i) => man(s, guns[i % guns.length], i));
+  // The ones he is after, each with a few men of his own standing round him, and those who only get there later. One guard in each party comes looking for whoever is shooting; the others stay by him
+  const late = []; if (place.officers) {
+    const { posts, late: more = [], skulk } = place.officers, sets = mixed(r, posts), kept = []; let n = 0; for (const p of sets) if (kept.length < place.officers.here && kept.every((o) => Math.hypot(o.at[0] - p.at[0], o.at[1] - p.at[1]) > 12)) kept.push(p); for (const p of sets) if (kept.length < place.officers.here && !kept.includes(p)) kept.push(p);
+    const skin = () => SKINS[(n++ * 3 + seed) % SKINS.length], chief = (more) => ({ weapon: 'handgun', officer: true, tag: 'officer', temper: 'wary', stays: true, skulk, flee: [...mixed(r, place.entries)[0]].reverse(), skin: skin(), ...more }), guard = (i, more) => ({ weapon: one(i % 2 ? ['handgun', 'handgun', 'shotgun'] : ['shotgun', 'handgun', 'launcher'].slice(0, n % 5 ? 2 : 3)), temper: i ? 'wary' : 'steady', stays: i > 0, hold: 14, skin: skin(), ...more });
+    for (const p of kept) { const [x, z] = world(p.at); raiders.push(chief({ at: [x, z], beat: [p.at, ...(p.to ? [p.to] : [])].map(world) })); p.guards.forEach((g, i) => { const [u, v] = world(g), a = Math.atan2(u - x, v - z); raiders.push(guard(i, { at: [u, v], beat: [[u, v], [u + Math.cos(a) * 1.1, v - Math.sin(a) * 1.1]], face: a, yaw: a })); }); }
+    // On foot along one of the ways in, in a loose file, to where they are expected
+    more.forEach(({ after, way, to }) => { const line = place.entries[way], end = world(to), step = (dx, dz) => [...line, end].map(([x, z]) => [x + dx, z + dz]), file = (dx, dz, ahead) => { const pts = step(dx, dz), a = Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]), at = [pts[0][0] + Math.sin(a) * ahead, pts[0][1] + Math.cos(a) * ahead]; return { at, beat: pts.slice(1), march: pts.length - 2, yaw: a }; };
+      late.push({ after, men: [chief(file(0, 0, 0)), guard(0, file(0.9, 0.5, 3.2)), guard(1, { ...file(-1.5, 0.9, 1), face: -0.8 }), guard(2, { ...file(1.4, -1.2, -2.6), face: 0.9 })] }); });
+  }
+  // Posts along a road, each with a few men, some of them at a mortar, and with what they had there to shoot with. The first two are manned to begin with; run.js mans the others as he gets nearer
+  const stops = (place.stops ?? []).map((s, i) => {
+    const n = whole(s.men), tag = `post${i}`, tube = s.tube === undefined ? null : place.heavy[s.tube], skin = (k) => SKINS[(i * 4 + k * 3 + seed) % SKINS.length], men = [], arms = [...mixed(r, i > 1 ? ['launcher', 'shotgun', 'handgun'] : ['shotgun', 'handgun', 'handgun']), 'shotgun', 'handgun'];
+    if (tube) { const { at, yaw } = tube, out = (u, v) => [at[0] + Math.cos(yaw) * u + Math.sin(yaw) * v, at[1] - Math.sin(yaw) * u + Math.cos(yaw) * v]; [[0.42, -1.12], [-0.62, -1.3]].forEach(([u, v], k) => men.push({ weapon: k ? 'shotgun' : 'handgun', at: out(u, v), beat: [out(u, v)], hold: 14, temper: 'wary', stays: true, tag: `${tag} crew`, face: yaw, yaw, skin: skin(k) })); }
+    for (const p of mixed(r, s.posts).slice(0, n - men.length)) { const k = men.length, weapon = arms[k - (tube ? 2 : 0)]; men.push({ weapon, at: p.at, beat: [p.at, ...(p.to ? [p.to] : [])], hold: weapon === 'launcher' ? 17 : p.hold ?? 11, stays: !!p.stays, tag, yaw: p.face, skin: skin(k), temper: p.stays ? 'wary' : null }); }
+    return { name: s.name, line: s.line, at: s.at, back: s.back, tube: s.tube ?? null, men };
+  });
+  if (stops.length) raiders.push(...stops[0].men, ...stops[1].men);
+  // Two men to each of their howitzers: one at its wheels, one at its shells
+  if (place.battery) (place.heavy ?? []).forEach(({ kind, at, yaw }, i) => { if (kind !== 'howitzer') return; const out = (u, v) => [at[0] + Math.cos(yaw) * u + Math.sin(yaw) * v, at[1] - Math.sin(yaw) * u + Math.cos(yaw) * v]; [[[1.05, -0.95]], [[-0.55, -1.7], [-0.9, -2.3]]].forEach((beat, k) => raiders.push({ weapon: k ? 'shotgun' : 'handgun', at: out(...beat[0]), beat: beat.map(([u, v]) => out(u, v)), hold: 12, skin: SKINS[(i * 2 + k + seed) % SKINS.length], temper: 'wary', tag: `crew${i}`, yaw })); });
   const waves = held ? place.waves({ r, mixed }) : null; if (waves) for (const w of waves) w.men.forEach((m, i) => { m.skin = SKINS[(i * 3 + seed + w.ways.length) % SKINS.length]; });
   if (held) {
     if (twist === 'sharp') for (const w of [waves[1], waves[3]]) w.men.push({ weapon: 'sniper', tag: 'sharp', temper: 'wary', post: place.perch.beat.map(world), hold: 40 });
     if (twist === 'bounty') { const w = waves[2], m = w.men.find((o) => o.weapon === 'handgun'); Object.assign(m, { tag: 'bounty', flee: [...place.entries[w.ways[0]]].reverse().slice(1) }); w.men.splice(w.men.indexOf(m), 1); w.men.unshift(m); }
-  } else if (twist === 'sharp') raiders[raiders.length - 1] = { ...man(place.perch, 'sniper', 3), tag: 'sharp' };
-  if (twist === 'bounty' && !held) { const m = raiders.find((o) => o.weapon === 'handgun') ?? raiders[0]; const out = mixed(r, place.entries).sort((a, b) => Math.hypot(a[0][0] - start.at[0], a[0][1] - start.at[1]) < Math.hypot(b[0][0] - start.at[0], b[0][1] - start.at[1]) ? 1 : -1)[0]; Object.assign(m, { weapon: 'handgun', tag: 'bounty', flee: [...out].reverse() }); }
+  } else if (twist === 'sharp' && place.stops) stops[place.perch.stop].men.push({ weapon: 'sniper', tag: 'sharp', temper: 'wary', at: place.perch.beat[0], beat: place.perch.beat, hold: 60, skin: SKINS[seed % SKINS.length] });
+  else if (twist === 'sharp') raiders[Math.max(0, raiders.findLastIndex((m) => !m.tag))] = { ...man(place.perch, 'sniper', 3), tag: 'sharp' };
+  if (twist === 'bounty' && !held) { const m = raiders.find((o) => o.weapon === 'handgun' && !o.tag) ?? raiders[0]; const out = mixed(r, place.entries).sort((a, b) => Math.hypot(a[0][0] - start.at[0], a[0][1] - start.at[1]) < Math.hypot(b[0][0] - start.at[0], b[0][1] - start.at[1]) ? 1 : -1)[0]; Object.assign(m, { weapon: 'handgun', tag: 'bounty', flee: [...out].reverse() }); }
 
   // Fuel that has to go: three of the places it may be kept, not too close together
-  const dumps = []; if (place.dumps && !wild) { for (const d of mixed(r, place.dumps)) if (dumps.length < 3 && dumps.every((o) => Math.hypot(o[0][0] - d[0][0], o[0][1] - d[0][1]) > 12)) dumps.push(d); }
+  const dumps = []; if (place.dumps) { for (const d of mixed(r, place.dumps)) if (dumps.length < 3 && dumps.every((o) => Math.hypot(o[0][0] - d[0][0], o[0][1] - d[0][1]) > 12)) dumps.push(d); }
   const exit = place.exits ? mixed(r, [...place.exits].sort((a, b) => Math.hypot(b[0] - start.at[0], b[1] - start.at[1]) - Math.hypot(a[0] - start.at[0], a[1] - start.at[1])).slice(0, 2))[0] : null;
-  const lots = mixed(r, wild && place.dumps ? [...place.lots, ...place.dumps] : place.lots), some = whole(place.drumLots), barrels = [...dumps, ...(place.always ?? []), ...lots.slice(0, twist === 'keg' ? some * 2 : wild ? lots.length : some)].flat().slice(0, place.room.barrels).map(([x, z, yaw, { lying = false } = {}]) => { const [u, v] = world([x, z]); return { x: u, z: v, yaw: site.yaw + yaw, lying }; });
+  const lots = mixed(r, place.lots), some = whole(place.drumLots), barrels = [...dumps, ...(place.always ?? []), ...lots.slice(0, twist === 'keg' ? some * 2 : some)].flat().slice(0, place.room.barrels).map(([x, z, yaw, { lying = false } = {}]) => { const [u, v] = world([x, z]); return { x: u, z: v, yaw: site.yaw + yaw, lying }; });
   const shelves = mixed(r, place.shelves), wanted = twist === 'dry' ? mixed(r, place.supplies).slice(0, 3) : place.supplies, boxes = wanted.slice(0, shelves.length).map((what, i) => { const [x, z, yaw] = shelves[i], [u, v] = world([x, z]); return { kind: what, x: u, z: v, yaw: site.yaw + yaw }; });
   if (start.box) { const [x, z, yaw] = start.box; boxes.push({ kind: 'rifle', x, z, yaw }); } // always something on the way in
-  const [hx, hz, turn] = one(place.hides), [lx, lz] = world([hx, hz]), left = [{ id: 'launcher', x: lx, z: lz, yaw: turn }];
-  if (start.rifle && !wild) { const [x, z] = start.rifle, a = place.toward(start.at, start.rifle); left.push({ id: 'sniper', x, z, yaw: a + 1.35 }); boxes.push({ kind: 'sniper', x: x + 0.62 * Math.sin(a + 0.3), z: z + 0.62 * Math.cos(a + 0.3), yaw: a + 3.35 }); } // a sniper rifle lying across the way in, with a box of rounds behind it
-  const extra = place.more && !wild ? Array.from({ length: whole(place.more) }, (_, i) => ({ weapon: guns[(i + 1) % guns.length] === 'launcher' ? 'shotgun' : guns[(i + 1) % guns.length], hold: 9, temper: i % 2 ? 'steady' : 'bold', skin: SKINS[(i + 3 + seed) % SKINS.length] })) : [];
+  const [hx, hz, turn] = one(place.hides ?? [[0, 0, 0]]), [lx, lz] = world([hx, hz]), left = place.loot.slice(0, 1).map((id) => ({ id, x: lx, z: lz, yaw: turn })); for (const s of place.stops ?? []) { const on = mixed(r, s.shelves), guns = mixed(r, s.hides); s.supplies.slice(0, twist === 'dry' ? -1 : undefined).forEach((kind, i) => { const [x, z, yaw] = on[i]; boxes.push({ kind, x, z, yaw }); }); s.loot.forEach((id, i) => { const [x, z, yaw] = guns[i]; left.push({ id, x, z, yaw }); }); } for (const id of place.loot.slice(1)) { const [u, v, a] = one(place.hides.filter((h) => h[0] !== hx)), [x, z] = world([u, v]); left.push({ id, x, z, yaw: a }); }
+  if (start.rifle) { const [x, z] = start.rifle, a = place.toward(start.at, start.rifle); left.push({ id: 'sniper', x, z, yaw: a + 1.35 }); boxes.push({ kind: 'sniper', x: x + 0.62 * Math.sin(a + 0.3), z: z + 0.62 * Math.cos(a + 0.3), yaw: a + 3.35 }); } // a sniper rifle lying across the way in, with a box of rounds behind it
+  if (place.behind) for (const s of stops) s.after = ['handgun', 'shotgun'].map((weapon, i) => ({ weapon, hold: 10, temper: 'bold', tag: 'behind', skin: SKINS[(i + 5 + seed) % SKINS.length] }));
+  const extra = place.more ? Array.from({ length: whole(place.more) }, (_, i) => ({ weapon: guns[(i + 1) % guns.length] === 'launcher' ? 'shotgun' : guns[(i + 1) % guns.length], hold: 9, temper: i % 2 ? 'steady' : 'bold', skin: SKINS[(i + 3 + seed) % SKINS.length] })) : [];
   return {
-    place, seed, kind, twist, hour, start, raiders, extra, barrels, boxes, left, r, exit, dumps: dumps.map((d, i) => { const [x, z] = world([d.reduce((n, o) => n + o[0], 0) / d.length, d.reduce((n, o) => n + o[1], 0) / d.length]); return { x, z, from: dumps.slice(0, i).flat().length, n: d.length }; }),
+    place, seed, twist, hour, start, raiders, late, stops, extra, barrels, boxes, left, r, exit, dumps: dumps.map((d, i) => { const [x, z] = world([d.reduce((n, o) => n + o[0], 0) / d.length, d.reduce((n, o) => n + o[1], 0) / d.length]); return { x, z, from: dumps.slice(0, i).flat().length, n: d.length }; }),
     air: { ...place.air, ...(twist === 'fog' ? { mist: Math.max(place.air?.mist ?? 1, 11), low: 4, thin: 0.02 } : null) },
-    supply: wild ? { share: 1, endless: true } : { share: twist === 'dry' ? 0.3 : 1 }, waves,
+    supply: { share: twist === 'dry' ? 0.3 : 1, endless: !!place.endless, rounds: place.rounds ?? null }, waves,
     /** How sharp they are: see squad.js. Fog blinds them as much as it does him. */
     keen: { sight: 46, ear: 2.2, call: 26, ...place.keen, ...(twist === 'fog' ? { sight: 24, reach: 22 } : null) },
   };
 }
 /** How many of each gun there have to be bodies for, over the whole of a run. */
-export function musterOf(plan) { const need = {}, add = (list, to) => { for (const m of list) to[m.weapon] = (to[m.weapon] ?? 0) + 1; return to; }; add([...plan.raiders, ...(plan.extra ?? [])], need); (plan.waves ?? []).forEach((w, i, all) => { for (const [k, n] of Object.entries(add([...w.men, ...(all[i - 1]?.men.slice(0, 3) ?? [])], {}))) need[k] = Math.max(need[k] ?? 0, n); }); return need; } // the fallen of one wave are still lying there when the next one comes
+export function musterOf(plan) { const need = {}, add = (list, to) => { for (const m of list) { const k = m.officer ? 'officer' : m.weapon; to[k] = (to[k] ?? 0) + 1; } return to; }; add([...(plan.stops?.length ? [] : plan.raiders), ...(plan.extra ?? []), ...(plan.late ?? []).flatMap((l) => l.men)], need); (plan.stops ?? []).forEach((s, i, all) => { for (const [k, n] of Object.entries(add([...s.men, ...(all[i + 1]?.men ?? []), ...(all[i + 2]?.men ?? []), ...(s.after ?? [])], {}))) need[k] = Math.max(need[k] ?? 0, n); }); for (const [k, n] of Object.entries(plan.place.horde?.bodies ?? {})) need[k] = Math.max(need[k] ?? 0, n); (plan.waves ?? []).forEach((w, i, all) => { for (const [k, n] of Object.entries(add([...w.men, ...(all[i - 1]?.men.slice(0, 3) ?? [])], {}))) need[k] = Math.max(need[k] ?? 0, n); }); return need; } // the fallen of one wave are still lying there when the next one comes

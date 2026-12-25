@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { clamp } from '../kit/noise.js';
 import { createFlag } from '../assets/flag.js';
 import { createGlint } from '../assets/glint.js';
-import { RAMPAGE } from './plan.js';
 import { createScore } from './score.js';
+import { createBattery } from './battery.js';
 
 const WINK = [0.55, 0.3]; // a sharpshooter's scope catches the light once, from this long before he shoots until this long before, s
 const HOLD = 4.5, NEAR = 2.8; // s it takes to change the flag, and how close he has to stay to the pole, m
@@ -13,7 +13,7 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStar
  * plan: from makePlan. fight, squad, field, camera: what it is played with. hear(name, at): makes a sound. ended(won, why): called once, as it ends. slow(): the last blow, seen slowly.
  */
 export function createRun({ plan, fight, squad, field, scene, camera, hear, ended, slow }) {
-  const { place, kind, twist } = plan, { player } = fight, score = createScore({ time: () => t, field: () => field }), done = new Set(), him = () => player.inst.object.position; let t = 0, over = false, said = null, still = 0; // done: names of things that count toward dares
+  const { place, twist } = plan, { player } = fight, score = createScore({ time: () => t, field: () => field }), done = new Set(), him = () => player.inst.object.position; let t = 0, over = false, said = null, still = 0; // done: names of things that count toward dares
   const [cx, cz] = [place.site.x, place.site.z], away = (x, z) => Math.hypot(him().x - x, him().z - z), up = () => squad.men.filter((m) => m.alive);
   const say = (text, long = 5) => { said = { text, until: t + long }; };
   const finish = (won, why) => { if (over) return; over = true; took = t; ended(won, why); }; let took = 0;
@@ -32,14 +32,14 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
   const GOALS = {
     /** Clear the place, change the flag, and beat off those who come for it. */
     flag() {
-      const pole = createFlag({ at: place.fromCamp(...place.flag), groundAt: field.groundAt, world: field.world }); scene.add(pole.object); let step = 'clear', k = 0, was = plan.raiders.length, more = 0, lull = 0, flown = 0;
+      const pole = createFlag({ at: place.fromCamp(...place.flag), groundAt: field.groundAt, world: field.world }); scene.add(pole.object); let step = 'clear', k = 0, was = plan.raiders.length, more = 0, lull = 0;
       return {
         update(dt) {
           pole.update(t); const left = up().length;
           if (step === 'clear') { if (!left && !coming.length) { step = 'flag'; hear('clear', null); say('The ruins are yours'); } }
           else if (step === 'flag') {
             const near = away(pole.x, pole.z) < NEAR && player.alive, before = k; k = clamp(k + (near ? dt / HOLD : -dt / 12)); if (near && !before) hear('flag', pole.object.position); pole.raise(k);
-            if (k >= 1) { step = 'wait'; flown = t; lull = 5; score.goal('flag'); say('Flag up. They will want it back'); if (t < 180) done.add('fast'); }
+            if (k >= 1) { step = 'wait'; lull = 5; score.goal('flag'); say('Flag up. They will want it back'); if (t < 180) done.add('fast'); }
           } else if (step === 'wait') { if ((lull -= dt) < 0) { step = 'hold'; const [first, second] = unseen(place.entries); more = was = plan.extra.length; send(plan.extra, plan.r() < 0.5 ? [first] : [first, second]); hear('horn', new THREE.Vector3(first[0][0], him().y, first[0][1])); say('Here they come', 6); } }
           else if (step === 'hold' && !left && !coming.length) finish(true, 'The ridge is yours');
         },
@@ -91,31 +91,107 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
         dispose() {},
       };
     },
-    /** Ninety seconds, all the grenades he likes, and nothing that has to be left standing. */
-    rampage() {
-      let last = 10, wait = 4; return {
-        update(dt) {
-          const left = RAMPAGE - t; if (left <= last && last > 0) { last--; hear('tick', null); } if (left <= 0) { hear('horn', null); return finish(true, 'Time’s up'); }
-          if (up().length + coming.length < 4 && (wait -= dt) < 0) { wait = 5; send([plan.r.one(plan.raiders)], unseen(place.entries).slice(0, 1)); }
+    /** Shoot the officers. One who knows he is hunted makes a run for it. */
+    marks() {
+      const { spare } = place.officers, late = [...plan.late], here = plan.raiders.filter((m) => m.tag === 'officer').length, n = here + late.length, his = () => up().filter((m) => m.tag === 'officer'), few = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight']; let gone = 0, got = 0, on = here, fell = 1e9; // on: how many have been here so far. fell: since when there has been nobody left
+      return {
+        away(m) { if (m.tag !== 'officer') return; gone++; if (gone <= spare) say(gone === spare ? 'Another one away, and that has to be the last' : 'One of them got away'); },
+        update() {
+          const left = his().length; if (on - left - gone > got) { got = on - left - gone; if (left || late.length) hear('clear', null); } if (gone > spare) return finish(false, 'Too many got away');
+          // The others get there in their own time, or sooner when there is nobody left to shoot at
+          if (late.length && t > (left ? late[0].after : Math.min(late[0].after, fell + 5))) { const { men } = late.shift(); men.forEach((m) => squad.deploy(m)); on++; say('Another officer is coming in, with an escort', 6); fell = 1e9; return; }
+          if (left) fell = 1e9; else fell = Math.min(fell, t); if (!left && !late.length && t > 1) { if (!gone) done.add('all'); finish(true, gone ? `${few[got]} out of ${few[n].toLowerCase()}` : `All ${few[n].toLowerCase()} of them`); }
         },
-        last: () => false, task: () => ({ title: clock(Math.max(0, Math.ceil(RAMPAGE - t))), line: 'Wreck everything', left: 0, most: 0, bar: 1 - t / RAMPAGE, marks: [] }), dispose() {},
+        last: () => his().length === 0 && !late.length && gone <= spare,
+        task() { const list = his(); return { title: 'Shoot the officers', line: gone > spare ? 'Too many got away' : list.some((m) => m.alert && !(m.skulk > 0)) ? 'One of them is running for it' : list.some((m) => m.alert) ? 'They have gone into hiding' : squad.roused ? 'They know somebody is up here' : 'They have not seen you', left: list.length + late.length, most: n, marks: list.map((m) => { const p = m.inst.object.position; return { x: p.x, z: p.z, y: p.y, up: 2.5, near: 6, sign: true, plot: false, label: 'Officer' }; }) }; },
+        dispose() {},
+      };
+    },
+    /** Knock out their howitzers, with the mortar or otherwise. They shoot back at its smoke. */
+    guns() {
+      const { crew } = fight, all = field.heavy.list.filter((h) => h.kind === 'howitzer'), tube = field.heavy.list.find((h) => h.kind === 'mortar'), out = new Set(), enemy = shellers(all), mine = new Set(); let shot = null, fell = -9, sent = 0; // mine: his rounds in the air. fell: when one last came down
+      return {
+        update(dt) {
+          if (crew.out.shot && crew.out.shot !== shot) { shot = crew.out.shot; mine.add(shot); if (!enemy.known && all.some((h) => !h.broken && enemy.crew(h).length)) say('They have seen your smoke', 5); enemy.spot(him()); } for (const g of mine) if (!fight.combat.grenades.includes(g)) { mine.delete(g); fell = t; }
+          enemy.update(dt); for (const h of all) if (h.broken && !out.has(h)) {
+            out.add(h); score.goal('gun'); if (t - fell > 0.9) done.add('byhand'); const left = all.length - out.size; if (!left) { if (tube.most - tube.shells <= 8) done.add('thrift'); slow(); return finish(true, 'The valley is quiet'); }
+            hear('clear', null); say(left > 1 ? 'That is one of them. They are sending men across' : 'One left', 7); if (sent++ < 2) { const ways = unseen(place.entries); send(plan.extra, [ways[0]]); }
+          }
+        },
+        last: () => false,
+        task() { const left = all.filter((h) => !h.broken); return { title: 'Destroy the howitzers', line: crew.on ? 'Lay the ring on a howitzer' : enemy.flying.length ? 'Shells coming in. Get clear' : tube.shells ? 'Use the mortar in the paddock' : 'Out of shells. Finish it on foot', left: left.length, most: all.length, marks: [...left.map((h) => ({ x: h.p.x, z: h.p.z, up: 2.4, near: 7, sign: true, plot: true, label: 'Howitzer' })), ...(tube.shells && !crew.on ? [{ x: tube.p.x, z: tube.p.z, up: 1.7, near: 3, sign: true, plot: true, label: 'Mortar' }] : [])] }; },
+        dispose() {},
+      };
+    },
+    /** Take their howitzer, then use it on their fuel and on whoever comes for it. */
+    gun() {
+      const h = field.heavy.list[0], enemy = shellers([h]), dumps = plan.dumps.map((d) => ({ ...d, gone: false })), { list } = field.barrels; let step = 'take', wait = 3.5, sent = 0, had = h.shells;
+      return {
+        update(dt) {
+          for (const d of dumps) if (!d.gone && list.slice(d.from, d.from + d.n).filter((b) => b.gone).length >= d.n * 0.6) { d.gone = true; score.goal('dump'); const left = dumps.filter((o) => !o.gone).length; if (step === 'take') continue; if (left) { hear('clear', null); say(left > 1 ? 'Two dumps to go' : 'One dump to go'); } else { if (had - h.shells <= 4) done.add('gunner'); say('That was all their fuel. Now the rest of them', 6); } }
+          if (step === 'take') { enemy.update(dt); if (h.owner === player) { step = 'turn'; had = h.shells; score.goal('take'); hear('clear', null); say('The gun is yours. Their fuel is in the valley', 7); } return; }
+          enemy.update(dt); const left = up().length + coming.length; if (sent < 2 && (wait -= dt) <= 0 && (!sent || left < 3)) { sent++; wait = 6; const ways = [...place.entries].sort(() => plan.r() - 0.5); send(plan.extra, ways.slice(0, 2)); hear('horn', new THREE.Vector3(ways[0][0][0], him().y, ways[0][0][1])); say(sent > 1 ? 'More of them, up the slope' : 'They want it back. Up the slope', 6); }
+          if (sent > 1 && !left && dumps.every((d) => d.gone)) finish(true, 'The hill is yours');
+        },
+        last: () => step === 'turn' && sent > 1 && !coming.length && !up().length && dumps.every((d) => d.gone),
+        task() {
+          const men = up().length + coming.length, left = dumps.filter((d) => !d.gone); if (step === 'take') { const idle = !enemy.crew(h).length; return { title: 'Take the howitzer', line: idle ? 'Nobody at the gun. Man it' : enemy.flying.length ? 'Shell coming in. Keep moving' : 'It has you in sight', left: 0, most: 0, marks: [{ x: h.p.x, z: h.p.z, up: 2.3, near: 4, sign: true, plot: true, label: 'Howitzer' }] }; }
+          const marks = left.map((d) => ({ x: d.x, z: d.z, up: 2, near: 6, sign: true, plot: true, label: 'Fuel' })); if (fight.crew.on !== h) marks.push({ x: h.p.x, z: h.p.z, up: 2.3, near: 4, sign: true, plot: true, label: 'Howitzer' });
+          return { title: left.length ? 'Blow up the fuel' : 'Beat them off', line: men ? `${men} of them on the hill` : 'Nobody in sight', left: left.length || men, most: left.length ? dumps.length : men, marks };
+        },
+        dispose() {},
+      };
+    },
+    /** Along a road, from one of their posts to the next: clear it, stand at it, and go on. Their mortars have the road covered, and he who stays too long in one place gets company from behind. */
+    road() {
+      const { stops } = plan, { behind } = place, of = (i) => up().filter((m) => m.tag?.startsWith(`post${i}`)), near = (i, r) => of(i).filter((m) => { const p = m.inst.object.position; return Math.hypot(p.x - stops[i].at[0], p.z - stops[i].at[1]) < r; }), ahead = [];
+      const tubes = stops.map((s, i) => { if (s.tube === null) return null; const h = field.heavy.list[s.tube]; return Object.assign(shellers([h], () => of(i).filter((m) => m.tag.endsWith('crew') && m.inst.object.position.distanceTo(h.p) < 5.5)), { h, look: 0 }); }); let n = 0, rest = 0, sent = 0, told = false, had = stops[0].men.length; // rest: how long he has been hanging about where he was last, s
+      return {
+        update(dt) {
+          for (let i = ahead.length - 1; i >= 0; i--) if (squad.deploy(ahead[i])) ahead.splice(i, 1);
+          // A mortar's crew are told as soon as anybody at their post knows of him, and keep a lookout down the road besides
+          const e = tubes[n]; if (e) { if ((e.look -= dt) < 0) { e.look = 1.2; const d = him().distanceTo(e.h.p), was = e.known; if (e.crew(e.h).length && !e.h.broken && (of(n).some((m) => m.alert) || (d < place.lookout && rest === 0))) { e.spot(him()); if (!was && d > place.battery.near) say('A mortar has the road in its sights. Keep moving', 6); } } e.update(dt); }
+          const { at } = stops[n]; if (player.alive && away(...at) < 7 && !near(n, 26).length) {
+            score.goal('way'); n++; if (n === stops.length) { slow(); return finish(true, 'The road is yours'); }
+            hear('clear', null); say(`${stops[n - 1].name} is yours. On to ${stops[n].name[0].toLowerCase()}${stops[n].name.slice(1)}`, 7); rest = 0.01; told = false; had = stops[n].men.length; if (stops[n + 1]) ahead.push(...stops[n + 1].men);
+          }
+          if (n && rest > 0) { const was = stops[n - 1]; if (away(...was.at) > 24) rest = 0; else if ((rest += dt) > behind.after && sent < behind.most) { rest = 0.01; sent++; const ways = unseen(was.back); send(was.after, [ways[0]]); hear('horn', new THREE.Vector3(ways[0][0][0], him().y, ways[0][0][1])); say('Men coming up the road behind you', 6); } else if (!told && rest > behind.after * 0.6 && sent < behind.most) { told = true; say('Time to go. Somebody will have heard that', 6); } }
+        },
+        last: () => false,
+        task() {
+          const s = stops[n] ?? stops.at(-1), men = of(Math.min(n, stops.length - 1)), d = away(...s.at), shell = tubes[n]?.flying.length, line = shell ? 'Mortar shell coming in. Keep moving' : d > 34 && !men.some((m) => m.alert) ? s.line : men.length ? (men.some((m) => m.alert) ? 'Clear them out' : 'They have not seen you') : 'Clear. Get to the marker';
+          return { title: `Waypoint ${Math.min(n + 1, stops.length)} of ${stops.length}`, line, left: d < 46 || men.some((m) => m.alert) ? men.length : 0, most: had, marks: [{ x: s.at[0], z: s.at[1], up: 2.7, near: 5, sign: true, plot: true, label: s.name }, ...(tubes[n]?.known && men.length ? [{ x: tubes[n].h.p.x, z: tubes[n].h.p.z, up: 1.6, near: 5, sign: false, plot: true }] : [])] };
+        },
+        dispose() {},
+      };
+    },
+    /** As many of them as there are, as fast as they come. */
+    rampage() {
+      const { total, most } = place.horde; let more = total - plan.raiders.length, k = 0; const left = () => more + up().length + coming.length;
+      return {
+        update() { if (more > 0 && up().length + coming.length < most) { const n = Math.min(more, 2), ways = unseen(place.entries); more -= n; send(Array.from({ length: n }, () => ({ weapon: k++ % 7 === 5 ? 'launcher' : k % 2 ? 'shotgun' : 'handgun', hold: 9 + (k % 3) * 3, temper: k % 3 ? 'bold' : 'steady' })), ways.slice(0, 2)); if (k % 8 === 2) hear('horn', new THREE.Vector3(ways[0][0][0], him().y, ways[0][0][1])); } if (!left()) finish(true, 'Nobody left to shoot'); },
+        last: () => left() === 0,
+        task() { const n = left(); return { title: 'Leave nobody standing', line: `${n} to go`, left: 0, most: 0, bar: Math.max(0.001, 1 - n / total), marks: [] }; },
+        dispose() {},
       };
     },
   };
+  /** The raiders' howitzers or mortars, and who is at each: see battery.js. */
+  function shellers(guns, crew = (h) => up().filter((m) => m.tag === `crew${h.index}` && m.inst.object.position.distanceTo(h.p) < 5.5)) { const b = createBattery({ guns, crew, him, alive: () => player.alive, combat: fight.combat, field, hear, rules: place.battery, r: plan.r }); return Object.assign(b, { crew }); }
   const glint = twist === 'sharp' ? createGlint() : null; if (glint) scene.add(glint.object);
   plan.r.one = (l) => l[Math.floor(plan.r() * l.length)];
-  const goal = (GOALS[kind === 'rampage' ? 'rampage' : place.goal] ?? GOALS.flag)();
+  if (!GOALS[place.goal]) throw new Error(`${place.id} has the goal “${place.goal}”. There is no such thing in GOALS, in run.js`); const goal = GOALS[place.goal]();
   const TOLD = { sharp: 'A sharpshooter is out there', bounty: 'One of them carries papers. Marked on your map' }; if (TOLD[twist]) say(TOLD[twist], 9);
 
   return {
     plan, score, done, get time() { return t; }, get over() { return over; },
-    update(dt) { t += dt; still = squad.roused || kind !== 'goal' ? still + dt : still; if (glint) { const m = up().find((o) => o.tag === 'sharp'); glint.update(m?.inst ?? null, camera, dt, m && squad.sure(m) < WINK[0] && squad.sure(m) > WINK[1] ? 1 : 0); } if (over) return; arrive(dt); goal.update(dt); if (!player.alive) finish(false, 'You went down'); },
+    update(dt) { t += dt; still = squad.roused ? still + dt : still; if (glint) { const m = up().find((o) => o.tag === 'sharp'); glint.update(m?.inst ?? null, camera, dt, m && squad.sure(m) < WINK[0] && squad.sure(m) > WINK[1] ? 1 : 0); } if (over) return; arrive(dt); goal.update(dt); if (!player.alive) finish(false, 'You went down'); },
     fell(m, how) {
       still = 0;
-      score.fell(m, { ...how, tag: m.tag }, { airborne: how.by === 'shot' && player.inst.gait.airborne }); if (m.tag === 'bounty') say('You have the papers');
+      score.fell(m, { ...how, tag: m.tag }, { airborne: how.by === 'shot' && player.inst.gait.airborne }); if (fight.crew.on?.kind === 'howitzer' && score.lately >= 3) done.add('three'); if (fight.crew.on?.kind === 'mortar' && how.by === 'blast') done.add('tube'); if (m.tag === 'bounty') say('You have the papers');
       if (!over && goal.last()) slow();
     },
-    away(m) { if (m.tag === 'bounty') say('The papers got away'); },
+    away(m) { goal.away?.(m); if (m.tag === 'bounty') say('The papers got away'); },
     noticed(m) { done.add('seen'); if (m.tag === 'bounty') say('The one with the papers is running'); },
     /** Something for the goal to know about: 'burst' (a fuel drum went up, at p). */
     tell(what, p) { goal.tell?.(what, p); },
@@ -129,8 +205,9 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
     /** What he did, for the last screen. */
     close(won) {
       const down = ruined(); if (down) done.add('tower'); if (!fight.spent) done.add('noguns'); if (fight.worst >= 1) done.add('unhurt'); if (!down) done.add('standing'); if (score.twice) done.add('twice'); if (score.count.check >= 3) done.add('butts'); if (score.count.tree) done.add('timber');
-      const wreck = score.damage(down ? landmark.name : null); if (kind === 'rampage') score.more(wreck.worth * 4); else { score.more(wreck.worth); if (won) score.goal('win'); } const quick = won && kind !== 'rampage' ? score.timed(took, place.par) : 0;
-      return { won, time: took, clock: kind === 'rampage' ? null : clock(took), score: score.points, quick, damage: wreck.text, down: score.count.down, style: score.sum(), shots: fight.spent, dares: place.dares.map(([, id]) => id).filter((id) => done.has(id)) };
+      if (fight.spent <= (place.sparing ?? 6)) done.add('sparing'); if (score.count.head >= 3) done.add('heads'); if (score.most >= 5) done.add('five'); if (took < (place.brisk ?? 0)) done.add('brisk');
+      const wreck = score.damage(down ? landmark.name : null); score.more(wreck.worth); if (won) score.goal('win'); const quick = won ? score.timed(took, place.par) : 0;
+      return { won, time: took, clock: clock(took), score: score.points, quick, damage: wreck.text, down: score.count.down, style: score.sum(), shots: fight.spent, dares: place.dares.map(([, id]) => id).filter((id) => done.has(id)) };
     },
     dispose() { goal.dispose(); glint?.dispose(); },
   };

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 const NAMES = [[0.06, 'Standing'], [2.2, 'Walk'], [4, 'Jog'], [Infinity, 'Run']], DEAD = 0.1;
 
 export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {}, onGrenade = () => {}, onWeapon = () => {} }) {
-  let gait = null, dragging = false, keep = false, stick = null, sticks = false; // stick: a controller's, as [right, up]
+  let divert = null, gait = null, dragging = false, keep = false, stick = null, sticks = false; // stick: a controller's, as [right, up]
   const dir = new THREE.Vector2(); // world-space input, length 0..1
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
   const knob = el('i', { className: 'knob' }), walk = el('i', { className: 'ring' }), needle = el('i', { className: 'facing' });
@@ -32,13 +32,13 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
   box.append(el('div', { className: 'movehead' }, name, speed), pad, note, el('div', { className: 'seg pair' }, leap, shoot), el('div', { className: 'seg pair' }, check, lob), facing, hold, back);
 
   const yaw = () => { const f = camera.getWorldDirection(new THREE.Vector3()); return Math.atan2(f.x, f.z); };
-  const apply = () => { const n = dir.length(); const k = n < DEAD ? 0 : (n - DEAD) / (1 - DEAD) / n; gait?.go(dir.x * k * gait.max, dir.y * k * gait.max); };
+  const apply = () => { if (divert) return; const n = dir.length(); const k = n < DEAD ? 0 : (n - DEAD) / (1 - DEAD) / n; gait?.go(dir.x * k * gait.max, dir.y * k * gait.max); };
   // Pad right/up -> world, turned by the camera
   const steer = (right, up) => {
-    const n = Math.hypot(right, up), k = n > 1 ? 1 / n : 1, a = yaw(), s = Math.sin(a), c = Math.cos(a);
+    if (divert) { dir.set(0, 0); return divert.push(right, up); } const n = Math.hypot(right, up), k = n > 1 ? 1 / n : 1, a = yaw(), s = Math.sin(a), c = Math.cos(a);
     dir.set((s * up - c * right) * k, (c * up + s * right) * k); apply();
   };
-  const stop = () => { dir.set(0, 0); apply(); };
+  const stop = () => { dir.set(0, 0); divert?.push(0, 0); apply(); };
   const fromPointer = (e) => { const r = pad.getBoundingClientRect(), R = r.width / 2 - 14; steer((e.clientX - r.left - r.width / 2) / R, -(e.clientY - r.top - r.height / 2) / R); };
   pad.onpointerdown = (e) => { if (e.button) return; pad.setPointerCapture(e.pointerId); dragging = true; fromPointer(e); };
   pad.onpointermove = (e) => dragging && fromPointer(e);
@@ -46,7 +46,7 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
 
   // Keyboard, from anywhere on the page: arrows or W, A, S and D move, Shift runs, Space jumps
   const held = new Set(), WASD = { w: 'ArrowUp', a: 'ArrowLeft', s: 'ArrowDown', d: 'ArrowRight' }, way = (e) => (/^Arrow(Up|Down|Left|Right)$/.test(e.key) ? e.key : WASD[e.key.toLowerCase()]); let fast = false;
-  const jump = () => gait?.jump();
+  const jump = () => (divert ? divert.jump() : gait?.jump());
   const keys = () => {
     const step = fast ? 1 : 0.42, x = held.has('ArrowRight') - held.has('ArrowLeft'), y = held.has('ArrowUp') - held.has('ArrowDown'), n = Math.hypot(x, y);
     if (n) steer((x / n) * step, (y / n) * step); else if (!keep) stop();
@@ -72,6 +72,8 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
   return {
     attach(g) { held.clear(); stop(); gait = g ?? null; box.hidden = !g; if (g) { g.facing = face; walk.style.setProperty('--r', DEAD + (1 - DEAD) * (2.2 / g.max)); } },
     stop, jump,
+    /** While there is something else to steer, { push(right, up), jump() }, that gets it all and he stands still. null: he walks again. */
+    set divert(d) { if (d === divert) return; divert?.push(0, 0); divert = d; dir.set(0, 0); if (gait) gait.go(0, 0); if (held.size) keys(); }, get divert() { return divert; },
     /** A controller's stick: right and up, length 0 to 1. Zero lets go. */
     push(right, up) { if (right || up) { stick = [right, up]; steer(right, up); } else if (stick) { stick = null; if (!keep) stop(); } },
     /** Whether to describe the controller or the keys. */

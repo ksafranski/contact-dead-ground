@@ -4,6 +4,7 @@ import { clamp } from '../kit/noise.js';
 import { createCombat, GUNS, lobFor, sureOf } from '../assets/combat.js';
 import { SLAM } from '../assets/characters.js';
 import { createLoose } from '../assets/loose.js';
+import { createCrew } from './crew.js';
 
 /**
  * Slamming the side of his gun into somebody (or his fist, with no gun out). reach: how near they have to be for it to land, m from chest to chest. touch: how near he would like them; while he is still closing in, it waits a moment for that. lunge: from how far off he steps in to meet them, how close he
@@ -12,19 +13,19 @@ import { createLoose } from '../assets/loose.js';
 const CHECK = { reach: 1.75, touch: 1.02, lunge: { from: 2.8, to: 0.86, fast: 5.9 }, wide: 0.8, harm: 36, sneak: 120, shove: 3, stagger: 1.8, every: 0.7 }, TOSS = 1.15; // TOSS: seconds between grenades
 const NEAR = 1.7, AGAIN = 2.5; // how close he has to be to a gun on the ground to pick it up, m; and how long after he drops one before he is offered it again, s
 const POCKETS = 3, REACH = 1.9, STORE = 1.6, SPARE = 20; // POCKETS: how many grenades he can carry. REACH: how near he has to pass to a fallen raider, or his gun, to take what rounds and grenades he can use, m. STORE: the same for a box of them. SPARE: rounds for the assault rifle that every raider has in his pouches, though none of them carries one
-const KICK = { handgun: [0.25, 60], rifle: [0.3, 45], shotgun: [0.55, 110], sniper: [0.75, 110], launcher: [0.55, 110] }; // what the controller feels of a shot: how hard, and for how long, ms
+const KICK = { handgun: [0.25, 60], rifle: [0.3, 45], shotgun: [0.55, 110], sniper: [0.75, 110], launcher: [0.55, 110], rocket: [0.8, 170] }; // what the controller feels of a shot: how hard, and for how long, ms
 const SHIELD = 100, HEALTH = 60, WAIT = 4, REFILL = 38, LOWER = 1.1; // seconds unhurt before the shield refills, points per second, seconds before the gun comes down
 
 /**
  * sight(): { from, dir, start, held, first (through his eyes), scope (0 to 1: through the sniper rifle's scope) } while the playing camera is on (see chase.js), else null.
- * hurrying(): is he meant to be running? faces: what a ball at a point is up against (see kit/world.js). onTake(id): he has picked up a gun. makeGun(id): one to leave lying about.
+ * over(): it has been decided, and nothing hurts him any more. hurrying(): is he meant to be running? faces: what a ball at a point is up against (see kit/world.js). onTake(id): he has picked up a gun. makeGun(id): one to leave lying about.
  */
-export function createFight({ renderer, scene, camera, groundAt, faces, field, squad, sight, hurrying, onDown, onTake = () => {}, makeGun, say, sound = null, feel = () => {} }) {
+export function createFight({ renderer, scene, camera, groundAt, faces, field, squad, sight, hurrying, onDown, onTake = () => {}, makeGun, say, sound = null, feel = () => {}, over = () => false }) {
   const $ = (id) => document.getElementById(id), cross = $('sight'), hurt = $('hurt'), blow = { from: 0, age: 9 }; // blow: which way the last hit came from
   const player = {
     inst: null, side: 'player', alive: true, shield: SHIELD, health: HEALTH, safe: 9,
     hurt(damage, dir, by, blast = 0) {
-      this.safe = 0; blow.from = Math.atan2(-dir.x, -dir.z); blow.age = 0; feel(clamp(damage / 50, 0.2, 0.9), 140); red = Math.min(1, red + damage / 45);
+      if (over()) return; this.safe = 0; blow.from = Math.atan2(-dir.x, -dir.z); blow.age = 0; feel(clamp(damage / 50, 0.2, 0.9), 140); red = Math.min(1, red + damage / 45);
       const past = Math.max(0, damage - this.shield), had = this.shield; this.shield = Math.max(0, this.shield - damage); this.health -= past; worst = Math.min(worst, Math.max(0, this.health / HEALTH)); sound?.stop('shield-up');
       if (had > 0) sound?.play(this.shield ? 'shield-hit' : 'shield-down', null, { vol: clamp(0.45 + damage / 40) }); if (past > 0 && this.health > 0) sound?.play('hurt', null, { vol: clamp(0.5 + past / 40) });
       if (this.health > 0) return this.inst.jolt(dir, clamp(damage / 60, 0.12, 0.8));
@@ -36,11 +37,12 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
   const people = () => [...(player.inst ? [player] : []), ...(squad()?.men ?? [])];
   const combat = createCombat({ renderer, groundAt, field, people, sound, heard: (p, by) => { if (by.side === 'player') squad()?.rouse(p, 15); }, struck: (p, dir, by, who) => { if (by.side === 'player') squad()?.struck(p, dir, who); }, shake: (p, k) => loose.shove(p, k) }); scene.add(combat.object);
   const loose = createLoose({ faces, knock: (p, speed) => combat.dropped(p, speed) }); scene.add(loose.object);
-  let offer = null, want = null; // the gun on the ground he could have: { id, gun } or, off a fallen raider, { id, man }; and the one he has asked for
+  const crew = createCrew({ player, combat, field, sound, feel, look: () => { const s = sight(); return s && look(s); }, endless: () => load.endless });
+  let offer = null, want = null; // the heavy weapon he is standing at, as { heavy }, or the gun on the ground he could have: { id, gun } or, off a fallen raider, { id, man }; and the one he has asked for
   // What he has left: rounds for each gun, by id, and grenades. dry: seconds since he last pulled the trigger on an empty gun, or reached for a grenade he hasn't got. news: what he has just been given, as [gun or 'grenade', how many]
   const rounds = {}, taken = new Map(), news = { got: [], age: 9 }, dry = { gun: 9, bombs: 9 }; let bombs = POCKETS, clicked = false, spent = 0, lobbed = 0, worst = 1; // spent, lobbed: shots and grenades so far. worst: how low his health has been, 0 to 1
   let good = false; // the sight is on someone this gun can be counted on to hit from here
-  let load = { share: 1, endless: false }; // what he sets out with: the share of all he can carry, and whether it never runs out
+  let load = { share: 1, endless: false, rounds: null }; // what he sets out with: the share of all he can carry, whether it never runs out, and so many for this gun or that, by id
   let due = null, rest = 0; // due: a slam of the gun or a throw asked for while his hands were busy, { what, left (seconds it is still wanted, not counting a change of weapon) }; rest: seconds before the next
   let volley = 0, from = null; // rounds still to come of the burst he has begun, and the gun it came from
   let held = false, shot = 0, idle = 9, cool = 0, red = 0, mark = 0, last = 0, wide = 0, pip = 0, foe = false, range = null; // wide: how much his last shots have thrown him off, 0 to 1; pip: seconds to the next warning; foe: the sight is on someone; range: how far off what it is on is, m
@@ -49,7 +51,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
   /** What the middle of the screen is on: { point, who }. */
   function look(s) {
     start.copy(s.from).addScaledVector(s.dir, s.start);
-    const hit = combat.trace(start, s.dir, Math.max(110, GUNS[player.inst.weapon]?.range ?? 0), { side: 'player', extra: 0.04 }), p = player.inst.object.position;
+    const hit = combat.trace(start, s.dir, Math.max(110, crew.on?.gun.far ?? 0, GUNS[player.inst.weapon]?.range ?? 0), { side: 'player', extra: 0.04 }), p = player.inst.object.position;
     // Something right at his elbow is not worth turning for
     if (Math.hypot(hit.point.x - p.x, hit.point.z - p.z) < 1.6) hit.point.copy(start).addScaledVector(s.dir, 12);
     return hit;
@@ -93,7 +95,10 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
   }
   function thrown(from) {
     lobbed++; if (!load.endless) bombs = Math.max(0, bombs - 1); const s = sight(), at = s ? look(s).point : from.clone().add(new THREE.Vector3(Math.sin(player.inst.gait.heading), 0, Math.cos(player.inst.gait.heading)).multiplyScalar(12)); feel(0.2, 60);
-    combat.lob(player, combat.clear(player.inst.core(), from, player) ? from : player.inst.core(), at);
+    const hand = combat.clear(player.inst.core(), from, player) ? from : player.inst.core(), goal = at.clone(), far = (p) => Math.hypot(p.x - goal.x, p.z - goal.z);
+    // It skids on from where it comes down, so at a place on the ground he throws a little short, to have it end up there
+    if (s && look(s).what === 'ground') for (let i = 0; i < 3; i++) { const { land } = combat.arc(player, hand, at); if (far(land) < 0.5 || far(land) > 8) break; at.x += (goal.x - land.x) * 0.8; at.z += (goal.z - land.z) * 0.8; at.y = groundAt(at.x, at.z); }
+    combat.lob(player, hand, at);
   }
   /** What he has been asked to do besides shooting, as soon as his hands are free for it. */
   function handy(dt) {
@@ -156,9 +161,9 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
   function update(dt, height) {
     const { inst } = player, s = inst && player.alive ? sight() : null;
     if (inst?.acting !== 'check') cool -= dt; idle += dt; news.age += dt; dry.gun += dt; dry.bombs += dt; blow.age += dt; mark -= dt; shot -= dt; red *= Math.exp(-dt * 2.5); wide *= Math.exp(-dt * 7);
-    let on = null, lined = false;
+    let on = null, lined = false; crew.update(dt);
     if (inst && player.alive) {
-      handy(dt); stepIn(); squad()?.crowd(inst.acting === 'check', dt); if (want && !inst.acting && !inst.changing) { pickUp(want); want = null; } offer = want ? null : lying(); if (!inst.acting) gather(); if (inst.acting || inst.weapon !== from) volley = 0; const pull = held || shot > 0 || volley > 0; if (pull) idle = 0;
+      handy(dt); stepIn(); squad()?.crowd(inst.acting === 'check', dt); if (want && !inst.acting && !inst.changing) { pickUp(want); want = null; } { const h = want ? null : crew.near(); offer = want || crew.on ? null : h ? { heavy: h } : lying(); } inst.bare?.('rocket', !(rounds.rocket > 0)); if (!inst.acting) gather(); if (inst.acting || inst.weapon !== from) volley = 0; const pull = held || shot > 0 || volley > 0; if (pull) idle = 0;
       if (s) on = look(s);
       // Mouse in hand, he keeps the weapon on the sight, except at a run. Otherwise he only raises it to fire
       const shoot = () => {
@@ -169,9 +174,10 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
         spent++; if (!load.endless) rounds[inst.weapon]--; cool = volley ? gun.every + late : gun.burst ? gun.pause : gun.every; shot = 0; wide = gun.burst ? Math.min(1, wide + 0.4) : 1; feel(...(KICK[inst.weapon] ?? KICK.shotgun));
         // Shooting at the raiders, or right beside them, is what starts the fight
         squad()?.rouse(on.point, on.who ? 3 : 6); squad()?.rouse(inst.object.position, 18);
-        if (inst.weapon !== 'launcher') { const c = inst.core(), to = on.point.clone().sub(c), far = to.length(); squad()?.menace(c, to.multiplyScalar(1 / far), far); }
+        if (!gun.speed) { const c = inst.core(), to = on.point.clone().sub(c), far = to.length(); squad()?.menace(c, to.multiplyScalar(1 / far), far); }
       };
-      if (on && s.first) {
+      if (crew.on) { if (inst.view) Object.assign(inst.view, { low: false, lob: 0, block: 0 }); idle = LOWER; }
+      else if (on && s.first) {
         // Through his eyes the weapon follows the view by itself; it only has to come up, and stay out of walls
         const p = inst.object.position, { view } = inst, ahead = combat.trace(s.from, s.dir, 1.3, { bodies: false }).t;
         view.low = hurrying() && idle > LOWER * 0.7; view.lob = lobFor(inst.weapon, Math.hypot(on.point.x - p.x, on.point.z - p.z)); view.block += (clamp((0.95 - ahead) / 0.5) - view.block) * (1 - Math.exp(-dt * 12));
@@ -185,34 +191,36 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
       if (back && player.shield < SHIELD * 0.25 && player.safe > 0.5) { if (pip <= 0) { sound?.play('warning'); pip = 1.1; } } else pip = 0;
       if (back && player.safe > WAIT && player.shield < SHIELD) sound?.play('shield-up', null, { vol: 0.5 + 0.5 * (1 - player.shield / SHIELD) });
       if (player.safe > WAIT) { player.shield = Math.min(SHIELD, player.shield + REFILL * dt); player.health = Math.min(HEALTH, player.health + REFILL * dt); }
-    } else { offer = want = null; if (inst && inst.down > 3.6) onDown(); }
+    } else { offer = want = null; crew.leave(); if (inst && inst.down > 3.6) onDown(); }
     lay(); loose.update(dt);
     combat.update(dt, camera, height);
     const sum = squad()?.men.reduce((n, m) => n + m.health, 0) ?? 0; if (sum < last) mark = 0.16; last = sum; // something of his just hit
 
     // On screen
-    foe = !!s && !!on?.who; range = on?.what ? on.point.distanceTo(s.from) : null; const gun = GUNS[inst?.weapon]; good = foe && range <= sureOf(inst.weapon, s.first ? inst.view.steady : 0.35); cross.hidden = !s || s.scope > 0.5; cross.classList.toggle('low', !!s?.first && (inst.view.low || inst.view.block > 0.6));
-    if (s) { cross.classList.toggle('foe', good); cross.classList.toggle('hit', mark > 0); cross.classList.toggle('wait', s.held && !lined); cross.dataset.gun = inst.weapon; // each gun has a marker of its own, as wide as its shots really go: see hud.css
+    foe = !!s && !!on?.who; range = on?.what ? on.point.distanceTo(s.from) : null; const gun = GUNS[inst?.weapon]; good = foe && range <= sureOf(inst.weapon, s.first ? inst.view.steady : 0.35); cross.hidden = !s || s.scope > 0.5; cross.classList.toggle('low', !!s?.first && !crew.on && (inst.view.low || inst.view.block > 0.6));
+    if (s) { cross.classList.toggle('foe', good); cross.classList.toggle('hit', mark > 0); cross.classList.toggle('wait', crew.on ? crew.cool > 0 : s.held && !lined); cross.dataset.gun = crew.on?.kind ?? inst.weapon; // each gun has a marker of its own, as wide as its shots really go: see hud.css
       const stray = gun ? (gun.spread + (gun.hip ?? 0) * (s.first ? 1 - inst.view.steady : 0.35)) * 1.5 : 0, px = innerHeight / 2 / Math.tan((camera.fov * Math.PI) / 360); cross.style.setProperty('--gap', `${(Math.max(5, Math.tan(stray) * px) + wide * (gun?.pellets > 1 ? 12 : 8)).toFixed(1)}px`); cross.style.setProperty('--up', (s.first ? inst.view.steady : 0).toFixed(2)); }
     hurt.style.opacity = red.toFixed(3);
   }
   /** Everything he can carry. */
-  const stock = () => { for (const id in GUNS) rounds[id] = Math.max(1, Math.round(GUNS[id].rounds * load.share)); bombs = Math.round(POCKETS * load.share); taken.clear(); news.age = dry.gun = dry.bombs = 9; };
-  function reset() { stock(); spent = lobbed = 0; worst = 1; Object.assign(player, { alive: true, shield: SHIELD, health: HEALTH, safe: 9 }); held = false; volley = 0; due = null; rest = 0; idle = blow.age = 9; shot = cool = red = mark = last = 0; player.inst?.aimAt(null); combat.reset(); loose.clear(); laid = false; offer = want = null; }
+  const stock = () => { for (const id in GUNS) rounds[id] = load.rounds?.[id] ?? Math.max(1, Math.round(GUNS[id].rounds * load.share)); bombs = Math.round(POCKETS * load.share); taken.clear(); news.age = dry.gun = dry.bombs = 9; };
+  function reset() { stock(); spent = lobbed = 0; worst = 1; Object.assign(player, { alive: true, shield: SHIELD, health: HEALTH, safe: 9 }); held = false; volley = 0; due = null; rest = 0; idle = blow.age = 9; shot = cool = red = mark = last = 0; player.inst?.aimAt(null); crew.reset(); combat.reset(); loose.clear(); laid = false; offer = want = null; }
   return {
-    player, combat, loose, update, reset, blow, most: { shield: SHIELD, health: HEALTH },
+    /** What he does with a heavy weapon: see crew.js. */
+    player, combat, loose, crew, update, reset, blow, most: { shield: SHIELD, health: HEALTH },
     /** Whether the sight is on someone; whether he is near enough for the gun in hand (good); and how far off whatever it is on is, m. */
     get onFoe() { return foe; }, get good() { return good; }, get range() { return range; },
     /** The gun on the ground he could pick up, as { id }, or null. take(): does so, dropping the one in hand. Says whether there was one. */
-    get offer() { return offer; }, take() { if (!offer) return false; want = offer; offer = null; return true; }, attach(inst) { player.inst = inst; reset(); },
-    check() { if (player.alive && player.inst) due = { what: 'check', left: 0.45 }; },
-    grenade() { if (!player.alive || !player.inst) return; if (!bombs) { dry.bombs = 0; return void sound?.play('empty'); } due = { what: 'throw', left: 0.6 }; },
+    get offer() { return offer; }, take() { if (crew.on) { crew.leave(); return true; } if (!offer) return false; if (offer.heavy) { crew.man(offer.heavy); held = false; offer = null; return true; } want = offer; offer = null; return true; }, attach(inst) { player.inst = inst; reset(); },
+    check() { if (crew.on) return; if (player.alive && player.inst) due = { what: 'check', left: 0.45 }; },
+    grenade() { if (!player.alive || !player.inst || crew.on) return; if (!bombs) { dry.bombs = 0; return void sound?.play('empty'); } due = { what: 'throw', left: 0.6 }; },
     /** What he has left, for the display: rounds by gun, and grenades (bombs, of pockets). dry, news: see above. */
     /** What he sets out with from the next reset on: { share, endless }. */
-    set load(l) { load = { share: 1, endless: false, ...l }; }, get spent() { return spent; }, get lobbed() { return lobbed; }, get worst() { return worst; },
+    set load(l) { load = { share: 1, endless: false, rounds: null, ...l }; }, get endless() { return load.endless; }, get spent() { return spent; }, get lobbed() { return lobbed; }, get worst() { return worst; },
     rounds, news, dry, pockets: POCKETS, get bombs() { return bombs; },
     /** Pressing always gets one shot off, once he is lined up, however brief the press. */
     trigger(on) {
+      if (crew.on || !on) crew.fire(on && !!crew.on); if (crew.on) return;
       if (on && player.inst && !player.inst.armed) return say('Pick a weapon first, under In hand');
       held = on && player.alive && !!player.inst; clicked = false; if (held) shot = 0.9;
     },

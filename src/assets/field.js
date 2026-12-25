@@ -11,6 +11,7 @@ import { buildRuins } from './ruins.js';
 import { buildBarrels } from './barrels.js';
 import { buildAmmo } from './ammo.js';
 import { buildBoards } from './boards.js';
+import { buildHeavy } from './heavy.js';
 import { makeGround, buildTerrain } from './terrain.js';
 import { createGrass } from './grass.js';
 import { plantTrees, buildTrees } from './trees.js';
@@ -130,19 +131,19 @@ function rocks(map, ground, amount, world, strewn, debris, changed, soon) {
     const x = f.x - f.tz * a + f.tx * o, z = f.z + f.tx * a + f.tz * o; place(far[v], x, z, s, jam() * 6.283, 0, jam, small[v], Math.min(f.y - s * (Math.abs(k) > 1 ? 0.25 : 0.62), ground.groundAt(x + f.tx * s * 0.5, z + f.tz * s * 0.5) + s * 0.3)); // sitting on the bed, not hung in the water
   }
   if (pool) for (let i = 0; i < 46 * amount; i++) { const v = Math.floor(wet() * 6), a = wet() * 6.283, d = 0.84 + wet() * 0.4; place(far[v], pool.x + Math.cos(a) * pool.rx * d, pool.z + Math.sin(a) * pool.rz * d, 0.12 + wet() ** 3 * 0.75, wet() * 6.283, 0.12, wet, small[v]); }
-  for (let i = 0; i < 300 * amount; i++) {
+  const clear = (x, z) => !(map.road?.off(x, z)?.d < 2.6); for (let i = 0; i < (map.span ? 460 : 300) * amount; i++) {
     const d = 6 + Math.pow(r(), 0.7) * 120, a = r() * 6.283, x = Math.cos(a) * d, z = Math.sin(a) * d, k = r(), v = Math.floor(r() * 6);
-    if (fbm2(x * 0.06 + 9, z * 0.06, 3) < 0.45 || ground.dirtAt(x, z) > 0.9 || Math.hypot(x - site.x, z - site.z) < 13 || ground.course.bedAt(x, z, ground.groundAt(x, z)) > 0.3 || map.bare?.(x, z)) continue;
+    if (fbm2(x * 0.06 + 9, z * 0.06, 3) < 0.45 || ground.dirtAt(x, z) > 0.9 || Math.hypot(x - site.x, z - site.z) < 13 || ground.course.bedAt(x, z, ground.groundAt(x, z)) > 0.3 || map.bare?.(x, z) || !clear(x, z)) continue;
     place(far[v], x, z, 0.18 + Math.pow(k, 4) * (1 + d * 0.022), r() * 6.283, 0.14, r, small[v]);
   }
   // Outcrops: half buried in the steep places
-  for (let i = 0, n = 0; i < 2600 && n < 130 * amount; i++) {
-    const x = mid[0] + 2 + (wet() - 0.5) * 150, z = mid[1] - 4 + (wet() - 0.5) * 150, k = wet(), v = Math.floor(wet() * 6), e = 1.2, steep = Math.hypot(ground.groundAt(x + e, z) - ground.groundAt(x - e, z), ground.groundAt(x, z + e) - ground.groundAt(x, z - e)) / (2 * e);
-    if (steep < 0.42 + wet() * 0.3 || Math.hypot(x - site.x, z - site.z) < 11.5 || map.bare?.(x, z) || ground.course.bedAt(x, z, ground.groundAt(x, z)) > 0.1) continue; n++;
+  const span = map.span ?? 150, more = (span / 150) ** 2; for (let i = 0, n = 0; i < 2600 * more && n < 130 * more * amount; i++) {
+    const x = mid[0] + 2 + (wet() - 0.5) * span, z = mid[1] - 4 + (wet() - 0.5) * span, k = wet(), v = Math.floor(wet() * 6), e = 1.2, steep = Math.hypot(ground.groundAt(x + e, z) - ground.groundAt(x - e, z), ground.groundAt(x, z + e) - ground.groundAt(x, z - e)) / (2 * e);
+    if (steep < 0.42 + wet() * 0.3 || Math.hypot(x - site.x, z - site.z) < 11.5 || map.bare?.(x, z) || map.road?.off(x, z)?.d < 3.4 || ground.course.bedAt(x, z, ground.groundAt(x, z)) > 0.1) continue; n++;
     place(far[v], x, z, 0.35 + k * k * 1.5, r() * 6.283, -0.12, wet, small[v]);
   }
   for (let i = 0; i < 5200 * amount; i++) {
-    const d = 0.35 + Math.pow(r(), 0.8) * 17, a = r() * 6.283, x = Math.cos(a) * d, z = Math.sin(a) * d, k = r();
+    let d = 0.35 + Math.pow(r(), 0.8) * 17, a = r() * 6.283, x = Math.cos(a) * d, z = Math.sin(a) * d; const k = r(); if (map.road) { const { line } = map.road, p = line[Math.floor(r() * line.length)]; d = r() ** 0.7 * 2.6; x = p.x + Math.cos(a) * d; z = p.z + Math.sin(a) * d; if (ground.course.bedAt(x, z, ground.groundAt(x, z)) > 0.2) continue; } // about the start, or all along the road
     if (r() > 0.12 + ground.dirtAt(x, z)) continue;
     const s = 0.008 + Math.pow(k, 5) * 0.06, v = s < 0.02 ? 1 : 0; place(plists[v], x, z, s, r() * 6.283, 0.3, r, pebble[v]);
   }
@@ -178,7 +179,7 @@ export const FIELD = {
     object.add(mesh, stones, trees.object, turf.object, water.object);
     const dressed = rockUniforms(); dressed.uTone.value.setRGB(0.74, 0.7, 0.63); dressed.uMossy.value = 0.42; dressed.uLayer.value = LAYER.stone; dressed.uTile.value = 0.62;
     const ruins = buildRuins({ place, groundAt: surfaceAt, waterAt: ground.course.waterAt, world, debris, material: rockMaterial(dressed), rock: (seed) => rockGeometry(seed, { detail: 5, cuts: 11 }) }); object.add(ruins.object);
-    const barrels = buildBarrels({ place, groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }), ammo = buildAmmo({ place, groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }); const boards = buildBoards({ place, base: ruins.base, stones: ruins.stones, groundAt: surfaceAt, world, debris, moved: (at) => { changed(at, 1); ruins.stir(at); } }); let shaken = 0; object.add(barrels.object, ammo.object, boards.object); for (const { p } of ammo.list) strewn.clear(p.x, p.z, 0.42); ruins.survey();
+    const barrels = buildBarrels({ place, groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }), ammo = buildAmmo({ place, groundAt: surfaceAt, world, debris, moved: (at) => { changed(); ruins.stir(at); } }); const boards = buildBoards({ place, base: ruins.base, stones: ruins.stones, groundAt: surfaceAt, world, debris, moved: (at) => { changed(at, 1); ruins.stir(at); } }); const heavy = buildHeavy({ place, groundAt: surfaceAt, world }); let shaken = 0; object.add(barrels.object, ammo.object, boards.object, heavy.object); for (const { at: [x, z] } of place.heavy ?? []) strewn.clear(x, z, 3); for (const { p } of ammo.list) strewn.clear(p.x, p.z, 0.42); ruins.survey();
     const hearths = (place.hearths ?? []).map(([x, z]) => { const [u, v] = place.fromCamp(x, z); return { p: new THREE.Vector3(u, surfaceAt(u, v), v), wait: 0, out: false }; });
     // What stands still, for the wide shadow map; the land itself only casts there
     for (const o of [trees.object, ruins.object, barrels.object, ammo.object, boards.object, object.getObjectByName('rocks')]) o.traverse((m) => { if (m.castShadow && m.layers.isEnabled(0) && !m.userData.near) m.layers.enable(1); });
@@ -189,13 +190,13 @@ export const FIELD = {
     const standing = (x, z, r) => { const near = [...world.around(x, z, r)].filter((s) => { if (s.bit || s.log || s.barrel || s.ammo || s.board?.fallen) return false; const y = surfaceAt(s.x, s.z); return s.low < y + 0.5 && s.top > y - 0.25; }); return (px, pz) => { const y = surfaceAt(px, pz); let k = 1 - smooth(0.15, 0.6, ground.course.dampAt(px, pz, y)); for (const s of near) if (k > 0) k = Math.min(k, smooth(0.05, 0.5, world.gap(s, px, pz, y))); return k; }; };
     return {
       /** soon(f): runs f within a frame or a few, one such thing a frame. The flash of an explosion hides that. */
-      place, object, world, debris, ruins, barrels, ammo, boards, hearths, rubble, timber, water, soon, dirtAt: ground.dirtAt, course: ground.course, waterAt: ground.course.waterAt,
+      place, object, world, debris, ruins, barrels, ammo, boards, heavy, hearths, rubble, timber, water, soon, dirtAt: ground.dirtAt, course: ground.course, waterAt: ground.course.waterAt,
       /** The highest thing to stand on no higher than y; without y, the bare ground. */
       groundAt: world.floorAt, collide: world.push, ledge: world.ledge, headroom: world.filled,
       /** f: gives everyone a falling stone could land on. */
       set people(f) { people = f; },
       /** What breaking things look like (combat.js): dust(p, size), chips(p, v, n), splinters(p, v, n), land(p, soft, k, kind), thud(p, k), gone(solid), and what barrels do: fuel(p, by), flame(p, v, size), leak(p, v, floor), clang(p, k). */
-      get fx() { return fx; }, set fx(f) { fx = ruins.fx = rubble.fx = timber.fx = barrels.fx = ammo.fx = boards.fx = f; },
+      get fx() { return fx; }, set fx(f) { fx = ruins.fx = rubble.fx = timber.fx = barrels.fx = ammo.fx = boards.fx = heavy.fx = f; },
       /** Goes up when anything that casts a shadow from where it stands has changed. */
       get version() { return version + ruins.version; },
       /**
@@ -203,7 +204,7 @@ export const FIELD = {
        * Returns what broke, [{ at, size, gone }], so that whatever lay on it can be let go.
        */
       blast(p, { power = 1, hit = null, by = null } = {}) {
-        barrels.blast(p, power, hit, by); ammo.blast(p, power, hit); boards.blast(p, power); for (const h of hearths) if (h.p.distanceTo(p) < 2.4 * Math.cbrt(power)) h.out = true; const broke = [...rubble.blast(p, power, hit), ...timber.blast(p, power)]; ruins.blast(p, 1.7 * Math.cbrt(power));
+        barrels.blast(p, power, hit, by); ammo.blast(p, power, hit); boards.blast(p, power); for (const h of heavy.blast(p, power, by)) changed(h.p, 3); for (const h of hearths) if (h.p.distanceTo(p) < 2.4 * Math.cbrt(power)) h.out = true; const broke = [...rubble.blast(p, power, hit), ...timber.blast(p, power)]; ruins.blast(p, 1.7 * Math.cbrt(power));
         for (const { at, size, stone, gone } of broke) {
           // A boulder leaves the hollow it sat in, bare earth with a little soot
           if (stone && gone) soon(() => dig({ x: at.x, z: at.z, r: size * 0.72, soon, deep: Math.min(0.2, 0.07 + size * 0.06), free: standing(at.x, at.z, size * 1.9), burnt: 0.3 }));
@@ -224,9 +225,9 @@ export const FIELD = {
       arrange({ barrels: drums, boxes, left }) { barrels.arrange(drums); ammo.arrange(boxes, left); for (const b of ammo.list) if (!b.out) strewn.clear(b.p.x, b.p.z, 0.42); for (const g of left) strewn.clear(g.x, g.z, 0.6); ruins.survey(); version++; },
       /** What has been wrecked since it was last put back: { trees, stones, boulders, drums }. */
       get wreckage() { return { trees: timber.felled, stones: ruins.stones.filter((s) => s.fallen && s.part !== 'litter').length, boulders: rubble.broken, drums: barrels.list.filter((b) => b.gone && !b.out).length }; },
-      reset() { for (const h of hearths) h.out = false; later.length = 0; debris.clear(); const moved = [barrels.reset(), ammo.reset(), boards.reset()]; ruins.reset(); if (moved.some(Boolean)) ruins.survey(); rubble.settle(); timber.reset(); heal(); strewn.restore(); water.sound(); debris.clear(); version++; stale = 0; },
+      reset() { for (const h of hearths) h.out = false; later.length = 0; debris.clear(); const moved = [barrels.reset(), ammo.reset(), boards.reset()]; heavy.reset(); ruins.reset(); if (moved.some(Boolean)) ruins.survey(); rubble.settle(); timber.reset(); heal(); strewn.restore(); water.sound(); debris.clear(); version++; stale = 0; },
       update(dt, t, sun, camera) {
-        later.shift()?.(); debris.update(dt); timber.update(dt); if (stale && (stale -= dt) <= 0) { stale = 0; version++; } if (shaken !== ruins.gone) { shaken = ruins.gone; boards.follow(); } ruins.update(dt, t); barrels.update(dt, ruins.version); ammo.update(ruins.version); water.update(dt, t); turf.update(camera); refine(camera.position); rubble.refine(camera.position); trees.refine(camera.position);
+        later.shift()?.(); debris.update(dt); timber.update(dt); if (stale && (stale -= dt) <= 0) { stale = 0; version++; } if (shaken !== ruins.gone) { shaken = ruins.gone; boards.follow(); } ruins.update(dt, t); barrels.update(dt, ruins.version); ammo.update(ruins.version); heavy.update(dt); water.update(dt, t); turf.update(camera); refine(camera.position); rubble.refine(camera.position); trees.refine(camera.position);
         air.update(dt, t, sun, people().map((m) => m.inst.object.position).sort((a, b) => a.distanceToSquared(camera.position) - b.distanceToSquared(camera.position)));
       },
       /** Before the picture is drawn: what the pool reflects. */

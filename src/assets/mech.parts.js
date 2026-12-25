@@ -5,7 +5,7 @@
 import {
   ellipsoid, sphere, rbox, capsule, cyl, poly, half, slabY, union, blend, cut, inter, grow, plate, groove, mirror, displace, at,
 } from '../kit/sdf.js';
-import { noise3, smooth } from '../kit/noise.js';
+import { noise3 } from '../kit/noise.js';
 import { along, chain, cross, dot, underPump, unit } from './hold.js';
 import { fistForm } from './trooper.parts.js';
 
@@ -229,7 +229,7 @@ export const CRADLE = UNDER.socket;
 function cradle() {
   const { fingers, thumb } = UNDER, knuckles = [], guards = [];
   for (const f of fingers) {
-    const [base, k, second, third] = f, away = unit(along(k.map((c, i) => (c + second[i]) / 2), [GRIP[0], GRIP[1], (k[2] + second[2]) / 2], -1)); // away: out from the pump
+    const [, k, second, third] = f, away = unit(along(k.map((c, i) => (c + second[i]) / 2), [GRIP[0], GRIP[1], (k[2] + second[2]) / 2], -1)); // away: out from the pump
     for (const [p, q] of [[k, second], [second, third], [third, f[4]]]) { const w = unit(cross(unit(along(q, p, -1)), away)); knuckles.push(cyl(...along(p, w, -0.0098), ...along(p, w, 0.0098), 0.0122, 0.0015)); }
     const u = unit(along(second, k, -1)), o = unit(along(away, u, -dot(away, u))), w = cross(u, o), c = along(k.map((v, i) => v * 0.45 + second[i] * 0.55), o, 0.0115);
     guards.push((x, y, z) => { const d = [x - c[0], y - c[1], z - c[2]], a = abs(dot(d, u)) - 0.0105, b = abs(dot(d, w)) - 0.007, e = abs(dot(d, o)) - 0.003; return Math.hypot(max(a, 0), max(b, 0), max(e, 0)) + Math.min(max(a, b, e), 0) - 0.002; });

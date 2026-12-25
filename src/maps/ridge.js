@@ -3,7 +3,7 @@ import { RANGE } from './range.js';
 import { makePlace } from './place.js';
 
 export const ridge = makePlace({
-  ...RANGE, id: 'ridge', name: 'Take the Ridge', goal: 'flag', mast: null,
+  ...RANGE, id: 'ridge', name: 'Take the Ridge', sort: 'Capture', goal: 'flag', mast: null,
   /** For the first screen. */
   about: 'Clear the ruins, raise your flag, and hold them when more come.', brief: 'Raiders hold the ruins on the ridge. Drive them out, raise the flag in the courtyard, then beat off whoever comes to take it back.',
   dares: [['Win without firing a gun', 'noguns'], ['Bring down the tower', 'tower'], ['Raise the flag within three minutes', 'fast']],

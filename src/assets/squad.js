@@ -6,7 +6,7 @@ import { CHARACTERS } from './characters.js';
 import { LOB, LONG, createTactics } from './tactics.js';
 import { createVoices } from './voices.js';
 
-const RAIDER = CHARACTERS.find((c) => c.id === 'raider');
+const RAIDER = CHARACTERS.find((c) => c.id === 'raider'), OFFICER = CHARACTERS.find((c) => c.id === 'officer');
 const NATURES = ['bold', 'bold', 'steady', 'wary']; // shared out afresh each time among all but those with a launcher or a sniper rifle, who keep back
 const LOSE = 80, WALK = 1.15, REACH = 34, // LOSE: they give up when you get this far away. REACH: they don't shoot from further than this
   STEPS = [7, 16], ROOM = 0.8, // ROOM: how far short of a man others stop, so weapons don't cross
@@ -35,7 +35,7 @@ const HEALTH = 60, WEAK = 0.33; // WEAK: their damage against yours
  * target(): the one they look out for, as { inst, side, alive }, or null. combat(): from createCombat, once there is one. groundAt, faces, collide, ledge, headroom and waterAt as for characters.
  * ruins(): from the field; finds the way round the walls. around(x, z, r): solid things near a point. middle(): the middle of the site, [x, z].
  * keen: null, and nobody minds you until you attack, when all of them do. Or { sight (how far off they notice you, m), ear (how far noise carries, 1 for not far), call (how far off one hears another shout, m),
- * reach (as far as they can see to shoot, m, if that is less than usual), forget (how long you have to be out of sight before they go back to what they were doing, s, if they ever do) }, and each looks out for himself and calls the others.
+ * word (how long it may take one of them to grasp what the shouting is about, s), reach (as far as they can see to shoot, m, if that is less than usual), forget (how long you have to be out of sight before they go back to what they were doing, s, if they ever do) }, and each looks out for himself and calls the others.
  * hooks: { fell(man, how), away(man), noticed(man) }: one is down, and what did it (see `hurt`); one has got away; one has seen you.
  */
 export async function createSquad({ groundAt, faces, collide, ledge, headroom, waterAt, ruins, around: things = () => [], middle = () => [0, 0], target, combat = () => null, settingsFor = () => ({}), onClear, sound = null, keen = null, hooks = {} }) {
@@ -52,16 +52,16 @@ export async function createSquad({ groundAt, faces, collide, ledge, headroom, w
     }
     return [x, z];
   };
-  /** One more body, with a gun he keeps for good. */
-  async function build(weapon) {
-    const manner = MANNERS[bodies.length % MANNERS.length], skin = SKINS[bodies.length % SKINS.length], post = { weapon, skin, hold: 12 };
-    const man = { side: 'raider', legs: manner.legs, stroll: WALK * (0.9 + random() * 0.22), alive: false, health: 0, most: HEALTH, angry: 0, next: 0, left: 0, sight: false, held: 0, look: random() * 0.2, post, beat: [], inst: null, goal: 0, wait: 0, seen: 0, lost: 0, alert: false, nerve: 0.25 + random() * 0.5, level: 1, temper: 'wary', act: null, eyed: 0, jams: 0, life: 0, pitch: 0.95 + random() * 0.1, voice: voices.voice(bodies.length) }; // pitch, voice: how he sounds (see voices.js). life: how many times this body has been used
+  /** One more body, with a gun he keeps for good. key: which gun, or 'officer' for one in an officer's uniform, who has a handgun. */
+  async function build(key) {
+    const chief = key === 'officer', weapon = chief ? 'handgun' : key, kind = chief ? OFFICER : RAIDER, manner = MANNERS[bodies.length % MANNERS.length], skin = SKINS[bodies.length % SKINS.length], post = { weapon, skin, hold: 12 };
+    const man = { side: 'raider', key, legs: manner.legs, stroll: WALK * (0.9 + random() * 0.22), alive: false, health: 0, most: HEALTH, angry: 0, next: 0, left: 0, sight: false, held: 0, look: random() * 0.2, post, beat: [], inst: null, goal: 0, wait: 0, seen: 0, lost: 0, alert: false, nerve: 0.25 + random() * 0.5, level: 1, temper: 'wary', act: null, eyed: 0, jams: 0, life: 0, pitch: 0.95 + random() * 0.1, voice: voices.voice(bodies.length) }; // pitch, voice: how he sounds (see voices.js). life: how many times this body has been used
     const others = (x, z, r, y) => {
       const t = target()?.inst.object.position;
       if (t && Math.abs(t.y - y) < 1.7) { const dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz), min = r + near; if (d < min && d > 1e-4) { x = t.x + (dx / d) * min; z = t.z + (dz / d) * min; } }
       return collide(...block(x, z, r, man, y), r, y);
     };
-    man.inst = await RAIDER.create({ ...settingsFor('raider'), weapon, stance: 'ready', skin, manner }, { groundAt, collide: others, ledge, headroom, waterAt, faces, settingsFor, carry: [weapon, 'handgun'], far: true, room: (p, dir, far) => combat()?.room(p, dir, far) ?? far });
+    man.inst = await kind.create({ ...settingsFor(kind.id), weapon, stance: 'ready', skin, manner }, { groundAt, collide: others, ledge, headroom, waterAt, faces, settingsFor, carry: [weapon, 'handgun'], far: true, room: (p, dir, far) => combat()?.room(p, dir, far) ?? far });
     /**
      * by: who did it, or null for something that fell on him. blast: 0 to 1 for explosions, which throw him.
      * how: { by: 'shot', 'blast', 'fuel', 'check', 'stone' or 'tree', and for shots, far (m) and part }, for whoever is keeping score.
@@ -95,22 +95,23 @@ export async function createSquad({ groundAt, faces, collide, ledge, headroom, w
   const eye = new THREE.Vector3(), seen = new THREE.Vector3(); let lens = null;
   /** Whether the camera could be looking at him. */
   const watched = (m) => { if (!lens) return false; seen.copy(m.inst.core()); if (seen.distanceTo(lens.position) > 70) return false; seen.project(lens); return seen.z < 1 && Math.abs(seen.x) < 1.15 && Math.abs(seen.y) < 1.2; };
-  /** A body with this gun that is free: one not in play, or else one that has lain a while where nobody is looking. */
-  function spare(weapon) {
-    const all = bodies.filter((m) => m.post.weapon === weapon), idle = all.find((m) => !men.includes(m)); if (idle) return idle;
+  /** A body with this gun (or uniform) that is free: one not in play, or else one that has lain a while where nobody is looking. */
+  function spare(key) {
+    const all = bodies.filter((m) => m.key === key), idle = all.find((m) => !men.includes(m)); if (idle) return idle;
     const old = all.filter((m) => !m.alive && m.cold > COLD && !watched(m)).sort((a, b) => b.cold - a.cold)[0]; if (old) leave(old); return old ?? null;
   }
   /** Takes somebody out of play altogether. */
   function leave(m) { const i = men.indexOf(m); if (i >= 0) men.splice(i, 1); m.alive = false; m.inst.object.visible = false; }
   /**
    * Puts one in. spec: { weapon, at: [x, z], beat: [[x, z], …] (his round; he stands about at each), hold (how far off he likes to fight, m), temper, yaw, skin,
-   * route: [[x, z], …] (he comes in along it at a run, and then goes for you wherever you are), flee: [[x, z], …] (once he is on to you he runs for it along this, and doesn't fight), tag (whatever the caller wants to know him by) }.
+   * route: [[x, z], …] (he comes in along it at a run, and then goes for you wherever you are), flee: [[x, z], …] (once he is on to you he runs for it along this, and doesn't fight), skulk: [least, most] (but first he hides for about so long, s),
+   * officer (in an officer's uniform), stays (a guard: he keeps to where he is posted instead of coming for you), face (which way he looks as he stands there), march (how many of the first places on his round he walks past without a stop), tag (whatever the caller wants to know him by) }.
    * Returns him, or null if there is no body to spare just now.
    */
   function deploy(spec) {
-    const m = spare(spec.weapon); if (!m) return null; const { inst } = m, g = inst.gait, [x, z] = spec.at, [cx, cz] = middle();
-    Object.assign(m, { life: m.life + 1, post: { weapon: spec.weapon, hold: spec.hold ?? 12, skin: spec.skin ?? m.post.skin }, beat: (spec.beat ?? [spec.at]).map((at) => ({ at, way: null })), route: spec.route ? [...spec.route] : null, flee: spec.flee ? [...spec.flee] : null, tag: spec.tag ?? null, hunts: !!spec.route, temper: spec.temper ?? 'steady',
-      goal: 0, seen: 0, lost: 0, alert: false, wait: spec.route ? 0 : 1 + random() * 4, alive: true, health: HEALTH, angry: 0, next: 0, left: 0, sight: false, held: 0, act: null, eyed: 0, jams: 0, stuck: 0, dodge: 0, cold: 0, load: 0, how: null, shaken: false, called: false, fright: 0, spooked: false, heeded: null, frags: undefined, past: [], cried: 0, winded: 0, spoke: undefined });
+    const m = spare(spec.officer ? 'officer' : spec.weapon); if (!m) return null; const { inst } = m, g = inst.gait, [x, z] = spec.at, [cx, cz] = middle();
+    Object.assign(m, { life: m.life + 1, post: { weapon: spec.weapon, hold: spec.hold ?? 12, skin: spec.skin ?? m.post.skin }, beat: (spec.beat ?? [spec.at]).map((at) => ({ at, way: null })), route: spec.route ? [...spec.route] : null, flee: spec.flee ? [...spec.flee] : null, skulk: spec.skulk ? lerp(...spec.skulk, random()) : 0, stays: !!spec.stays, face: spec.face ?? null, march: spec.march ?? 0, tag: spec.tag ?? null, hunts: !!spec.route, temper: spec.temper ?? 'steady',
+      goal: 0, seen: 0, lost: 0, alert: false, wait: spec.route || spec.march ? 0 : 1 + random() * 4, alive: true, health: HEALTH, angry: 0, next: 0, left: 0, sight: false, held: 0, act: null, eyed: 0, jams: 0, stuck: 0, dodge: 0, cold: 0, load: 0, how: null, shaken: false, called: false, fright: 0, spooked: false, heeded: null, frags: undefined, past: [], cried: 0, winded: 0, spoke: undefined });
     if (spec.skin) inst.set('skin', spec.skin); inst.object.visible = true; g.reset(); g.watch = null; g.facing = 'turn'; inst.object.position.set(...((p) => [p[0], groundAt(...p, 1e3), p[1]])(collide(x, z, 0.5, groundAt(x, z))));
     g.heading = spec.yaw ?? (spec.route ? Math.atan2(spec.route[0][0] - x, spec.route[0][1] - z) : Math.atan2(x - cx, z - cz) + random() * 1.6 - 0.8);
     inst.set('stance', 'ready'); inst.snap(); inst.update(0, 0); men.push(m); return m;
@@ -120,9 +121,9 @@ export async function createSquad({ groundAt, faces, collide, ledge, headroom, w
     for (const m of [...men]) leave(m); voices.reset(); const natures = [];
     for (const s of specs) { if (!natures.length) natures.push(...NATURES); deploy({ ...s, temper: s.temper ?? (FROM[s.weapon] ? 'wary' : natures.splice(Math.floor(random() * natures.length), 1)[0]) }); }
   }
-  /** Sees to it that there are enough bodies for so many of each gun at once: { shotgun: 4, … }. progress(share). */
+  /** Sees to it that there are enough bodies for so many of each gun at once: { shotgun: 4, officer: 2, … }. progress(share). */
   async function ready(need, progress = () => {}) {
-    const all = Object.entries(need).flatMap(([weapon, n]) => Array(Math.max(0, n - bodies.filter((m) => m.post.weapon === weapon).length)).fill(weapon)); let done = 0;
+    const all = Object.entries(need).flatMap(([weapon, n]) => Array(Math.max(0, n - bodies.filter((m) => m.key === weapon).length)).fill(weapon)); let done = 0;
     for (const weapon of all) { const m = await build(weapon); m.inst.object.visible = false; object.add(m.inst.object); progress(++done / all.length); } return all.length;
   }
 
@@ -162,8 +163,8 @@ export async function createSquad({ groundAt, faces, collide, ledge, headroom, w
   function heed(m, p) { for (const g of combat()?.grenades ?? []) if (g.by.side !== m.side && g.t > 0.5 && g.fuse && m.heeded !== g && g.p.distanceTo(p) < 4.5) { m.heeded = g; if (random() < 0.5) { m.angry = 12; m.seen = 9; } } }
   /** He has made up his mind that there is somebody to fight. */
   function stand(m) {
-    m.alert = true; m.fright = 0; if (!m.flee) voices.shout(m, ['contact', 'there', 'see'], { wait: 0.05 + random() * 0.25 }); tactics.join(m); m.lost = 0; m.next = 0.5 + random() * 1.3; m.left = 0; m.inst.gait.watch = null; m.inst.set('stance', 'aim'); hooks.noticed?.(m);
-    if (sharp && !m.called) { m.called = true; const p = m.inst.object.position; for (const o of men) if (o !== m && o.alive && !o.alert && o.inst.object.position.distanceTo(p) < sharp.call) { if (o.angry <= 0 && o.seen <= 0) o.seen = -random() * 0.7; o.angry = Math.max(o.angry, 12); } } // it takes them a moment; whoever was on to you already is not put off by it
+    m.alert = true; m.fright = 0; if (!m.flee) voices.shout(m, ['contact', 'there', 'see'], { wait: 0.05 + random() * 0.25 }); tactics.join(m); if (m.skulk) m.skulk += 11 * men.filter((o) => o !== m && o.alive && o.alert && o.skulk > 0).length; /* not all of them make a run for it at once */ m.lost = 0; m.next = 0.5 + random() * 1.3; m.left = 0; m.inst.gait.watch = null; m.inst.set('stance', 'aim'); hooks.noticed?.(m);
+    if (sharp && !m.called) { m.called = true; const p = m.inst.object.position; for (const o of men) if (o !== m && o.alive && !o.alert && o.inst.object.position.distanceTo(p) < sharp.call) { if (o.angry <= 0 && o.seen <= 0) o.seen = -random() * (sharp.word ?? 0.7); o.angry = Math.max(o.angry, 12); } } // it takes them a moment; whoever was on to you already is not put off by it
   }
   function think(m, dt) {
     const { inst } = m, g = inst.gait, p = inst.object.position, foe = target(), t = foe?.alive ? foe.inst.object.position : null;
@@ -178,7 +179,8 @@ export async function createSquad({ groundAt, faces, collide, ledge, headroom, w
       m.dark = sharp?.forget && !m.sight && d > 16 ? (m.dark ?? 0) + dt : 0;
       if (m.lost > 3 || !t || m.dark > (sharp?.forget ?? 1e9)) { m.alert = m.called = false; tactics.leave(m); m.seen = m.dark = m.angry = 0; m.wait = 1.5; inst.set('stance', 'ready'); inst.aimAt(null); }
     }
-    if (m.alert && m.flee && (!m.route || d < 24)) { m.route = null; if (along(m, dt, m.flee, 4.3)) { leave(m); hooks.away?.(m); } return; }
+    if (m.skulk > 0 && m.alert) m.skulk = d < 20 ? 0 : m.skulk - dt; // in hiding, until he dares to run for it, or you are nearly on him
+    if (m.alert && m.flee && !(m.skulk > 0 && t) && (!m.route || d < 24)) { m.route = null; if (along(m, dt, m.flee, 4.3)) { leave(m); hooks.away?.(m); } return; }
     // Those who are on their way in keep coming until they are near enough to fight, unless they have to get out of the way of something
     if (m.alert && m.route && d > m.post.hold + 14 && m.act?.kind !== 'dodge' && !(m.due > 0)) { m.act = null; if (along(m, dt, m.route, 4.4)) m.route = null; return; }
     if (m.alert) {
@@ -193,9 +195,10 @@ export async function createSquad({ groundAt, faces, collide, ledge, headroom, w
     if (m.route) { if (!along(m, dt, m.route, 4.4)) return; m.route = null; m.hunts = true; m.angry = 12; m.seen = 9; return; }
     const { beat } = m, goal = beat[m.goal], far = Math.hypot(goal.at[0] - p.x, goal.at[1] - p.z);
     m.wait -= dt;
-    if (m.wait > 0) return g.go(0, 0);
+    if (m.wait > 0) { if (m.face !== null && !m.march && g.watch === null) g.watch = m.face + 0.55 * Math.sin(m.pitch * 90 + m.goal * 2.1); return g.go(0, 0); }
     if (far > 0.5 && m.wait > -60) { const [nx, nz] = beatTo(goal).next(p.x, p.z); return walk(m, dt, nx - p.x, nz - p.z, far > 14 && !sharp ? 2.6 : m.stroll); }
-    m.goal = (m.goal + 1) % beat.length; m.wait = 3 + random() * 4; g.go(0, 0); // there, or stuck behind something
+    if (m.march > 0) { m.march--; beat.shift(); m.goal = 0; return; } // on his way somewhere: straight on to the next
+    m.goal = (m.goal + 1) % beat.length; m.wait = m.face === null ? 3 + random() * 4 : 7 + random() * 9; g.go(0, 0); // there, or stuck behind something
   }
   let quiet = 0; // keeps them from all firing on the same instant
   /** One shot, if he is ready for it. Says whether he fired. */
@@ -223,7 +226,7 @@ export async function createSquad({ groundAt, faces, collide, ledge, headroom, w
     },
     /** The enemy's sights are on one of them (or on nobody: null). Close up, he feels it. */
     eyed(who, dt, dir) {
-      for (const m of men) { m.eyed = m === who ? m.eyed + dt : Math.max(0, m.eyed - dt); if (m.eyed > 0.55 && dir) { m.eyed = 0; if (m.inst.object.position.distanceTo(target().inst.object.position) < 13) tactics.alarm(m, 'eyed', dir.x, dir.z); } }
+      for (const m of men) { m.eyed = m === who ? m.eyed + dt : Math.max(0, m.eyed - dt); if (m.eyed > 0.55 && dir) { m.eyed = 0; const t = target(); if (t && m.inst.object.position.distanceTo(t.inst.object.position) < 13) tactics.alarm(m, 'eyed', dir.x, dir.z); } }
     },
     /** How soon one of them will shoot, if nothing puts him off, s. */
     sure: (m) => (m.alive && m.sight && m.held > 0 ? Math.max(DRAWN - m.held, m.next) : Infinity),

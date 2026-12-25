@@ -5,9 +5,9 @@ import {
   ellipsoid, sphere, rbox, capsule, cyl, poly, half, slabY, union, blend, cut, inter, grow, plate, groove, mirror, displace, at,
 } from '../kit/sdf.js';
 import { along, chain, cross, dot, underPump, unit } from './hold.js';
-import { noise3, smooth } from '../kit/noise.js';
+import { lerp, noise3, smooth } from '../kit/noise.js';
 
-const { abs } = Math;
+const { abs, max } = Math;
 /** Cloth folds: tight horizontal creases, strongest where w(y) says so. */
 export const folds = (f, amp, w, seed = 0) => displace(f, (x, y, z) => {
   const n = noise3(x * 13 + seed, y * 46 + z * 14, z * 13 + seed) * 0.65 + noise3(x * 30, y * 85 + x * 30, z * 30 + seed) * 0.35;
@@ -21,32 +21,47 @@ const scaled = (fn, s) => () => Object.fromEntries(Object.entries(fn()).map(([ma
 const ribs = (low, high) => (y) => high + (low - high) * smooth(0.26, 0.0, y);
 
 // ── Helmet ────────────────────────────────────────────────────────────────
+// Cut the way the raiders' is, and a class better: open below, over a cloth hood, with one big shield of smoked glass in front of the face. play/helmet.js is the same thing from inside.
+const EAR = [0.15, -0.014]; // up and forward: the middle of the ear piece, which the shield hangs from
+const face = blend(0.03, ellipsoid(0, 0.17, -0.012, 0.082, 0.104, 0.102), rbox(0, 0.09, 0.03, 0.056, 0.048, 0.058, 0.036), capsule(0, 0.146, 0.088, 0, 0.122, 0.1, 0.008, 0.012));
+const crown = inter(0.013, ellipsoid(0, 0.182, -0.016, 0.124, 0.13, 0.148), mirror(half(0.74, 0.67, 0, 0.2395)), half(0, 0.62, 0.78, 0.2345), half(0, 0.55, -0.83, 0.2475), half(0, 1, 0, 0.303));
 function head() {
-  const form = blend(0.05, ellipsoid(0, 0.168, -0.01, 0.124, 0.136, 0.154), rbox(0, 0.078, 0.052, 0.076, 0.062, 0.086, 0.036));
-  const slot = poly('z', [[-0.2, 0.196], [0.2, 0.196], [0.2, 0.156], [0.082, 0.15], [0.05, 0.12], [-0.05, 0.12], [-0.082, 0.15], [-0.2, 0.156]], 0.022, 0.3);
-  let shell = cut(form, slot, 0.006);
-  shell = cut(shell, capsule(0, -0.1, -0.012, 0, 0.055, -0.012, 0.088), 0.008);
-  const brow = plate(form, 0.017, poly('z', [[-0.14, 0.194], [0.14, 0.194], [0.112, 0.238], [0.045, 0.25], [-0.045, 0.25], [-0.112, 0.238]], 0.0, 0.3));
-  const crest = plate(form, 0.012, rbox(0, 0.3, -0.07, 0.026, 0.13, 0.17, 0.01));
-  const cheeks = plate(form, 0.01, inter(0.004, poly('x', [[0.0, 0.132], [0.078, 0.128], [0.15, 0.1], [0.15, 0.03], [0.05, 0.012], [-0.03, 0.05]], -0.3, 0.3), (x) => 0.044 - abs(x)));
-  const nape = plate(form, 0.011, poly('x', [[-0.3, 0.2], [-0.095, 0.2], [-0.075, 0.09], [-0.09, 0.03], [-0.3, 0.03]], -0.3, 0.3));
-  let armor = union(shell, brow, crest, cheeks, nape);
-  armor = groove(armor, (x, y, z) => abs(z + 0.045) - 0.0032, 0.007);
-  for (const y of [0.048, 0.066, 0.084]) armor = groove(armor, rbox(0, y, 0.13, 0.03, 0.0048, 0.05, 0.003), 0.014);
+  const neck = blend(0.03, capsule(0, -0.04, -0.014, 0, 0.09, -0.012, 0.07, 0.064), ellipsoid(0, 0.006, -0.006, 0.088, 0.034, 0.09));
+  const cover = poly('x', [[0.3, 0.42], [0.3, 0.214], [0.078, 0.21], [0.05, 0.19], [0.036, 0.142], [-0.05, 0.132], [-0.084, 0.088], [-0.3, 0.064], [-0.3, 0.42]], -0.3, 0.3);
+  const shell = cut(inter(0.006, crown, cover), grow(crown, -0.014), 0.004);
+  // Brow: a thick band the shield slides up behind, drawn out into a short peak
+  const brow = inter(0.005, (x, y, z) => crown(x, y, z) - lerp(0.009, 0.0245, smooth(0, 0.075, z)), poly('x', [[0.3, 0.2185], [0.3, 0.233], [0.09, 0.247], [0.03, 0.243], [-0.02, 0.228], [-0.02, 0.214], [0.04, 0.212]], -0.3, 0.3), (x, y, z) => -crown(x, y, z) - 0.014);
+  const top = plate(crown, 0.0048, inter(0.006, poly('y', [[-0.034, -0.17], [0.034, -0.17], [0.05, -0.05], [0.036, 0.085], [-0.036, 0.085], [-0.05, -0.05]], 0.2, 0.4), half(0, -1, 0, -0.21)), 0.004);
+  const nape = plate(crown, 0.009, inter(0.005, half(0, 0, 1, -0.062), half(0, 1, 0, 0.176), half(0, -1, 0, -0.074)), 0.007);
+  const side = plate(crown, 0.007, poly('x', [[0.012, 0.222], [-0.062, 0.212], [-0.074, 0.17], [-0.05, 0.146], [0.03, 0.152], [0.034, 0.2]], -0.3, 0.3), 0.006);
+  let armor = union(shell, brow, top, nape, side);
+  armor = groove(armor, (x, y, z) => max(abs(z + 0.034 - 0.1 * (y - 0.2)) - 0.0032, 0.236 - y), 0.005);
+  armor = groove(armor, (x, y, z) => max(abs(y - 0.128) - 0.0034, z + 0.07), 0.005);
+  for (const y of [0.186, 0.2]) armor = groove(armor, mirror(rbox(0.13, y, -0.044, 0.03, 0.0028, 0.013, 0.002)), 0.008); // slots behind the ear
+  const cap = mirror(cyl(0.132, ...EAR, 0.148, ...EAR, 0.0285, 0.005)), band = cut(cyl(0.137, ...EAR, 0.1415, ...EAR, 0.0325, 0.002), cyl(0.117, ...EAR, 0.1615, ...EAR, 0.0285, 0.001), 0.001);
   const dark = union(
-    mirror(cyl(0.1, 0.152, -0.02, 0.143, 0.152, -0.02, 0.037, 0.005)),
-    mirror(cyl(0.05, 0.05, 0.095, 0.083, 0.036, 0.135, 0.019, 0.004)),
-    capsule(0, 0.0, -0.012, 0, 0.09, -0.01, 0.079),
-    cyl(0.128, 0.152, -0.03, 0.134, 0.31, -0.06, 0.0042, 0.002),
-    rbox(-0.128, 0.232, 0.03, 0.017, 0.016, 0.036, 0.006),
+    groove(at(rbox(0, 0, 0, 0.02, 0.019, 0.008, 0.003), [0, 0.262, 0.1], [-0.72, 0, 0]), at(rbox(0, 0, 0.008, 0.0085, 0.011, 0.004, 0.001), [0, 0.262, 0.1], [-0.72, 0, 0]), 0.004), // mount on the front
+    mirror(cyl(0.09, ...EAR, 0.139, ...EAR, 0.036, 0.007)),
+    mirror(at(rbox(0, 0, 0, 0.0055, 0.012, 0.026, 0.004), [0.134, 0.163, 0.018], [-0.1, 0.05, 0])), // the arm that carries the shield
+    rbox(0.1, 0.228, -0.012, 0.012, 0.0095, 0.034, 0.004), // a small camera
+    at(rbox(0, 0.012, 0, 0.024, 0.016, 0.0085, 0.004), [0, 0.128, -0.168], [0.28, 0, 0]),
+    cyl(-0.112, 0.172, -0.072, -0.12, 0.262, -0.092, 0.0036, 0.0015), cyl(-0.11, 0.15, -0.066, -0.112, 0.178, -0.073, 0.0062, 0.002),
   );
   return {
-    armor: groove(armor, mirror(cyl(0.12, 0.152, -0.02, 0.16, 0.152, -0.02, 0.041, 0.002)), 0.02),
-    dark: groove(dark, mirror(cyl(0.139, 0.152, -0.02, 0.16, 0.152, -0.02, 0.022, 0.002)), 0.006),
-    visor: inter(0.004, grow(form, -0.007), grow(slot, 0.006)),
-    glow: cyl(-0.128, 0.232, 0.06, -0.128, 0.232, 0.069, 0.0105, 0.002),
-    accent: plate(form, 0.0145, rbox(0, 0.32, -0.07, 0.011, 0.13, 0.145, 0.004), 0.003),
+    armor: union(armor, groove(cap, mirror(rbox(0.148, ...EAR, 0.006, 0.0028, 0.018, 0.001)), 0.004)),
+    dark,
+    suit: folds(blend(0.025, face, neck), 0.005, (y) => 0.15 + 0.85 * smooth(0.075, 0.02, y), 31),
+    glow: cyl(0.1, 0.229, 0.018, 0.1, 0.229, 0.025, 0.0068, 0.0015),
+    strap: union(plate(face, 0.0075, poly('x', [[-0.02, 0.15], [0.002, 0.15], [0.06, 0.074], [0.044, 0.058]], -0.3, 0.3), 0.004), plate(face, 0.0085, poly('x', [[0.03, 0.074], [0.2, 0.074], [0.2, 0.05], [0.03, 0.05]], -0.3, 0.3), 0.005)),
+    accent: union(plate(crown, 0.0088, inter(0.001, rbox(0.092, 0.2, -0.02, 0.06, 0.1, 0.0065, 0.001), half(0, -1, 0, -0.232)), 0.001), mirror(band)),
   };
+}
+/** The shield: thin, so it is a part of its own, sculpted finer. It ends short of the chin, higher toward the ears, in a narrow metal binding. */
+function shield() {
+  const form = ellipsoid(0, 0.142, -0.004, 0.131, 0.215, 0.1535), T = 0.0055;
+  const pane = (x, y, z) => max((0.076 + 0.072 * smooth(0.138, 0.01, z) ** 1.25 - y) * 0.9, (y - 0.224 + 0.03 * smooth(0.09, 0, z)) * 0.95, 0.004 - z);
+  const hem = inter(0.002, cut(grow(form, 0.0016), grow(form, -T - 0.0016), 0.001), pane, (x, y, z) => -pane(x, y, z) - 0.0042);
+  return { visor: inter(0.002, cut(form, grow(form, -T), 0.001), pane), dark: union(hem, mirror(cyl(0.1, 0.17, 0.022, 0.137, 0.17, 0.022, 0.0075, 0.002))) };
 }
 
 // ── Torso ─────────────────────────────────────────────────────────────────
@@ -253,7 +268,8 @@ const J = { hips: [0, 1.0, 0], chest: [0, 1.25, 0], head: [0, 1.65, 0], shoulder
 export const DIM = { chestUp: 0.25, headUp: 0.4, shoulder: [0.262, 0.31, 0], hip: [0.105, -0.02, 0], thigh: 0.46, shin: 0.42, upperArm: 0.31, forearm: 0.28, ankle: 0.1 };
 
 export const PARTS = [
-  { bone: 'head', rest: J.head, fn: head, cell: 0.0042, bounds: [[-0.17, -0.1, -0.2], [0.17, 0.35, 0.2]] },
+  { bone: 'head', rest: J.head, fn: head, cell: 0.004, bounds: [[-0.18, -0.13, -0.21], [0.18, 0.35, 0.2]] },
+  { bone: 'head', rest: J.head, fn: shield, cell: 0.0022, bounds: [[-0.15, 0.05, -0.02], [0.15, 0.245, 0.175]] },
   { bone: 'chest', rest: J.chest, fn: build(chest, ribs(1.16, 1.07), ribs(1.14, 1.09)), cell: 0.0055, bounds: [[-0.35, -0.12, -0.335], [0.35, 0.56, 0.25]] },
   { bone: 'spine', rest: [0, 1.1, 0], fn: build(abdomen, () => 1.18, () => 1.16), cell: 0.0055, bounds: [[-0.24, -0.2, -0.19], [0.24, 0.3, 0.19]] },
   { bone: 'hips', rest: J.hips, fn: build(hips, () => 1.05, () => 1.08), cell: 0.0055, bounds: [[-0.275, -0.19, -0.22], [0.275, 0.17, 0.22]] },

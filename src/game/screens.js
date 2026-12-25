@@ -1,17 +1,17 @@
 // What is on screen when nobody is being played: the first screen, what is to be done, the pause, and how it went. One list of things to pick on each, for the mouse, the keys and a controller alike.
-import { TWISTS, roll, today } from './plan.js';
+import { TWISTS, roll } from './plan.js';
 import { ARMOR, GIFTS, VISOR } from './records.js';
 import { createOpener } from './opener.js';
 
 const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k in n) n[k] = v; else n.setAttribute(k, v); n.append(...kids.filter((k) => k !== null && k !== undefined && k !== false)); return n; };
 const count = (n) => Math.round(n).toLocaleString('en-US'), clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const KEYS = [['Mouse', 'Aim, fire'], ['Right button', 'Steady aim, or the scope'], ['Arrows or WASD', 'Move'], ['Shift', 'Run'], ['Space', 'Jump, climb'], ['E', 'Hit with your gun'], ['G', 'Grenade'], ['Q', 'Change guns, or pick one up'], ['1 to 3', 'Pick a gun'], ['V', 'First or third person'], ['M', 'Sound'], ['Esc', 'Pause']];
-const STICKS = [['Right stick', 'Aim'], ['R2', 'Fire'], ['Click right stick', 'Steady aim, or the scope'], ['Left stick', 'Move'], ['Y', 'Run. Or click the left stick'], ['B', 'Jump, climb'], ['A', 'Hit with your gun'], ['L2', 'Grenade'], ['L1 and R1', 'Change guns, or pick one up'], ['D-pad', 'Pick a gun'], ['Start', 'Pause']];
+const KEYS = [['Mouse', 'Aim, fire'], ['Right button', 'Steady aim, or the scope'], ['Arrows or WASD', 'Move'], ['Shift', 'Run'], ['Space', 'Jump, climb'], ['E', 'Hit with your gun'], ['G', 'Grenade'], ['Q', 'Change guns, pick one up, or man a big one'], ['1 to 3', 'Pick a gun'], ['V', 'First or third person'], ['M', 'Sound'], ['Esc', 'Pause']];
+const STICKS = [['Right stick', 'Aim'], ['R2', 'Fire'], ['Click right stick', 'Steady aim, or the scope'], ['Left stick', 'Move'], ['Y', 'Run. Or click the left stick'], ['B', 'Jump, climb'], ['A', 'Hit with your gun'], ['L2', 'Grenade'], ['L1 and R1', 'Change guns, pick one up, or man a big one'], ['D-pad', 'Pick a gun'], ['Start', 'Pause']];
 
 /** on: { play(order), start(), resume(), home(), again(same), look() }. games: the maps there are. */
 export function createScreens({ box, games, records, sound, on }) {
   const back = [0, 1].map(() => el('div', { className: 'backdrop' })), shade = el('div', { className: 'shade' }), page = el('div', { className: 'page' }); box.append(...back, shade, page);
-  let now = 'home', sticks = false, front = 0, shown = '', leave = null, rampant = games[0].id, bar = null, go = null, at = null, opener = null;
+  let now = 'home', sticks = false, front = 0, shown = '', leave = null, bar = null, go = null, at = null, opener = null;
   const picture = (id) => `${import.meta.env?.BASE_URL ?? '/'}maps/${id}.jpg`; for (const g of games) new Image().src = picture(g.id);
   /** The picture behind it all, one fading into the next. */
   function scenery(id) { if (id === shown) return; shown = id; front ^= 1; back[front].style.backgroundImage = `url(${picture(id)})`; back[front].classList.add('on'); back[front ^ 1].classList.remove('on'); }
@@ -41,22 +41,18 @@ export function createScreens({ box, games, records, sound, on }) {
     open() { show('open', 'open'); scenery('ridge'); opener = createOpener(box, () => { api.home(); page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 800, easing: 'ease-out' }); }); if (!opener) api.home(); },
     // ── The first screen ──────────────────────────────────────────────────
     home() {
-      at = null; leave = null; const day = today(games), { all } = records, open = records.dares >= GIFTS[0].at, about = el('div', { className: 'about' });
-      const tell = (map, extra) => { scenery(map.id); const best = all.best[map.id]; about.replaceChildren(el('p', { className: 'lead', textContent: extra ?? map.about }), ...(extra ? [] : [el('p', { className: 'best', textContent: best ? `Best ${count(best.score)}, in ${clock(best.time)}` : 'Not done yet' }), dares(map)])); };
-      const rows = games.map((map) => { const b = item(map.name, () => begin({ map: map.id, kind: 'goal' }), { note: all.best[map.id] ? count(all.best[map.id].score) : '', className: 'map' }); b.tell = () => tell(map); return b; });
-      const place = games.find((g) => g.id === day.map), dayRow = item('Today’s run', () => begin({ map: day.map, kind: 'goal', seed: day.seed, twist: day.twist, daily: day.day }), { note: all.daily?.day === day.day ? count(all.daily.score) : place.name });
-      dayRow.tell = () => tell(place, `${place.name}, ${TWISTS[day.twist].name.toLowerCase()}. The same layout for everybody, all day.`);
-      const wreck = () => games.find((g) => g.id === rampant), rampRow = item('Rampage', () => begin({ map: rampant, kind: 'rampage' }), { note: open ? wreck().name : 'Do a dare to open it', off: !open, step: open ? (n) => { const i = games.findIndex((g) => g.id === rampant); rampant = games[(i + n + games.length) % games.length].id; rampRow.say(wreck().name); rampRow.tell(); } : null });
-      rampRow.tell = () => { const was = all.rampage[rampant]; tell(wreck(), `A launcher, all the grenades you like, and 90 seconds to wreck it.${was ? ` Best ${count(was.score)}.` : ''}`); };
-      show('home', 'home', el('div', { className: 'column' }, el('h1', { textContent: 'Kontakt' }), el('nav', { ariaLabel: 'Maps' }, ...rows), el('nav', { ariaLabel: 'More', className: 'small' }, dayRow, rampRow), el('nav', { ariaLabel: 'Kit', className: 'small kit' }, ...kit())), about); at = null;
+      at = null; leave = null; const { all } = records, about = el('div', { className: 'about' });
+      const tell = (map) => { scenery(map.id); const best = all.best[map.id]; about.replaceChildren(el('p', { className: 'lead', textContent: map.about }), el('p', { className: 'best', textContent: best ? `Best ${count(best.score)}, in ${clock(best.time)}` : 'Not done yet' }), dares(map)); };
+      const rows = games.map((map) => { const b = item(map.name, () => begin({ map: map.id }), { note: map.sort, className: 'map' }); b.tell = () => tell(map); return b; });
+      show('home', 'home', el('div', { className: 'column' }, el('h1', { textContent: 'Kontakt' }), el('nav', { ariaLabel: 'Maps' }, ...rows), el('nav', { ariaLabel: 'Kit', className: 'small kit' }, ...kit())), about); at = null;
       const last = rows[Math.max(0, games.findIndex((g) => g.id === all.last))]; focus(last);
     },
     // ── What is to be done, while it is got ready ─────────────────────────
     brief({ place, plan, order }) {
-      if (now !== 'brief' || !plan) scenery(place.id); leave = on.home; at = () => api.brief({ place, plan, order }); const was = go && now === 'brief' ? go.disabled : true, wild = order.kind === 'rampage', odd = plan?.twist && TWISTS[plan.twist];
+      if (now !== 'brief' || !plan) scenery(place.id); leave = on.home; at = () => api.brief({ place, plan, order }); const was = go && now === 'brief' ? go.disabled : true, odd = plan?.twist && TWISTS[plan.twist];
       go = item('Loading', () => on.start(), { off: true, className: 'main' }); bar = el('div', { className: 'load' }, el('i'));
-      show('brief', 'brief', el('div', { className: 'column' }, el('h1', { textContent: place.name }), el('p', { className: 'lead', textContent: wild ? `Ninety seconds. Wreck everything.` : place.brief }),
-        el('dl', {}, ...(plan ? [...(odd ? [['This time', `${odd.name}. ${odd.about}`]] : []), ['You come from', plan.start.from], ['Layout', `No. ${plan.seed}`]] : []).flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })])), wild ? null : dares(place), el('nav', {}, go, plan && !order.daily ? item('Another layout', () => on.again(false), { className: 'other', off: true }) : null, item('Back', on.home)), bar), el('div', { className: 'keys' }, keys())); if (!was) api.ready();
+      show('brief', 'brief', el('div', { className: 'column' }, el('h1', { textContent: place.name }), el('p', { className: 'lead', textContent: place.brief }),
+        el('dl', {}, ...(plan ? [...(odd ? [['This time', `${odd.name}. ${odd.about}`]] : []), ['You come from', plan.start.from], ['Layout', `No. ${plan.seed}`]] : []).flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })])), dares(place), el('nav', {}, go, plan ? item('Another layout', () => on.again(false), { className: 'other', off: true }) : null, item('Back', on.home)), bar), el('div', { className: 'keys' }, keys())); if (!was) api.ready();
     },
     progress(k) { if (bar) bar.firstChild.style.transform = `scaleX(${k})`; },
     ready() { if (now !== 'brief') return; go.disabled = false; go.querySelector('.name').textContent = 'Start'; const other = page.querySelector('.other'); if (other) other.disabled = false; bar.classList.add('done'); box.classList.add('live'); focus(go); },
@@ -66,14 +62,14 @@ export function createScreens({ box, games, records, sound, on }) {
     },
     // ── How it went ───────────────────────────────────────────────────────
     over({ place, order, why, sum, news }) {
-      leave = on.home; at = null; const wild = order.kind === 'rampage', rows = [...(sum.clock ? [['Time', sum.clock]] : []), ['Raiders down', `${sum.down}`], ...(wild ? [] : [['Shots', `${sum.shots}`]])], best = (wild ? records.all.rampage : records.all.best)[order.map];
+      leave = on.home; at = null; const rows = [['Time', sum.clock], ['Raiders down', `${sum.down}`], ['Shots', `${sum.shots}`]], best = records.all.best[order.map];
       show('over', `over ${sum.won ? 'won' : 'lost'}`, el('div', { className: 'column' }, el('h1', { textContent: why }), el('p', { className: 'score' }, el('b', { textContent: count(sum.score) }), el('span', { textContent: news.best ? 'Your best yet' : best ? `Best ${count(best.score)}` : '' })),
         el('dl', {}, ...rows.flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })]), el('dt', { textContent: 'Damage' }), el('dd', { textContent: sum.damage })), ...news.gifts.map((g) => el('p', { className: 'gift', textContent: `Opened: ${g.name}` })),
         el('nav', {}, item('Again', () => on.again(false), { className: 'main', note: 'new layout' }), item('Same layout', () => on.again(true), { note: `No. ${order.seed}` }), item('Pick a map', on.home))),
-      el('div', { className: 'tally' }, ...(sum.style.length ? [el('h2', { textContent: 'Style' }), el('ul', {}, ...sum.style.slice(0, 7).map(([name, n, worth]) => el('li', {}, el('span', { textContent: n > 1 ? `${name}, ${n} times` : name }), el('b', { textContent: `+${count(worth)}` }))))] : []), wild ? null : el('h2', { textContent: 'Dares' }), wild ? null : dares(place, news.dares))); focus(items()[0]);
+      el('div', { className: 'tally' }, ...(sum.style.length ? [el('h2', { textContent: 'Style' }), el('ul', {}, ...sum.style.slice(0, 7).map(([name, n, worth]) => el('li', {}, el('span', { textContent: n > 1 ? `${name}, ${n} times` : name }), el('b', { textContent: `+${count(worth)}` }))))] : []), el('h2', { textContent: 'Dares' }), dares(place, news.dares))); focus(items()[0]);
     },
   };
-  function begin(order) { records.set('last', order.map); on.play({ seed: roll(), twist: null, daily: null, ...order }); }
+  function begin(order) { records.set('last', order.map); on.play({ seed: roll(), twist: null, ...order }); }
   const dares = (map, fresh = []) => el('ul', { className: 'dares' }, ...map.dares.map(([text, id]) => el('li', { className: `${records.has(map.id, id) ? 'done' : ''} ${fresh.includes(id) ? 'fresh' : ''}`, textContent: text })));
   const keys = () => el('dl', {}, ...(sticks ? STICKS : KEYS).flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })]));
   const volume = () => { const b = item('Sound', null, { note: `${Math.round(sound.volume * 100)}`, step: (n) => { sound.volume = Math.round(Math.min(1, Math.max(0, sound.volume + n * 0.1)) * 10) / 10; records.set('volume', sound.volume); b.say(`${Math.round(sound.volume * 100)}`); sound.play('pistol', null, { vol: 0.4 }); } }); return b; };

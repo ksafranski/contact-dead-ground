@@ -13,7 +13,7 @@ const offRiver = (x, z) => { let d = Infinity; for (let i = 1; i < RIVER.length;
 const BRIDGE = { x: 0.5, from: -6.4, spans: 5, long: 2.44, wide: 3.15 };
 
 export const crossing = makePlace({
-  id: 'crossing', name: 'Hold the Crossing', goal: 'waves', mast: null,
+  id: 'crossing', name: 'Hold the Crossing', sort: 'Defence', goal: 'waves', mast: null,
   about: 'Keep the bridge and the mill through five waves.', brief: 'They want the crossing. Hold the mill and the bridge while they come over the river, five times. Walls that go stay gone.',
   dares: [['Bring down the bridge', 'tower'], ['Hit three of them with your gun', 'butts'], ['Never lose any health', 'unhurt']], landmark: { name: 'bridge', x: BRIDGE.x, z: -12.5, r: 6.4, above: 0.05 },
   mid: w(0, -8), cells: 104, plan: 34, water: true,
@@ -68,7 +68,7 @@ export const crossing = makePlace({
     for (const [a, b] of [[[-23.4, -4.6], [-23.8, -2.4]], [[25.2, -7.4], [25.9, -5.2]]]) { const p = [a, b].map(([x, z]) => put({ at: [x, ground(x, z) + 0.42, z], half: [0.62, 0.06, 0.06], pitch: Math.PI / 2 + jit(0.12), round: true })), m = (h) => [a, b].map(([x, z]) => [x, ground(x, z) + h + jit(0.1), z]); beam(put, ...m(0.85), 0.045, 0.045, { round: true, on: p, rough: 0.05 }); beam(put, ...m(0.45), 0.045, 0.045, { round: true, on: p, rough: 0.05 }); }
   },
 
-  /** For the workshop and for Rampage: where they may be standing about. */
+  /** For the workshop: where they may be standing about. */
   spots: [{ beat: [[-3.5, -22.6], [5, -23]], hold: 12 }, { beat: [[-14, -21], [-8, -23]], hold: 14 }, { beat: [[14, -22.5], [9, -25]], hold: 14 }, { beat: [[2.2, -29], [-3, -31]], hold: 16 }, { beat: [[-20, -21], [-24, -24]], hold: 13 }, { beat: [[22, -22], [27, -26]], hold: 13 }, { beat: [[6, -36], [-3, -38]], hold: 17 }, { beat: [[-12, -32], [-18, -30]], hold: 15 }],
   count: [6, 8], perch: { beat: [[-4.5, -40], [-6, -40.5]], hold: 40 },
   lots: [[[-2.6, -19.8, 1], [-3.2, -19.7, 3]], [[4.3, -19.5, 0.4], [4.95, -19.5, 2]], [[-4.6, -2.4, 2], [-4.65, -1.75, 0.5]], [[-17.6, -4.4, 1.2], [-18.2, -4.1, 4]], [[19.4, -7.4, 0.3], [19.9, -7, 2.4]], [[6.2, 1.4, 1.1]], [[9.2, -22.4, 0.7, { lying: true }], [10, -22.5, 2]], [[-12.4, -20.4, 2.6], [-12.9, -20, 0.2]], [[-24.6, -16.9, 1.4]], [[26.8, -20.2, 0.9], [26.3, -20.6, 3]], [[0.4, -26.8, 2.2]]], drumLots: [5, 7],

@@ -11,9 +11,8 @@ export function makeGround({ hills = 1, dirt = 0.5 }, place) {
   const { site, land } = place, [ax, az, bx, bz, cx, cz] = land.shift;
   const trackX = (z) => 0.9 + Math.sin(z * 0.085 + 0.4) * 3.4 - Math.sin(0.4) * 3.4 + Math.sin(z * 0.21) * 0.8;
   const track = (x, z) => (land.track ? 1 - smooth(0.5, 1.75, Math.abs(x - trackX(z)) + (fbm2(x * 0.8, z * 0.8, 3) - 0.5) * 1.8) : 0);
-  // The paths, and the level shelf the buildings stand on
-  const trail = (x, z) => { const d = place.offPath(x, z); return d > 4 ? 0 : 1 - smooth(0.4, 1.5, d + (fbm2(x * 0.8, z * 0.8, 3) - 0.5) * 1.8); };
-  const shelf = (x, z) => 1 - smooth(site.level, site.fade, Math.hypot(x - site.x, z - site.z));
+  // The paths, and the level shelves the buildings stand on
+  const road = place.road, trail = (x, z) => { const d = road?.off(x, z)?.d < 4.5 ? 9 : place.offPath(x, z); return d > 4 ? 0 : 1 - smooth(0.4, 1.5, d + (fbm2(x * 0.8, z * 0.8, 3) - 0.5) * 1.8); };
   const wild = (x, z) => {
     const r = Math.hypot(x, z), open = smooth(...land.open, r);
     let h = (fbm2(x * 0.0135 + ax, z * 0.0135 + az, 4) - 0.44) * land.rolling * hills * open;
@@ -22,32 +21,43 @@ export function makeGround({ hills = 1, dirt = 0.5 }, place) {
     h += (fbm2(x * 0.7, z * 0.7, 3) - 0.5) * 0.2 + (noise2(x * 3.1, z * 3.1) - 0.5) * 0.025;
     if (land.shape) h = land.shape(h, x, z); return h - Math.max(track(x, z), trail(x, z)) * 0.1;
   };
-  const level = wild(site.x, site.z), raw = (x, z) => { const h = wild(x, z), k = shelf(x, z); return k ? lerp(h, level + (h - level) * 0.03, k) : h; };
+  const shelves = [{ ...site, at: [site.x, site.z] }, ...place.grounds].map(({ at: [x, z], level, fade }) => ({ x, z, level, fade, h: wild(x, z) }));
+  const shelved = (x, z) => { let h = wild(x, z); for (const s of shelves) { const d = Math.hypot(x - s.x, z - s.z); if (d < s.fade) h = lerp(h, s.h + (h - s.h) * 0.03, 1 - smooth(s.level, s.fade, d)); } return h; };
+  // A road is as good as level from side to side, whatever the hill does, with a rut for each wheel. It climbs evenly, however rough the ground was
+  const rise = road?.line.map(({ x, z }) => shelved(x, z)).map((_, i, all) => { let sum = 0, n = 0; for (let k = Math.max(0, i - 9); k <= Math.min(all.length - 1, i + 9); k++) { const w = 10 - Math.abs(k - i); sum += all[k] * w; n += w; } return sum / n; });
+  const rutted = (x, z, d) => { const w = d + (fbm2(x * 0.5, z * 0.5, 2) - 0.5) * 0.7; return 1 - smooth(0.2, 0.62, Math.abs(w - 0.86)); };
+  const eased = (x, z) => { const h = shelved(x, z), r = road?.off(x, z); if (!r || r.d > 7) return h; const i = Math.min(rise.length - 2, Math.floor(r.k)), y = lerp(rise[i], rise[i + 1], r.k - i); return lerp(h, y + (h - y) * 0.08, 1 - smooth(1.9, 7, r.d)) - 0.075 * rutted(x, z, r.d); };
+  // Heavy weapons stand on a level place of their own, trodden bare
+  const pits = (place.heavy ?? []).map(({ at: [x, z] }) => ({ x, z, h: eased(x, z) })), raw = (x, z) => { let h = eased(x, z); for (const p of pits) { const d = Math.hypot(x - p.x, z - p.z); if (d < 9) h = lerp(h, p.h + (h - p.h) * 0.05, 1 - smooth(3.6, 9, d)); } return h; };
   const zero = raw(0, 0), natural = (x, z) => raw(x, z) - zero, course = createCourse(natural, place);
   return {
-    course, mid: place.mid, groundAt: (x, z) => course.carve(x, z, natural(x, z)),
+    course, mid: place.mid, grain: place.grain, groundAt: (x, z) => course.carve(x, z, natural(x, z)),
     dirtAt: (x, z) => {
       const patches = smooth(0.72 - dirt * 0.26, 0.8 - dirt * 0.26, fbm2(x * 0.11 + 31, z * 0.11 + 5, 4) - 0.07 * smooth(25, 80, Math.hypot(x, z)));
       const worn = (1 - smooth(...site.worn, Math.hypot(x - site.x, z - site.z) + (fbm2(x * 0.35, z * 0.35, 3) - 0.5) * 7)) * 0.9;
-      return clamp(Math.max(Math.max(track(x, z), trail(x, z)) * smooth(0, 0.15, dirt), patches, worn));
+      let dug = 0; for (const p of pits) { const d = Math.hypot(x - p.x, z - p.z); if (d < 6) dug = Math.max(dug, 1 - smooth(2.6, 4.6, d + (fbm2(x * 0.7, z * 0.7, 3) - 0.5) * 2.4)); }
+      let way = 0; const r = road?.off(x, z); if (r && r.d < 3) { const edge = r.d + (fbm2(x * 0.9, z * 0.9, 3) - 0.5) * 1.5; way = Math.max(0.94 * rutted(x, z, r.d), (0.34 + 0.75 * smooth(0.42, 0.62, fbm2(x * 0.24 + 7, z * 0.24, 3))) * (1 - smooth(1.2, 1.9, edge))); }
+      return clamp(Math.max(Math.max(track(x, z), trail(x, z), way) * smooth(0, 0.15, dirt), patches, worn, dug * 0.95));
     },
   };
 }
 
-// Even cells over the part that is played on, growing toward the hills
-const CELL = 0.365, DENSE = 170, OUT = 54, GROW = 1.068, HALF = DENSE + OUT, S = HALF * 2 + 1, NEAR = DENSE * CELL, TILE = 32, STEPS = [1, 2, 4, 8];
-const at = (k) => { const a = Math.abs(k) - DENSE; return a <= 0 ? k * CELL : Math.sign(k) * (NEAR + (CELL * GROW * (GROW ** a - 1)) / (GROW - 1)); };
-const AT = Float64Array.from({ length: S }, (_, i) => at(i - HALF));
-/** Which cell a coordinate (from the middle) falls in, and how far across it. */
-function cell(v) {
-  const a = Math.abs(v); let i = Math.floor(a <= NEAR ? v / CELL + HALF : HALF + Math.sign(v) * (DENSE + Math.log(1 + ((a - NEAR) * (GROW - 1)) / (CELL * GROW)) / Math.log(GROW)));
-  i = clamp(i, 0, S - 2); while (i > 0 && AT[i] > v) i--; while (i < S - 2 && AT[i + 1] < v) i++;
-  return [i, clamp((v - AT[i]) / (AT[i + 1] - AT[i]))];
+const OUT = 54, GROW = 1.068, TILE = 32, STEPS = [1, 2, 4, 8];
+/** Even cells over the part that is played on, growing toward the hills. cell: how big, m. dense: how many of them to every side of the middle; with OUT it has to come to a whole number of half TILEs. */
+function gridOf({ cell: CELL = 0.365, dense: DENSE = 170 } = {}) {
+  const HALF = DENSE + OUT, S = HALF * 2 + 1, NEAR = DENSE * CELL, at = (k) => { const a = Math.abs(k) - DENSE; return a <= 0 ? k * CELL : Math.sign(k) * (NEAR + (CELL * GROW * (GROW ** a - 1)) / (GROW - 1)); }, AT = Float64Array.from({ length: S }, (_, i) => at(i - HALF));
+  /** Which cell a coordinate (from the middle) falls in, and how far across it. */
+  function cell(v) {
+    const a = Math.abs(v); let i = Math.floor(a <= NEAR ? v / CELL + HALF : HALF + Math.sign(v) * (DENSE + Math.log(1 + ((a - NEAR) * (GROW - 1)) / (CELL * GROW)) / Math.log(GROW)));
+    i = clamp(i, 0, S - 2); while (i > 0 && AT[i] > v) i--; while (i < S - 2 && AT[i + 1] < v) i++;
+    return [i, clamp((v - AT[i]) / (AT[i + 1] - AT[i]))];
+  }
+  return { CELL, S, AT, cell };
 }
 
 /** trees: [{ x, z, s }], for the litter under them. Returns { mesh, surfaceAt, chart, craters }. */
-export function buildTerrain({ groundAt, dirtAt, course, mid: MID }, trees = []) {
-  const pos = new Float32Array(S * S * 3), nor = new Float32Array(S * S * 3), mix = new Float32Array(S * S * 4);
+export function buildTerrain({ groundAt, dirtAt, course, mid: MID, grain }, trees = []) {
+  const { CELL, S, AT, cell } = gridOf(grain), pos = new Float32Array(S * S * 3), nor = new Float32Array(S * S * 3), mix = new Float32Array(S * S * 4);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const k = i + j * S, x = MID[0] + AT[i], z = MID[1] + AT[j], h = groundAt(x, z); pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z;
     mix[k * 4] = dirtAt(x, z); mix[k * 4 + 1] = course.bedAt(x, z, h); mix[k * 4 + 3] = course.dampAt(x, z, h);
@@ -125,7 +135,7 @@ export function buildTerrain({ groundAt, dirtAt, course, mid: MID }, trees = [])
     const m = new THREE.Mesh(levels[0], mat); m.receiveShadow = m.castShadow = true; m.customDepthMaterial = sunk; m.renderOrder = 3; mesh.add(m); tiles.push({ m, levels, ball, whole: false, size: Math.max(AT[ti + TILE] - AT[ti], AT[tj + TILE] - AT[tj]) / TILE }); // drawn after everything standing on it, so ground that is covered costs nothing
   }
   /** What the hills cast their long shadows with. Let down a little where the cells are big (LOW of what they are bigger by), or with the sun low each one shades the next, in stripes. */
-  const LOW = 0.3, cast = shape(all), low = pos.slice(); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) low[(i + j * S) * 3 + 1] -= LOW * (Math.max(AT[Math.min(i + 1, S - 1)] - AT[Math.min(i, S - 2)], AT[Math.min(j + 1, S - 1)] - AT[Math.min(j, S - 2)]) - CELL);
+  const LOW = 0.6, cast = shape(all), low = pos.slice(); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) low[(i + j * S) * 3 + 1] -= LOW * (Math.max(AT[Math.min(i + 1, S - 1)] - AT[Math.min(i, S - 2)], AT[Math.min(j + 1, S - 1)] - AT[Math.min(j, S - 2)]) - CELL);
   cast.setAttribute('position', new THREE.BufferAttribute(low, 3)); const hills = new THREE.Mesh(cast, mat); hills.castShadow = true; hills.layers.set(1); hills.frustumCulled = false; hills.userData.fixed = true;
   const update = (eye) => { for (const { m, levels, ball, size, whole } of tiles) { const k = whole ? 0 : ((eye.distanceTo(ball.center) - ball.radius) * 0.022) / size; m.geometry = levels[k < 2 ? 0 : k < 4 ? 1 : k < 8 ? 2 : 3]; } };
 

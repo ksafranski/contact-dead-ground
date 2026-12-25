@@ -8,20 +8,31 @@ Quick fights in the browser. Run `npm run dev` and open http://localhost:5180.
 
 ## The game
 
-Three maps, each with one goal, three dares and a best score:
+Eight maps, from careful to loud, each with one goal, three dares and a best score:
 
-- **Take the Ridge**: clear the ruins, raise the flag, hold them when the rest come back.
-- **Hold the Crossing**: a mill and a broken bridge, five waves over the river.
-- **Lights Out**: a logging camp in the woods at dusk. Blow up three fuel dumps and get out. They only fight once they have seen or heard you.
+- **Long Shot** (skill): a sniper rifle, sixteen rounds and six officers across a glen, in tan uniforms and peaked caps with their own guards about them. Once the
+  alarm goes up they hide, look out now and then, and in the end run for it. No more than two may get away.
+- **Counter-Battery** (tactical): one old mortar against three raider howitzers over the valley. Fire, get clear of the answer, come back.
+- **Lights Out** (stealth): a logging camp in the woods at dusk. Blow up three fuel dumps and get out. They only fight once they have seen or heard you.
+- **Take the Ridge** (capture): clear the ruins, raise the flag, hold them when the rest come back.
+- **Hold the Crossing** (defence): a mill and a broken bridge, five waves over the river.
+- **The Hard Road** (advance): five raider posts along a road through a pine wood, over a ford, past a farm, across open moor and up into a pass. Three have a mortar.
+  Clear one, take what is there, and get on to the next: stay too long and more come up behind you.
+- **The Big Gun** (assault): storm the hill under fire from a howitzer, take it, and turn it on what is in the valley behind.
+- **Free Fire** (rampage): a rocket launcher, ammunition that never runs out, thirty-six raiders and a village to knock down.
 
 Every run is laid out afresh from a number: who is where and with what, where guns, ammunition and drums are, where you set out from, the time of
-day and one twist. "Same layout" plays that number again. Today's run is one everybody gets the same on a given day. Rampage is ninety seconds with
-a launcher to wreck as much as you can; the first dare you manage opens it. Further dares open armor paint and visors.
+day and one twist. "Same layout" plays that number again. Dares open armor paint and visors, whichever maps they are done on.
 
 - `src/maps/`: one file for each map: how the land lies, what is built on it, where things may be put, and how it is played. `range.js` is the practice
   field and names every part. To add a map, write another and list it in `index.js`; its picture for the front screen is `public/maps/<id>.jpg`.
+  `homes.js` builds ruined houses from a few numbers, for any map. `sort` is the word beside the name in the list, `heavy` says where mortars and howitzers stand, and `kit`, `rounds` and `endless` what you set out with.
+- A long map, like `hardroad.js`: `road` is the line of its road (`layRoad` in `place.js`; the land is leveled for it and gets ruts), `stops` the posts along it, each with its own men, boxes and guns,
+  and `grounds` the level places besides the first. `grain` is how fine the land is drawn, `cells` and `walk` how much of it raiders can find their way about on.
+  On Long Shot, `officers` says who stands where, with whom, how many come later, and how long they hide before they run (`skulk`).
 - `src/game/plan.js`: lays out a run from its number, and holds the twists. How many raiders and drums there can be is in the map's own file.
 - `src/game/run.js`: how each kind of goal goes, step by step. `score.js`: what earns style points.
+- `src/game/battery.js`: how the raiders work their howitzers: who they shell, how fast they find the range, and how long the whistle warns you (`WHISTLE`).
 - `src/game/records.js`: bests, dares and what they open (`GIFTS`), kept in this browser only.
 - `src/game/screens.js` and `game.css`: the front screen, briefing, pause and result.
 - `src/game/opener.js`: the opener, each time the page is loaded. КОНТАКТ turns into CONTACT a letter at a time, with DEAD GROUND under it, and then the
@@ -29,16 +40,36 @@ a launcher to wreck as much as you can; the first dare you manage opens it. Furt
   when each letter turns, and how long it all lasts, is at the top (`TURN`, `LAST`, `SUB`, `END`).
 - How soon raiders notice you in the woods is `keen` in `lights.js`: how far they see and hear, and how long before they give up.
 
+## Adding to the game
+
+Whatever you add, run `npm run check` afterwards. It takes about 12 seconds, needs no browser, and says in plain words what has been left out or stands in a
+wall, on a slope or in the water. To check only some of it, name it: `npm run check -- ridge guns`.
+
+**A map.** Copy the file in `src/maps/` that is most like it, give it a new `id`, and add it to `index.js`; its place in that list is its place in the menu.
+`range.js` explains every part. Its `goal` is one of those in `GOALS` in `src/game/run.js`: `flag` (clear, raise it, hold), `waves`, `dumps` (blow them up and get out),
+`marks` (the officers), `guns` (their howitzers), `gun` (take one and use it), `road` (post after post) or `rampage`. Each reads a few parts of its own from the file; the map that has that goal now shows which.
+It needs three `dares` (what earns them is `done.add('…')` in `run.js`) and a picture, 1600 × 900, in `public/maps/<id>.jpg`. Have a look round it at `/stage` first.
+
+**A gun.** Start with its line in `GUNS` in `src/assets/combat.js`, then run `npm run check -- guns`: it lists everything else the gun needs, table by table, and in which file.
+Its shape goes in `src/assets/weapons.js`. If raiders are to carry it, it also needs a line in `DRILL` in `src/assets/squad.js`.
+
+**A goal.** Another function in `GOALS` in `src/game/run.js`. It returns `update(dt)`, `task()` (what the display says and points to), `last()` (whether the one who
+has just fallen was the last) and `dispose()`; `finish(won, why)` ends the run. `rampage` is the shortest to start from.
+
+**A sound.** Put the files in `public/sounds/` as `name-1.mp3`, `name-2.mp3` and so on, and add a line to `SOUNDS` in `src/assets/sound.js`.
+
+**Is it still fast enough?** See Speed, below: about 12 ms a frame at the worst moment is the limit.
+
 ## Where things live
 - `src/kit/sdf.js`: sculpting kit (blend, cut, plate, groove). Used for the body and armor.
 - `src/kit/hardsurface.js`: beveled extrusions and lathed parts. Used for weapons.
 - `src/kit/materials.js`: weathered materials (paint chips, grime, dust, mud).
 - `src/kit/textures.js`: ground, rock, stone, bark and noise textures, painted by the graphics card at start-up. No image files.
-- `src/kit/light.js`: haze, cloud shade and the three shadow maps, for every material at once.
+- `src/kit/light.js`: haze, cloud shade and the shadow maps, for every material at once.
 - `src/kit/world.js`: what is solid: standing, bumping, climbing, bullets, falling stones and falling bodies all ask it.
 - `src/kit/contact.js`: where two tilted blocks touch. Loose stones lie on each other by this.
 - `src/assets/`: the models, and everything that moves and breaks. The game and the workshop both use them.
-- `src/assets/characters.js`: the rig all characters share. Their bodies are in `trooper.parts.js`, `mech.parts.js` and `raider.parts.js`.
+- `src/assets/characters.js`: the rig all characters share. Their bodies are in `trooper.parts.js`, `mech.parts.js`, `raider.parts.js` and `officer.parts.js`.
 - `src/assets/squad.js`: the enemy soldiers in the field. `tactics.js`: how they fight.
 - `src/assets/sound.js`: what is heard, and how loud. The recordings are in `public/sounds/`.
 - `src/assets/locomotion.js`: walk, run and jump. Arrow keys move, Shift runs, Space jumps, the mouse aims, a click fires, E hits with the gun and G throws a grenade. Top speed, acceleration, turn rate and jump strength per character are the `gait` values in `characters.js`.
@@ -50,7 +81,7 @@ a launcher to wreck as much as you can; the first dare you manage opens it. Furt
 ## Adding a model
 Write an asset object (shape described in `src/assets/index.js`) and add it to `ASSETS`.
 Its `params` become the sliders and color pickers. `npm run check` builds the character parts and
-weapons without a browser, and warns if a sculpt is clipped by its bounds.
+weapons without a browser, and warns if a sculpt is clipped by its bounds; it tries out the maps as well.
 
 ## Drawing weapons
 
@@ -66,7 +97,7 @@ The sniper rifle is worked by hand: after each shot he reaches for the bolt and 
 Standing over a gun he doesn't have, on the ground or by a fallen raider, he is offered it, and the button that changes weapon (L1, R1 or the top
 button; Q on the keyboard) takes it. The gun in his hand is dropped and the new one takes its place among the three. How near he has to be (`NEAR`) and
 how long before a gun he has just dropped is offered again (`AGAIN`) are at the top of `src/play/fight.js`.
-A sniper rifle lies near every start with a box of rounds beside it (`rifle` in each map's `starts`), except in Rampage.
+A sniper rifle lies near every start with a box of rounds beside it (`rifle` in each map's `starts`), on the maps that have one.
 `src/assets/loose.js` is how a gun falls and lies. Explosions throw them about. Return to start puts everything back.
 
 Rounds run out, but there is no reloading. Taking them needs no button: walking past a fallen raider, a dropped gun of a kind he already has or a box
@@ -107,8 +138,11 @@ The Trooper and Mech pages in the field are the play test: walk up the path from
 - A red grenade beside the sight points to one of theirs lying near enough to hurt you (`#frag`; `DANGER` in `hud.js` is how much further out it warns).
 - Everything on it is in one lettering, `public/fonts/visor.ttf`, made by `node scripts/font.mjs` from the strokes listed there. It has capitals,
   figures and common marks; small letters come out as capitals.
-- `src/play/helmet.js` and `rim.worker.js`: the inside of the helmet, drawn again for each window size. `FIT` is how much of the window the visor
-  takes up, `SEAL`, `SHELL` and `STEP` how the rim is built up, and `WORN` the scratches, nicks, chipped paint and dust.
+- `src/play/helmet.js` and `rim.worker.js`: the view out of the helmet, drawn again for each window size. `OPENING` is the edge of the helmet over and
+  beside the glass, `GLASS` the shield, which stops short of the bottom so there is clear air under it. `FIT` is how much of the window they take up,
+  `SEAL`, `SHELL` and `STEP` how the rim is built up, `HEM` the binding along the edge of the glass, `ARM` what it hangs from, and `WORN` the scratches,
+  nicks, chipped paint and dust. The display and the menus have to stay on the glass: `--edge` and `--foot` in `hud.css`, the padding of `.page` in `game.css`.
+- The same helmet from outside is `head` and `shield` at the top of `trooper.parts.js`.
 - Esc brings the workshop panels back; clicking the scene goes back to playing.
 
 ## Enemies
@@ -164,7 +198,7 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
   `hip` is how much wider a gun shoots without its sights up. A sniper's round goes through an arm into the body behind it.
   Barrels smoke after firing, more the longer it goes on (`barrels` and `cool`). The raiders' sniper gives himself away with a wink of his scope just before he fires
   (`WINK` in `src/game/run.js`).
-  The grenade thrown by hand is `HAND`: `speed` sets how far it goes (about 20 m at most, half what the launcher does), `fuse` when it goes off.
+  The grenade thrown by hand is `HAND`: it is thrown flat and hard, like a ball: `speed` sets how far it goes (about 40 m at most), `rise` how high it goes on the way, `fuse` when it goes off.
   It leaves no smoke, bounces and rolls. Its model is `frag.js`; the arm movements of both are `MOVES` in `characters.js`.
 - `src/assets/effects.js`: what it looks like. `muzzle`, `shot` (tracer and vapor), `wake` (grenade smoke), `strike` (one kind for each of stone,
   rock, wood, earth, water, armor and the man inside it: a pink mist, larger from further off so a hit can be told from a miss), `burst` (explosions),
@@ -188,7 +222,8 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
 - An explosion's heavier work (carving, digging, singeing the grass) is done a piece a frame, behind the flash (`soon` in `field.js`).
 - While a map loads, the game times a few frames flat out and picks how sharp the picture can be (`gauge` in `src/play/screen.js`). In play it only
   gets less sharp if frames really come late, and sharpens again by itself (`adapt`).
-- The worst fight should cost the graphics chip no more than about 12 ms a frame; on a MacBook Air M5 it is 8 to 10 ms now. Something new (a weapon,
+- Before and after a run the picture is drawn half as often, and after 40 seconds it holds still (`SLOWER` and `STILL` in `src/game/main.js`), so the computer is cool when the next fight starts.
+- The worst fight should cost the graphics chip no more than about 12 ms a frame; on a MacBook Air M5 it is 8 to 11 ms now, The Hard Road being the heaviest map. Something new (a weapon,
   a map) is best measured by switching it on and off by turns, since the chip changes its own speed.
 
 ## The land
@@ -206,10 +241,20 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
 Characters step up anything under 0.42 m (`STEP` in `src/kit/world.js`) and climb anything they can reach: walk up to it and jump. The hint
 "Jump to climb" shows when there is a hold. Jumping toward an edge grabs it. They can't walk through stone, trees or each other, and wading is slower.
 
+## Heavy weapons
+
+The rocket launcher is carried like any other gun (`rocket` in `GUNS`): one shot, then a slow reload, and what comes out of the back burns whoever stands there.
+The mortar and the howitzer stay where they are. Stand beside one and press the button that changes weapon to take it, and again (or jump) to leave.
+
+- Mortar: the movement keys or the left stick lay it, sideways to turn it and forward or back for the range; Shift is quicker. A ring on the ground shows where the bomb will come down, with how far off that is; it lights up when somebody is inside it.
+- Howitzer: it turns to where you look, as fast as its wheels can be cranked. If you take it with your back to where it points, the view swings round to it.
+- `src/assets/heavy.js`: how they look, turn, and what is left when one is hit. `shells.js`: what they fire. `HEAVY` in `combat.js`: speed, reach, spread, wait and force.
+- `src/play/crew.js`: stepping up, laying, firing, leaving. How fast they turn is `CRANK` and `PACE` at the top.
+
 ## Explosions
 
 Everything that blows up goes through `explode(point, { harm, radius, power })` in `src/assets/combat.js`. A grenade is power 1; a weapon in `GUNS`
-can have its own `power`, a barrel is 1.5, and a rocket would call the same thing. It hurts people, then breaks whatever is in reach (`blast` in `field.js`):
+can have its own `power`, a barrel is 1.5, a rocket 2, a mortar bomb 2.7 and a howitzer's shell 4.4. It hurts people, then breaks whatever is in reach (`blast` in `field.js`):
 
 - `rubble.js`: boulders. Up to knee height they go at once; bigger ones lose a piece each time until they fall to pieces (`tough`, in grenades).
   The pieces are solid, and can be stood on, hidden behind and blown about again. The newest 120 are kept.
@@ -253,8 +298,9 @@ To swap one, replace its file in `public/sounds/`, keeping the name. To add a ve
 The recordings were made with ElevenLabs, in the flows "Game sound effects", "Game sound effects, part 2" (horn, flag, tick) and "Raider voices", which have more takes of each.
 The `ru-` files are the raiders' lines, numbered by voice; `raider-cry` goes by voice too, and `CRIES` in `voices.js` says how many each has.
 The `rifle` shots were made for the assault rifle.
+The `rocket`, `shell`, `mortar`, `incoming`, `breech` and `crank` files, for the heavy weapons, are from "Game sound effects".
 The `pin` was made for the thrown grenade. `swing`, `punch`, `check`, `frag-knock`, `frag-soft`, `sniper`, `bolt` and `empty` were cut from recordings that were already there.
-The `stone-thud`, `stone-knock`, `stone-crumble`, `rubble` and `collapse` files were cut from its `stone-fall`, `stone-break` and `debris`, which are no longer played.
+The `stone-thud`, `stone-knock`, `stone-crumble`, `rubble` and `collapse` files were cut from its `stone-fall`, `stone-break` and `debris`. `stone-fall` and `debris` are kept for that, and never played.
 
 ## Picture
 

@@ -45,7 +45,7 @@ export function slim({ pos, nor, bake, index }, most, { bend = Infinity, tone = 
   const pinched = (u, v) => { const m = ++mark2 * 2; let both = 0; for (let c = head[u]; c >= 0; c = next[c]) { const t = (c / 3) | 0; if (!gone[t]) for (let k = 0; k < 3; k++) ring[idx[t * 3 + k]] = m; } for (let c = head[v]; c >= 0; c = next[c]) { const t = (c / 3) | 0; if (!gone[t]) for (let k = 0; k < 3; k++) { const w = idx[t * 3 + k]; if (w !== u && w !== v && ring[w] === m) { ring[w] = m + 1; both++; } } } return both > 2; };
   const limit = most * most, busy = new Uint8Array(n);
   for (let round = 0; round < 40; round++) {
-    const from = [], to = [], price = []; const met = new Set();
+    const from = [], to = [], price = [];
     for (let t = 0; t < T; t++) if (!gone[t]) for (let k = 0; k < 3; k++) {
       const a = idx[t * 3 + k], b = idx[t * 3 + ((k + 1) % 3)]; if (a > b) continue; // each edge once: its other triangle has it the other way round
       const ab = fixed[a] ? Infinity : cost(a, b), ba = fixed[b] ? Infinity : cost(b, a), c = Math.min(ab, ba); if (c > limit) continue; from.push(ab <= ba ? a : b); to.push(ab <= ba ? b : a); price.push(c);

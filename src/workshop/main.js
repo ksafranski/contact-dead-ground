@@ -229,7 +229,7 @@ function frame(view = 'front', instant = false) {
   const a = state.asset, isBody = a.category === 'Characters', isField = a.id === 'field', gun = a.category === 'Weapons';
   let [yaw, pitch] = VIEWS[view], size = a.length;
   const t = new THREE.Vector3(0, isBody ? a.view.y : gun ? 1.2 : 0.4, 0);
-  if (gun) { t.z = { handgun: 0.05, rifle: 0.125, sniper: 0.215, shotgun: 0.165, launcher: 0.09 }[a.id] ?? 0; if (view === 'front') { yaw = -1.12; pitch = 0.2; } if (view === 'side') yaw = -yaw; if (view === 'back') yaw = 1.12; if (view === 'detail') { yaw = -0.75; size *= 0.55; } }
+  if (gun) { t.z = { handgun: 0.05, rifle: 0.125, sniper: 0.215, shotgun: 0.165, launcher: 0.09, rocket: 0.16 }[a.id] ?? 0; if (view === 'front') { yaw = -1.12; pitch = 0.2; } if (view === 'side') yaw = -yaw; if (view === 'back') yaw = 1.12; if (view === 'detail') { yaw = -0.75; size *= 0.55; } }
   if (isBody && view === 'detail') { t.y = a.view.detailY; size = a.view.detail; }
   if (isField) { t.y = 1; if (view === 'front') { yaw = 0.62; pitch = 0.1; } }
   const wide = gun || !isBody, fov = THREE.MathUtils.degToRad(camera.fov), aspect = camera.aspect * viewShare();

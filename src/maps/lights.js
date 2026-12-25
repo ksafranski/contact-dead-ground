@@ -10,7 +10,7 @@ const offBurn = (x, z) => { let d = Infinity; for (let i = 1; i < BURN.length; i
 const dump = (x, z, turn = 0) => [[0, 0], [0.62, 0.08], [0.3, 0.6], [-0.4, 0.52], [0.16, -0.62]].map(([u, v], i) => { const c = Math.cos(turn), s = Math.sin(turn); return [x + c * u + s * v, z - s * u + c * v, turn + i * 1.7]; });
 
 export const lights = makePlace({
-  id: 'lights', name: 'Lights Out', goal: 'dumps', mast: null,
+  id: 'lights', name: 'Lights Out', sort: 'Stealth', goal: 'dumps', mast: null,
   about: 'Slip into their camp, blow up the fuel, and get out.', brief: 'They keep their fuel in three places around the camp. Get in without being seen, blow up all three, then make for the way out. Come up behind a man who has not seen you and one hit will do.',
   dares: [['Blow the first fuel dump before they see you', 'ghost'], ['Drop a tree on one of them', 'timber'], ['Be out within five minutes', 'quick']],
   mid: [0, 0], cells: 78, plan: 34,
@@ -56,7 +56,7 @@ export const lights = makePlace({
     { beat: [[2.2, 3.6]], hold: 11 }, { beat: [[-0.8, 3.1], [-0.6, 5.6]], hold: 11 }, { beat: [[-0.2, -2.4], [5.6, -4.8]], hold: 11 }, { beat: [[7.6, -0.6], [12.4, -5.6]], hold: 12 }, { beat: [[2.4, 9.8], [-2.8, 12.2], [-7.8, 7]], hold: 12 }, { beat: [[-12.2, -0.6], [-12.8, -9]], hold: 12 }, { beat: [[-3.8, -11], [4.6, -10.6]], hold: 12 },
     { beat: [[17.6, 7.4], [11, 17], [2, 21]], hold: 14 }, { beat: [[-19, 13], [-9.5, 19.6]], hold: 14 }, { beat: [[-22, -2], [-20, -12]], hold: 14 }, { beat: [[-11, -16], [6, -15.4]], hold: 14 }, { beat: [[21, -1.5], [19, -14]], hold: 14 }, { beat: [[2.4, 25], [2.6, 35]], hold: 15 }, { beat: [[27, -2.6], [37, -4.6]], hold: 15 }, { beat: [[-24, 1.4], [-29.5, 2.4]], hold: 15 }, { beat: [[-6, -26], [-7.6, -36]], hold: 15 },
   ],
-  count: [8, 12], more: [3, 4], perch: { beat: [[13.6, 12.6], [16, 15]], hold: 40 },
+  count: [8, 12], more: [3, 4], perch: { beat: [[13.6, 12.6], [15.9, 14.1]], hold: 40 },
   /** Where they may keep their fuel. Three of these are used each time. */
   dumps: [dump(0.2, -11.4), dump(12, -1.2, 0.8), dump(-9.4, 11.4, 2), dump(6.6, 11.6, 1.2), dump(-14.6, -4, 2.6), dump(10.4, -10, 0.4)],
   lots: [[[3, -2.7, 1]], [[-5, -4.6, 0.4], [-5.1, -5.25, 2]], [[7, 1, 2]], [[-6.8, 3.4, 0.7]], [[15.6, 4.4, 1.3]], [[-3.6, 13.4, 2.2], [-4.2, 13.5, 0.2]], [[-16.8, 5, 0.9]], [[5.2, 4.2, 1.8, { lying: true }]]], drumLots: [2, 4],

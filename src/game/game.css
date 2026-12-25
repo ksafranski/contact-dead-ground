@@ -3,7 +3,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #050806; color: #d9ffe6; font: 17px/1.5 Visor, sans-serif; letter-spacing: .05em; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #sight.off { display: none; }
-#screen { --lit: #8dffb0; --pale: #d9ffe6; --low: #ffc46b; --bad: #ff7a4d; --side: max(34px, 9vw); position: fixed; inset: 0; overflow: hidden; }
+#screen { --lit: #8dffb0; --pale: #d9ffe6; --low: #ffc46b; --bad: #ff7a4d; --side: max(34px, 9.4vw); position: fixed; inset: 0; overflow: hidden; }
 #screen[hidden] { display: none; }
 #screen .backdrop { position: absolute; inset: 0; background: center / cover no-repeat #0a100c; opacity: 0; transition: opacity .7s; } #screen .backdrop.on { opacity: 1; }
 #screen:is(.live, .pause, .over) .backdrop { opacity: 0; }
@@ -13,19 +13,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #050806; col
 #screen.open .shade { opacity: 0; } #screen.open .backdrop.on { transition-duration: 2.2s; } #screen.open ~ #helmet { animation: wake 1.2s ease-out; } @keyframes wake { from { opacity: 0; } }
 #screen.brief .shade { background: linear-gradient(90deg, rgb(2 14 8 / .8), rgb(2 14 8 / .55) 36%, rgb(2 14 8 / .12) 54%, rgb(2 14 8 / .62) 84%); }
 #screen:is(.pause, .over) .shade { background: linear-gradient(90deg, rgb(2 14 8 / .82), rgb(2 14 8 / .6) 40%, rgb(2 14 8 / .4)); }
-#screen .page { position: absolute; inset: 0; overflow: auto; padding: max(30px, 13vh) var(--side) max(30px, 11vh); display: grid; grid-template-columns: minmax(300px, 500px) minmax(260px, 380px); justify-content: space-between; align-items: start; gap: 40px 48px; text-shadow: 0 0 3px rgb(2 16 8 / .85), 0 1px 1px rgb(2 16 8 / .6); }
+#screen .page { position: absolute; inset: 0; overflow: auto; padding: max(30px, 13vh) var(--side) max(30px, 15vh); display: grid; grid-template-columns: minmax(300px, 500px) minmax(260px, 380px); justify-content: space-between; align-items: start; gap: 40px 48px; text-shadow: 0 0 3px rgb(2 16 8 / .85), 0 1px 1px rgb(2 16 8 / .6); }
 #screen :is(h1, h2, p, ul, dl, dd, dt) { margin: 0; padding: 0; font-weight: normal; list-style: none; }
 #screen h1 { font-size: clamp(28px, 3.1vw, 46px); line-height: 1.1; color: var(--lit); text-wrap: balance; }
 #screen h2 { font-size: 15px; color: var(--lit); margin-bottom: 10px; } #screen ul + h2 { margin-top: 30px; }
-#screen .column { display: grid; gap: 26px; }
-#screen .lead { font-size: 18px; line-height: 1.55; max-width: 27em; text-wrap: pretty; }
+#screen .column { display: grid; gap: 26px; } #screen.brief .column { gap: 17px; }
+#screen .lead { font-size: 18px; line-height: 1.48; max-width: 27em; text-wrap: pretty; }
 #screen nav { display: grid; gap: 2px; justify-items: start; }
 #screen .item { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: baseline; gap: 22px; width: 100%; padding: 7px 0; font-size: 19px; line-height: 1.3; color: var(--pale); cursor: pointer; transition: padding .14s, color .14s; }
 #screen .item::before { content: ''; position: absolute; left: 2px; top: calc(50% - 5px); width: 9px; height: 9px; transform: rotate(45deg); background: var(--low); opacity: 0; }
 #screen .item.on { padding-left: 26px; color: var(--lit); } #screen .item.on::before { opacity: 1; }
 #screen .item:disabled { cursor: default; color: rgb(217 255 230 / .5); }
 #screen .item .note { margin-left: auto; font-size: 15px; color: rgb(217 255 230 / .78); font-variant-numeric: tabular-nums; white-space: nowrap; }
-#screen .map { font-size: clamp(22px, 2vw, 29px); padding-block: 9px; } #screen .main { font-size: 26px; color: var(--lit); }
+#screen .map { font-size: clamp(20px, min(2vw, 3.1vh), 29px); padding-block: min(9px, .72vh); } #screen .main { font-size: 26px; color: var(--lit); }
 #screen .small { padding-top: 16px; } #screen .small .item { font-size: 17px; padding-block: 5px; }
 #screen .step { display: flex; align-items: center; gap: 12px; } #screen .step i { width: 0; height: 0; border: 6px solid transparent; padding: 0; cursor: pointer; } #screen .step .less { border-right-color: currentColor; border-left-width: 0; } #screen .step .more { border-left-color: currentColor; border-right-width: 0; }
 #screen .item:disabled .step i { visibility: hidden; }
@@ -37,8 +37,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #050806; col
 #screen .load { position: relative; height: 9px; width: 260px; transform: skewX(-18deg); --m: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 11px); -webkit-mask: var(--m); mask: var(--m); background: rgb(141 255 176 / .22); transition: opacity .4s; } #screen .load i { position: absolute; inset: 0; background: var(--lit); transform: scaleX(0); transform-origin: left; transition: transform .25s; } #screen .load.done { opacity: 0; }
 #screen .score { display: flex; align-items: baseline; gap: 22px; } #screen .score b { font-size: clamp(40px, 5vw, 68px); line-height: 1; font-weight: normal; color: var(--lit); font-variant-numeric: tabular-nums; } #screen .lost h1 { color: var(--bad); } #screen .score span, #screen .gift { color: var(--low); }
 #screen .tally li { font-size: 16px; } #screen .tally ul:not(.dares) li { display: flex; justify-content: space-between; gap: 18px; padding: 4px 0; } #screen .tally b { font-weight: normal; color: var(--low); }
-#screen .fault { position: fixed; left: var(--side); bottom: 14vh; color: var(--bad); }
+#screen .fault { position: fixed; left: var(--side); bottom: 17vh; color: var(--bad); }
 body.away #helmet { display: block !important; }
 @media (max-width: 900px) { #screen .page { grid-template-columns: 1fr; padding-top: max(24px, 9vh); } #screen .shade { background: rgb(2 14 8 / .66); } #screen :is(.keys, .about) { justify-self: start; align-self: start; } }
-@media (max-height: 700px) { #screen .page { padding-block: 8vh; } #screen .column { gap: 16px; } #screen .item { padding-block: 4px; } }
+@media (max-height: 760px) { #screen .page { padding-block: 12.5vh 14vh; } #screen .column { gap: 14px; } #screen.brief .column { gap: 9px; } #screen .lead { font-size: 16px; line-height: 1.4; } #screen .item { padding-block: 3px; } #screen .small { padding-top: 10px; } }
 @media (prefers-reduced-motion: reduce) { #screen .backdrop, #screen .shade, #screen .item { transition: none; } }

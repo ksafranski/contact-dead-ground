@@ -8,7 +8,7 @@ import { clamp, lerp, noise2, smooth } from '../kit/noise.js';
 import { block, post } from '../kit/world.js';
 import { barkGeometry, leaves, limb, sheet } from './trees.js';
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = (a, b) => a + (b - a) * Math.random(), rnd = (a = 1) => R(-a, a), UP = V(0, 1, 0), GRAVITY = 9.81, STEP = 1 / 120, MOST = 36;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = (a, b) => a + (b - a) * Math.random(), rnd = (a = 1) => R(-a, a), GRAVITY = 9.81, STEP = 1 / 120, MOST = 36;
 
 /**
  * Torn wood closing an end: first is where the ring at that end starts in `wood`, C the middle of it, way 1 or -1 along the axis. Pushes the ring itself out into a ragged rim.

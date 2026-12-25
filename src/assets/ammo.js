@@ -7,16 +7,18 @@ import { patch } from '../kit/materials.js';
 import { clamp, lerp, rng } from '../kit/noise.js';
 import { block, rockSolid } from '../kit/world.js';
 import { fragMesh } from './frag.js';
+import { shellShape } from './shells.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), PI = Math.PI;
 /** size: across, up and deep, without the lid, m. holds: how many rounds. mark: what is stencilled on it. */
-const KINDS = {
+export const KINDS = {
   handgun: { size: [0.37, 0.18, 0.24], holds: 30, mark: ['9 MM', 'BALL'] },
   rifle: { size: [0.45, 0.19, 0.25], holds: 60, mark: ['5.56', 'BALL'] },
   sniper: { size: [0.5, 0.2, 0.25], holds: 6, mark: ['7.62', 'MATCH'] },
   shotgun: { size: [0.43, 0.2, 0.26], holds: 12, mark: ['12 GA', 'BUCKSHOT'] },
   launcher: { size: [0.47, 0.24, 0.3], holds: 6, mark: ['40 MM', 'H.E.'] },
   grenade: { size: [0.39, 0.2, 0.25], holds: 3, mark: ['FRAG', 'DELAY'] },
+  rocket: { size: [0.8, 0.2, 0.36], holds: 3, mark: ['R.P.G.', 'H.E.A.T.'] },
 };
 const NAMES = Object.keys(KINDS), WALL = 0.011, SKID = 0.014, LEAN = 0.24, PARTS = 3; // LEAN: how far back the lid stands, radians. PARTS: in how many lots the contents go
 
@@ -67,7 +69,7 @@ const ROUND = {
 };
 /** One lot of what is in it, from the left: the rounds, and the board they lie on. */
 function contents(kind, lot) {
-  const { size: [L, H, D] } = KINDS[kind], w = (L - 2 * WALL - 0.002) / PARTS, d = D - 2 * WALL - 0.002, x0 = -L / 2 + WALL + 0.001 + w * lot, r = rng(91 + lot * 7 + NAMES.indexOf(kind) * 31), list = [], jit = (n) => (r() - 0.5) * n, depth = { handgun: 0.034, rifle: 0.03, sniper: 0.036, shotgun: 0.043, launcher: 0.092, grenade: 0.082 }[kind], y = H / 2 - depth, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const { size: [L, H, D] } = KINDS[kind], w = (L - 2 * WALL - 0.002) / PARTS, d = D - 2 * WALL - 0.002, x0 = -L / 2 + WALL + 0.001 + w * lot, r = rng(91 + lot * 7 + NAMES.indexOf(kind) * 31), list = [], jit = (n) => (r() - 0.5) * n, depth = { handgun: 0.034, rifle: 0.03, sniper: 0.036, shotgun: 0.043, launcher: 0.092, grenade: 0.082, rocket: 0.085 }[kind], y = H / 2 - depth, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   const add = (parts, x, h, z, rx, ry, rz) => { m.compose(V(x, h, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), V(1, 1, 1)); for (const g of parts) list.push(g.applyMatrix4(m)); };
   list.push(part(box(w, 0.008, d, { bevel: 0.0008 }), kind === 'grenade' ? CARD : DARK, DULL, { ao: 0.6 }).translate(x0 + w / 2, y - 0.004, 0));
   if (kind === 'handgun') for (let i = 0; i < 62; i++) { const h = i < 36 ? 0.007 : 0.0185; add(ROUND.handgun(), x0 + 0.016 + r() * (w - 0.032), y + h, (r() - 0.5) * (d - 0.05), PI / 2 + jit(0.35), r() * 6.28, 0); }
@@ -78,6 +80,10 @@ function contents(kind, lot) {
     for (let layer = 0; layer < 2; layer++) for (let k = 0; k < ranks; k++) for (let i = 0; i < n - layer; i++) { if (layer ? !top[k][i] : !seen(k, i)) continue; const s = (k + layer) & 1 ? 1 : -1, x = x0 + (w - n * step) / 2 + step * (i + 0.5 + layer / 2), z = -d / 2 + gap * (k + 0.5) - (s * long) / 2; add(ROUND[kind](), x + jit(0.0012), y + rad + layer * rad * 1.68, z + jit(0.003), (s * PI) / 2, jit(layer ? 0.12 : 0.04), 0); }
   }
   if (kind === 'launcher') for (let i = 0; i < 2; i++) for (let k = 0; k < 4; k++) add(ROUND.launcher(), x0 + w * (i + 0.5) / 2 + jit(0.003), y + 0.0005, -d / 2 + (d / 4) * (k + 0.5) + jit(0.003), jit(0.05), 0, jit(0.05));
+  if (kind === 'rocket') { // one to a lot, side by side, on two cradles
+    const g = shellShape('rocket').clone(), c = g.attributes.color, f = part(g, OLIVE, DULL), s = f.attributes.aSkin; const own = f.attributes.color; for (let i = 0; i < own.count; i++) { s.setXYZ(i, own.getX(i), own.getY(i), own.getZ(i)); if (own.getX(i) > 0.2) s.setW(i, METAL); } f.deleteAttribute('color'); if (c) add([f], 0.07 + jit(0.01), y + 0.046, (lot - 1) * 0.106, 0, PI / 2 + jit(0.03), 0);
+    list.push(part(box(0.03, 0.03, d, { bevel: 0.002 }), CARD, DULL).translate((lot - 1) * 0.27, y + 0.012, 0));
+  }
   if (kind === 'grenade') {
     const g = fragMesh().geometry.clone(), c = g.attributes.color, f = part(g, OLIVE, DULL), s = f.attributes.aSkin; for (let i = 0; i < c.count; i++) { s.setXYZ(i, c.getX(i) * 0.9, c.getY(i) * 0.9, c.getZ(i) * 0.9); if (c.getX(i) > 0.15 && c.getX(i) < 0.32) s.setW(i, METAL); } f.deleteAttribute('color');
     add([f], x0 + w / 2, y + 0.036, 0, jit(0.16), r() * 6.28, jit(0.16));
@@ -130,7 +136,7 @@ export function buildAmmo({ place, groundAt, world, debris, moved }) {
   const shapes = Object.fromEntries(used.map((n) => [n, [chest(n), ...Array.from({ length: PARTS }, (_, i) => contents(n, i))]])), all = Object.values(shapes).flat();
   const mesh = new THREE.BatchedMesh(places.length * (1 + PARTS), all.reduce((n, g) => n + g.attributes.position.count, 0), 0, surface()), ids = new Map(all.map((g) => [g, mesh.addGeometry(g)])), m4 = new THREE.Matrix4(), ONE = V(1, 1, 1), tint = new THREE.Color(), any = rng(57), rnd = (n = 1) => (Math.random() * 2 - 1) * n, R1 = (a, b) => lerp(a, b, Math.random());
   mesh.name = 'ammo'; mesh.castShadow = mesh.receiveShadow = true; mesh.renderOrder = 1; mesh.frustumCulled = false; mesh.sortObjects = false; mesh.userData.triangles = places.reduce((n, p) => n + shapes[p.kind].reduce((k, g) => k + g.attributes.position.count / 3, 0), 0);
-  let fx = null, seen = -1, dirty = false; const a = V(), c = V(), d = V(), back = new THREE.Quaternion();
+  let fx = null, seen = -1, dirty = false; const a = V(), c = V(), d = V();
   /** The way the ground lies under one, and how high. */
   function stand(x, z, yaw, L, D) {
     const s = Math.sin(yaw), k = Math.cos(yaw), h = (u, w) => groundAt(x + k * u + s * w, z - s * u + k * w), r = h(L / 2, 0), l = h(-L / 2, 0), f = h(0, D / 2), b = h(0, -D / 2), turn = new THREE.Quaternion().setFromAxisAngle(UP, yaw), n = V((l - r) / L, 1, (b - f) / D).normalize();

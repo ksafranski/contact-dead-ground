@@ -235,7 +235,21 @@ export function createEffects(renderer) {
       for (let i = 0; i < 3 * size; i++) puffs.add({ p: p.clone(), v: V(rnd(0.5), R(0.4, 1.2), rnd(0.5)), life: R(0.4, 0.8), from: 0.1 * size, to: 0.42 * size, tile: smoke(), color: [0.72, 0.76, 0.8], alpha: 0.24, drag: 2, wind: 0.5 });
     },
     /** One step of a rocket or grenade's wake. */
-    wake(p, v) { puffs.add({ p: p.clone().add(ball(0.015)), v: v.clone().multiplyScalar(0.04).add(ball(0.14)), life: R(0.9, 1.7), from: 0.035, to: R(0.2, 0.36), tile: smoke(), color: [0.62, 0.61, 0.59], alpha: 0.42, drag: 2, fall: -0.12, wind: 0.5, spin: rnd(1.2), rise: 0.03 }); },
+    wake(p, v, kind = null) {
+      if (kind === 'thin') return void puffs.add({ p: p.clone(), v: v.clone().multiplyScalar(0.02), life: R(0.5, 0.9), from: 0.03, to: R(0.1, 0.18), tile: smoke(), color: [0.55, 0.55, 0.54], alpha: 0.12, drag: 2, wind: 0.5, spin: rnd(1), rise: 0.05 });
+      if (kind === 'rocket') return void puffs.add({ p: p.clone().add(ball(0.03)), v: v.clone().multiplyScalar(0.05).add(ball(0.3)), life: R(1.1, 2.3), from: 0.07, to: R(0.42, 0.72), tile: smoke(), color: [0.6, 0.59, 0.57], alpha: 0.4, drag: 2.2, fall: -0.1, wind: 0.6, spin: rnd(1.1), rise: 0.03 });
+      puffs.add({ p: p.clone().add(ball(0.015)), v: v.clone().multiplyScalar(0.04).add(ball(0.14)), life: R(0.9, 1.7), from: 0.035, to: R(0.2, 0.36), tile: smoke(), color: [0.62, 0.61, 0.59], alpha: 0.42, drag: 2, fall: -0.12, wind: 0.5, spin: rnd(1.2), rise: 0.03 });
+    },
+    /** The fire at the back of a rocket on its way. */
+    burning(p, d) {
+      puffs.add({ p: p.clone(), life: 0.03, from: 0.2, to: 0.24, tile: TILE.glow, glow: 1, color: [7, 3.4, 1.1], rise: 0.01 }); puffs.add({ p: p.clone().addScaledVector(d, -0.18), v: d.clone().multiplyScalar(-14), stretch: 0.03, life: 0.04, from: 0.05, to: 0.02, tile: TILE.jet, glow: 1, color: [5, 2.4, 0.7], rise: 0.01 });
+    },
+    /** What comes out of the back of a rocket launcher, at p along d, and what it blows up off the ground (floor: how high that is). */
+    backblast(p, d, floor) {
+      puffs.add({ p: p.clone().addScaledVector(d, 0.3), v: d.clone().multiplyScalar(10), stretch: 0.05, life: 0.06, from: 0.16, to: 0.24, tile: TILE.jet, glow: 1, color: [3.4, 1.7, 0.55], rise: 0.01 }); puffs.add({ p: p.clone(), life: 0.08, from: 0.5, to: 0.7, tile: TILE.glow, glow: 1, color: [0.8, 0.36, 0.12], rise: 0.01 });
+      for (let i = 0; i < 26; i++) puffs.add({ p: p.clone().addScaledVector(d, R(0, 0.5)), v: spray(d, 0.24).multiplyScalar(R(2, 11)), life: R(0.9, 2.2), from: 0.08, to: R(0.5, 1.1), tile: smoke(), color: [0.5, 0.49, 0.47], alpha: 0.24, drag: 3.6, fall: -0.12, wind: 0.6, spin: rnd(1.2), floor });
+      for (let i = 0; i < 9; i++) { const u = R(0.6, 2.8), a = V(p.x + d.x * u + rnd(0.6), floor + 0.05, p.z + d.z * u + rnd(0.6)); puffs.add({ p: a, v: V(d.x * R(0.5, 2) + rnd(0.7), R(0.2, 0.9), d.z * R(0.5, 2) + rnd(0.7)), life: R(0.8, 1.8), from: 0.12, to: R(0.45, 0.85), tile: smoke(), color: [0.27, 0.21, 0.15], alpha: 0.26, drag: 2.4, wind: 0.5, spin: rnd(1), floor }); }
+    },
     /** Leaves and needles shaken out of a tree: they flutter down. */
     leaves(p, n, kind) { for (let i = 0; i < n; i++) { const g = R(0.6, 1.3), c = kind === 'birch' ? [0.13, 0.15, 0.04] : [0.085, 0.1, 0.04]; puffs.add({ p: p.clone().add(V(rnd(0.7), R(0.1, 0.8), rnd(0.7))), v: V(rnd(1.6), R(0.4, 2.4), rnd(1.6)), life: R(1.2, 2.8), from: R(0.012, 0.026), to: 0.014, tile: TILE.lump, color: c.map((v) => v * g), alpha: 1, drag: 2.6, fall: 2.2, wind: 0.6, spin: rnd(6), floor: p.y - 0.02, rise: 0.01 }); } },
     /** One lick of flame, leaving p at v, and now and then the black smoke off it. size: 1 is about a hand's breadth. */

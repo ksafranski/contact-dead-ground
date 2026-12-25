@@ -2,10 +2,11 @@
 import * as trooper from './trooper.parts.js';
 import * as mech from './mech.parts.js';
 import * as raider from './raider.parts.js';
+import * as officer from './officer.parts.js';
 import { sculpt, union } from '../kit/sdf.js';
 import { slim, shown, packed } from '../kit/slim.js';
 
-const BODIES = { trooper, mech, raider };
+const BODIES = { trooper, mech, raider, officer };
 /**
  * coarse: how many times larger the cells are than for the full model. slims: how far to slim it, once for each lighter model wanted (kit/slim.js); without any it comes as it is.
  * close: the materials of a part he sees right in front of him, which keep their full detail in play, and are slimmed by no more than nobody could see.

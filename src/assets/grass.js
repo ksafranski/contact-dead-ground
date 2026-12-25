@@ -1,8 +1,7 @@
 // Grass that is only ever drawn round the eye, but stands the same wherever you come back to. The graphics card plants it: each blade looks up
 // the ground under it, how thick the grass is there, how the wind blows and who is wading through.
 import * as THREE from 'three';
-import { clamp, lerp, rng } from '../kit/noise.js';
-import { GLSL_SURF } from '../kit/textures.js';
+import { rng } from '../kit/noise.js';
 import { AIR, GLSL_AIR } from './air.js';
 
 /** size of a patch (m), tufts in it, blades per tuft, segments per blade, width (m), and how near and far it is used: [starts, full, still full, gone]. */

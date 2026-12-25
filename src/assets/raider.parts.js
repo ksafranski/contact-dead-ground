@@ -105,7 +105,7 @@ function thigh() {
   const flap = plate(form, 0.02, inter(0.004, half(-1, 0, 0, -0.03), poly('x', [[-0.066, -0.19], [0.066, -0.19], [0.066, -0.228], [0, -0.24], [-0.066, -0.228]], -0.3, 0.3)), 0.005);
   return { suit: folds(union(form, pocket, flap), 0.012, (y) => 0.55 + 0.6 * smooth(-0.32, -0.42, y) + 0.5 * smooth(-0.12, -0.03, y), 71) };
 }
-const holsterStrap = () => {
+export const holsterStrap = () => {
   const form = blend(0.04, capsule(0, 0, 0, 0, -0.445, 0, 0.1, 0.069), ellipsoid(0.004, -0.16, 0.01, 0.092, 0.17, 0.094));
   return { ...holster(), strap: plate(form, 0.013, union(slabY(-0.15, 0.012), slabY(-0.255, 0.012)), 0.004) };
 };
@@ -125,7 +125,7 @@ function shin() {
     strap: union(plate(leg, 0.007, union(slabY(0.03, 0.0095), slabY(-0.056, 0.0095)), 0.003), plate(kf, 0.008, hex(1.1), 0.005)),
   };
 }
-const boots = () => { const { boot, rubber } = foot(); return { boot, rubber }; };
+export const boots = () => { const { boot, rubber } = foot(); return { boot, rubber }; };
 
 // ── Arm: sleeves rolled to the elbow ──────────────────────────────────────
 const cap = () => ({ suit: folds(blend(0.03, ellipsoid(0.004, -0.018, 0, 0.063, 0.08, 0.07), ellipsoid(-0.034, 0.0, -0.002, 0.06, 0.056, 0.064)), 0.006, () => 1, 91) }); // runs on into the chest, with no gap at the armpit
@@ -158,14 +158,14 @@ const watch = () => ({ dark: union(plate(armForm, 0.0045, slabY(-0.235, 0.009), 
 const gloved = (form) => {
   return { skin: form, glove: plate(form, 0.0028, inter(0.003, half(-1, 0, 0, 0.02), half(0, -1, 0, 0.1)), 0.002) };
 };
-const hand = () => gloved(handForm());
+export const hand = () => gloved(handForm());
 /** The left hand as it lies under a shotgun's pump. */
-const cradle = () => gloved(cradleForm(0.002));
+export const cradle = () => gloved(cradleForm(0.002));
 
 // ── Assembly table: bone, rest position, bounds, sculpt resolution ────────
 // Lengths follow the usual shares of a man's height (here 1.85 m): shoulder joints a fifth of it apart, upper arm 0.18, thigh and shin a quarter each
 export const DIM = { chestUp: 0.24, headUp: 0.375, shoulder: [0.19, 0.288, 0], hip: [0.095, -0.02, 0], thigh: 0.445, shin: 0.405, upperArm: 0.33, forearm: 0.27, ankle: 0.1 };
-const J = { hips: [0, 0.97, 0], spine: [0, 1.065, 0], chest: [0, 1.21, 0], head: [0, 1.585, 0], shoulder: [0.19, 1.498, 0], elbow: [0.19, 1.168, 0], wrist: [0.19, 0.898, 0], hip: [0.095, 0.95, 0], knee: [0.095, 0.505, 0], ankle: [0.095, 0.1, 0] };
+export const J = { hips: [0, 0.97, 0], spine: [0, 1.065, 0], chest: [0, 1.21, 0], head: [0, 1.585, 0], shoulder: [0.19, 1.498, 0], elbow: [0.19, 1.168, 0], wrist: [0.19, 0.898, 0], hip: [0.095, 0.95, 0], knee: [0.095, 0.505, 0], ankle: [0.095, 0.1, 0] };
 
 export const PARTS = [
   { bone: 'head', rest: J.head, fn: head, cell: 0.004, bounds: [[-0.15, -0.13, -0.19], [0.15, 0.33, 0.19]] },

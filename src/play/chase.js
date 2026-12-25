@@ -13,8 +13,10 @@ export function createChase({ camera, canvas, groundAt, reach, onFire, onSteady 
   // waver: how far his hold on the scope has drifted, radians left and up
   const c = { on: false, eyes: false, slow: 1, held: false, waver: [0, 0], yaw: Math.PI, pitch: -0.1, look: new THREE.Vector3(0, 0, -1), far: 3.5 };
   const at = new THREE.Vector3(), pivot = new THREE.Vector3(), side = new THREE.Vector3(), back = new THREE.Vector3();
-  let fresh = true, room = 3.5, loose = false, edge = 0, mouse = false; // mouse: it is the mouse that aims, not a controller
+  let fresh = true, room = 3.5, loose = false, edge = 0, mouse = false, goal = null, own = 0, pace = 0; // mouse: it is the mouse that aims, not a controller. goal: where the view is swinging round to by itself. own: how much the player has looked about meanwhile
   const tip = (by) => { c.pitch = clamp(c.pitch + by, c.eyes ? DEEP : LOW, c.eyes ? STEEP : HIGH); };
+  /** Swings the view round, easing in and out. A player who looks elsewhere has it back at once. */
+  const swing = (dt) => { if (goal === null) return; const off = wrap(goal - c.yaw); if (own > 0.15 || Math.abs(off) < 0.01) { goal = null; return; } pace = Math.min(1, pace + dt * 2); c.yaw = wrap(c.yaw + clamp(off * 3.5, -2.6, 2.6) * pace * dt); c.pitch += (-0.03 - c.pitch) * (1 - Math.exp(-dt * 2.5 * pace)); };
   const hold = (on) => { c.held = mouse = on; if (!on) { loose = false; edge = 0; onFire(false); onSteady(false); } document.body.classList.toggle('aiming', on); };
   const release = () => { if (document.pointerLockElement) document.exitPointerLock(); hold(false); };
 
@@ -34,7 +36,7 @@ export function createChase({ camera, canvas, groundAt, reach, onFire, onSteady 
   document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === canvas) { loose = false; hold(true); } else if (!loose) hold(false); });
   document.addEventListener('mousemove', (e) => {
     if (!c.on || !mouse || (loose && e.target !== canvas)) { edge = 0; return; }
-    c.yaw = wrap(c.yaw - clamp(e.movementX, -250, 250) * TURN * c.slow); tip(-clamp(e.movementY, -250, 250) * TURN * c.slow);
+    own += (Math.abs(e.movementX) + Math.abs(e.movementY)) * TURN; c.yaw = wrap(c.yaw - clamp(e.movementX, -250, 250) * TURN * c.slow); tip(-clamp(e.movementY, -250, 250) * TURN * c.slow);
     if (loose) { const x = (e.clientX / innerWidth) * 2 - 1; edge = Math.sign(x) * clamp((Math.abs(x) - 0.55) / 0.3); }
   });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && loose) hold(false); });
@@ -45,19 +47,21 @@ export function createChase({ camera, canvas, groundAt, reach, onFire, onSteady 
     release, grab,
     /** A controller takes over the aim, and turns it by yaw and pitch (radians). */
     take() { if (!c.on || c.held) return; c.held = true; document.body.classList.add('aiming'); },
-    turn(yaw, pitch) { if (!c.on) return; edge = 0; c.yaw = wrap(c.yaw + yaw); tip(pitch); },
+    turn(yaw, pitch) { if (!c.on) return; edge = 0; own += Math.abs(yaw) + Math.abs(pitch); c.yaw = wrap(c.yaw + yaw); tip(pitch); },
     set(on) { c.on = on; if (!on) release(); fresh = true; },
     /** Straight behind him, as at the start. */
-    behind(yaw) { c.yaw = yaw; c.pitch = c.eyes ? 0 : -0.1; fresh = true; },
+    behind(yaw) { goal = null; c.yaw = yaw; c.pitch = c.eyes ? 0 : -0.1; fresh = true; },
+    /** Round to a heading, in a second or so. */
+    face(yaw) { goal = yaw; own = pace = 0; },
     /** Through his eyes, from a point in the world. jar: how far the last shot threw his head back. lean: tilt of the head, radians. */
     see(dt, from, jar, lean) {
-      if (edge) c.yaw = wrap(c.yaw - edge * 2 * dt);
+      if (edge) c.yaw = wrap(c.yaw - edge * 2 * dt); swing(dt);
       const p = c.pitch + c.waver[1], a = c.yaw + c.waver[0], k = Math.cos(p); c.look.set(Math.sin(a) * k, Math.sin(p), Math.cos(a) * k);
       camera.position.copy(from); camera.rotation.set(p + jar * 0.012, a + Math.PI, lean, 'YXZ'); camera.updateMatrixWorld(); fresh = true;
     },
     /** height: how tall he is. gait: which way he faces and how fast he goes. */
     update(dt, position, height, gait) {
-      if (edge) c.yaw = wrap(c.yaw - edge * 2 * dt);
+      if (edge) c.yaw = wrap(c.yaw - edge * 2 * dt); swing(dt);
       // With the mouse free, it drifts round behind him as he walks (not when he is coming toward it)
       if (!c.held && gait.speed > 0.4) { const off = wrap(gait.heading - c.yaw); if (Math.abs(off) < 2.3) c.yaw = wrap(c.yaw + clamp(off * 1.5, -0.9, 0.9) * dt); }
       if (fresh) at.copy(position);
