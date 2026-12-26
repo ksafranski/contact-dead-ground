@@ -2,14 +2,14 @@
 // that one can walk to it all, and that a run at it can be made and started. Says what is wrong and where; exits with 1 if anything is.
 // node scripts/check-maps.js [guns] [id …]
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { Matrix4, Object3D, PerspectiveCamera, Scene, Triangle, Vector3 } from 'three';
+import { Matrix4, Object3D, PerspectiveCamera, Quaternion, Scene, Triangle, Vector3 } from 'three';
 
 // Labels and leaves are painted on canvases, which nobody looks at here
 const pen = new Proxy({}, { get: (_, k) => { k = String(k); if (/ImageData$/.test(k) && k !== 'putImageData') return (...a) => { const [w, h] = a.slice(-2); return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; }; return /^create/.test(k) ? () => ({ addColorStop() {} }) : k === 'measureText' ? () => ({ width: 1 }) : () => {}; }, set: () => true });
 globalThis.document = { createElement: () => ({ width: 300, height: 150, style: {}, getContext: () => pen }) };
 
 const { block } = await import('../src/kit/world.js'), { FIELD } = await import('../src/assets/field.js'), { PLACES } = await import('../src/maps/index.js'), { TWISTS, makePlan, musterOf } = await import('../src/game/plan.js'), { createRun } = await import('../src/game/run.js');
-const { GUNS, HEAVY } = await import('../src/assets/combat.js'), { WEAPONS } = await import('../src/assets/weapons.js'), { SOUNDS, LOOPS } = await import('../src/assets/sound.js'), { NAMES, SHAPES, GIFTS } = await import('../src/play/hud.js'), { KINDS } = await import('../src/assets/ammo.js');
+const { GUNS, HEAVY, createCases } = await import('../src/assets/combat.js'), { createWorld } = await import('../src/kit/world.js'), { WEAPONS } = await import('../src/assets/weapons.js'), { SOUNDS, LOOPS } = await import('../src/assets/sound.js'), { NAMES, SHAPES, GIFTS } = await import('../src/play/hud.js'), { KINDS } = await import('../src/assets/ammo.js');
 
 const { CAMPAIGNS, begin, placeOf } = await import('../src/game/campaign.js'), { ORDER, ROLES, compose } = await import('../src/game/build.js');
 /** The map as each campaign has it, with every mix of what he may have done before it: [[what to call it, place], …]. */
@@ -22,6 +22,16 @@ function ownOn(id) {
 
 const root = new URL('../', import.meta.url), wantedId = (id) => !only.length || only.includes(id), here = (path) => existsSync(new URL(path, root)), read = (path) => readFileSync(new URL(path, root), 'utf8'), only = process.argv.slice(2); let faults = 0;
 const say = (where, what) => { faults++; console.warn(`  ${where}: ${what}`); };
+/** Spent cases, thrown down on the level, on a slope and on something that drives off: each has to lie on what is under it, and flat. */
+function cases() {
+  const tilt = 0.2, ground = (x) => Math.max(0, x - 5) * tilt, world = createWorld({ ground }), car = world.add(block(-5, 0, 0, 1, 1, 0, 1)), sets = createCases(world), m = new Matrix4(), q = new Quaternion(), size = new Vector3(), p = new Vector3(); car.car = true;
+  const go = (secs) => { for (let i = 0; i < secs * 60; i++) for (const c of sets) c.update(1 / 60); }, spots = { 'on the level': 0, 'on a slope': 8, 'on a jeep': -5 };
+  /** How far the lowest and the highest of each stand off the ground, m. */
+  const look = (kind, x0) => { const mesh = sets[kind].object.children[0], at = mesh.geometry.attributes.position, out = []; for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); m.decompose(p, q, size); if (!size.x || Math.abs(p.x - x0) > 2.5) continue; let low = 9, high = -9; for (let k = 0; k < at.count; k++) { const v = new Vector3().fromBufferAttribute(at, k).applyMatrix4(m), h = v.y - (x0 === -5 && Math.abs(p.x + 5) < 1 && Math.abs(p.z) < 1 && car.x === -5 ? 1 : ground(v.x)); low = Math.min(low, h); high = Math.max(high, h); } out.push([low, high]); } return out; };
+  const judge = (where, x0, when = '') => sets.forEach((_, kind) => { const all = look(kind, x0), up = all.filter(([low]) => low > 0.012), deep = all.filter(([low]) => low < -0.02), stand = all.filter(([low, high]) => high - low > 0.04); if (!all.length) say('cases', `none of kind ${kind} to be seen ${where}${when}`); if (up.length) say('cases', `${up.length} of ${all.length} of kind ${kind} hang over what they lie on ${where}${when}, by up to ${Math.max(...up.map(([l]) => l)).toFixed(2)} m`); if (deep.length) say('cases', `${deep.length} of kind ${kind} are sunk in ${where}${when}`); if (stand.length) say('cases', `${stand.length} of ${all.length} of kind ${kind} stand on end ${where}${when}`); });
+  for (const [where, x] of Object.entries(spots)) { for (const c of sets) { c.clear(); for (let i = 0; i < 24; i++) c.add(new Vector3(x + (Math.random() - 0.5) * 0.4, ground(x) + 2.4, (Math.random() - 0.5) * 0.4), new Vector3((Math.random() - 0.5) * 0.8, 1.6, (Math.random() - 0.5) * 0.8), sets.indexOf(c) === 2 ? 0.72 : 1); } go(14); judge(where, x); }
+  world.shift(car, (s) => { s.x = 40; }); go(3); judge('where a jeep stood', -5, ', once it has gone');
+}
 
 // ── Guns and sounds ───────────────────────────────────────────────────────
 if (wantedId('guns')) {
@@ -40,6 +50,7 @@ for (const id of Object.keys(GUNS)) if (!read('src/assets/characters.js').includ
 for (const id of Object.keys(HEAVY)) for (const [name, table] of Object.entries({ NAMES, SHAPES })) if (!table[id]) say(id, `is missing from ${name} in play/hud.js`);
 const files = new Set(readdirSync(new URL('public/sounds', root)).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4))), wanted = new Set([...Object.entries(SOUNDS).flatMap(([n, { files: k }]) => Array.from({ length: k }, (_, i) => `${n}-${i + 1}`)), ...Object.keys(LOOPS)]);
 for (const n of wanted) if (!files.has(n)) say(n, 'is in assets/sound.js, but there is no such file in public/sounds'); for (const n of files) if (!wanted.has(n) && !/^(debris|stone-fall)-/.test(n) /* what others were cut from */) say(`${n}.mp3`, 'is never played');
+cases();
 }
 
 // ── Maps ──────────────────────────────────────────────────────────────────

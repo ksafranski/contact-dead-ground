@@ -201,7 +201,7 @@ const UPRIGHT = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 export function createChips({ world, geometries, material, each = 90, bounce = 0.3, slide = 0.62, land = null, bite = null, low = 0.5, drag = 0, lies = false }) {
   const object = new THREE.Group(), O = new THREE.Matrix4().makeScale(0, 0, 0), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), size = new THREE.Vector3();
   const sets = geometries.map((g) => { const mesh = new THREE.InstancedMesh(g, material, each); for (let i = 0; i < each; i++) mesh.setMatrixAt(i, O); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.renderOrder = 1; mesh.count = 1; object.add(mesh); return { mesh, next: 0, held: new Array(each).fill(null) }; });
-  let live = [], turn = 0;
+  let live = [], turn = 0, riders = []; // riders: what lies on something that may drive off
   /** Which way it would roll off where it lies, if that is steep. */
   const downhill = (c) => { const under = c.p.y - c.s * low - 0.065, from = Math.random() * 6.283; for (let i = 0; i < 8; i++) { const a = from + i * 0.785, x = Math.cos(a), z = Math.sin(a); if (!world.inside(c.p.x + x * 0.13, under, c.p.z + z * 0.13)) return [x, z]; } return null; };
   const take = (p, v, s) => { const set = sets[(turn = (turn + 1) % sets.length)], i = set.next; set.next = (i + 1) % each; set.mesh.count = Math.max(set.mesh.count, i + 1); const was = set.held[i]; if (was?.live) live.splice(live.indexOf(was), 1); return (set.held[i] = { set, i, p: p.clone(), v: v.clone(), s, a: Math.random() * 6, b: Math.random() * 6, spin: 6 + Math.random() * 14, age: 0, live: false }); };
@@ -215,14 +215,16 @@ export function createChips({ world, geometries, material, each = 90, bounce = 0
     /** Lets go of those within r of a place that have nothing under them any more. */
     unsettle(p, r) { for (const { held } of sets) for (const c of held) if (c && !c.live && c.p.distanceTo(p) < r && !world.inside(c.p.x, c.p.y - c.s * low - 0.07, c.p.z)) { c.v.set(0, 0, 0); c.age = 0; c.live = true; live.push(c); } },
     add(p, v, s) { const c = take(p, v, s); c.live = true; live.push(c); },
-    clear() { live = []; for (const set of sets) { const { mesh } = set; set.held.fill(null); set.next = 0; mesh.count = 1; for (let i = 0; i < each; i++) mesh.setMatrixAt(i, O); mesh.instanceMatrix.needsUpdate = true; } },
+    clear() { live = []; riders = []; for (const set of sets) { const { mesh } = set; set.held.fill(null); set.next = 0; mesh.count = 1; for (let i = 0; i < each; i++) mesh.setMatrixAt(i, O); mesh.instanceMatrix.needsUpdate = true; } },
     update(dt) {
+      if (riders.length) riders = riders.filter((r) => { const { c, s, x, z, top } = r; if (c.live || c.set.held[c.i] !== c) return false; if (Math.abs(s.x - x) + Math.abs(s.z - z) + Math.abs(s.top - top) < 0.03) return true; c.v.set(0, 0, 0); c.age = 0; c.live = true; live.push(c); return false; });
       if (!live.length) return; const used = new Set();
       live = live.filter((c) => {
         c.age += dt; if (drag) c.v.multiplyScalar(Math.max(0, 1 - drag * dt)); c.v.y -= GRAVITY * dt; c.p.addScaledVector(c.v, dt); c.a += c.spin * dt; c.b += c.spin * 0.7 * dt;
         if (bite && !c.bit && c.s > 0.028 && c.v.lengthSq() > 27 && bite(c)) { c.bit = true; c.v.multiplyScalar(0.25); }
-        const at = world.inside(c.p.x, c.p.y - c.s * low, c.p.z); let on = c.age < 6;
+        const at = world.inside(c.p.x, c.p.y - c.s * low, c.p.z); let on = c.age < (at ? 6 : 12); // never in the air, unless it has got lost
         if (at) { c.p.x += at.x * at.d; c.p.y += at.y * at.d; c.p.z += at.z * at.d; const vn = c.v.x * at.x + c.v.y * at.y + c.v.z * at.z; if (vn < 0) { if (land && !c.down) { c.down = true; land(c.p); } const k = vn * (1 + bounce); c.v.x -= at.x * k; c.v.y -= at.y * k; c.v.z -= at.z * k; c.v.multiplyScalar(slide); c.spin *= 0.6; } if (c.v.lengthSq() < 0.05) { const off = at.s && downhill(c); if (off && on) c.v.set(off[0] * 0.9, 0.2, off[1] * 0.9); else on = false; } } if (lies && (at || !on)) { const flat = Math.round(c.a / Math.PI) * Math.PI; c.spin = 0; c.a = on ? c.a + (flat - c.a) * Math.min(1, dt * 14) : flat; }
+        if (!on && at?.s?.car) riders.push({ c, s: at.s, x: at.s.x, z: at.s.z, top: at.s.top });
         draw(c); used.add(c.set.mesh); return (c.live = on);
       });
       for (const m of used) m.instanceMatrix.needsUpdate = true;

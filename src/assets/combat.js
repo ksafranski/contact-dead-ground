@@ -62,6 +62,12 @@ function caseShape(kind) {
   g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
 }
 
+/** The cases that lie about, one set for each kind. They are made as large as they are, so `low` is how thick they are, in metres, and lying along x they come to rest on their sides. land(kind, p): called as one first comes down. */
+export function createCases(world, land = () => {}) {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.38 });
+  return [0, 1, 2].map((kind) => createChips({ world, geometries: [caseShape(kind).rotateZ(Math.PI / 2)], material, each: 26, low: kind === 1 ? 0.0105 : 0.006, lies: true, land: (p) => land(kind, p) }));
+}
+
 /** Torn turf: a flat lump of earth with the grass still on it. */
 function sodShape(seed) {
   const r = rng(seed), g = rockGeometry(seed, { detail: 1, cuts: 6, flat: 0.42 }).toNonIndexed(), p = g.attributes.position, pos = [...p.array], col = []; for (let i = 0; i < p.count; i++) { const k = 0.7 + r() * 0.6; col.push(...(p.getY(i) > 0.16 ? [0.075, 0.082, 0.032] : [0.062, 0.043, 0.028]).map((c) => c * k)); }
@@ -106,9 +112,9 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
   // Grey, sharp bits off boulders
   const split = rockUniforms(); split.uTone.value.setRGB(0.4, 0.385, 0.36); split.uMossy.value = 0; split.uTile.value = 1.1;
   const grit = createChips({ world: land, geometries: [34, 35, 36, 37].map(shard), material: rockMaterial(split), each: 90, bounce: 0.22, bite });
-  const brass = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.38 }), thrown = [];
+  const thrown = [];
   // A case rings on stone, and all but vanishes into grass
-  const cases = [0, 1, 2].map((kind) => createChips({ world: land, geometries: [caseShape(kind)], material: brass, each: 26, land: (p) => { const on = under(p.x, p.z, p.y); hear(kind === 1 ? 'hull' : 'brass', p, { vol: on === 'stone' ? 1 : on === 'dirt' ? 0.55 : 0.28 }); } }));
+  const cases = createCases(land, (kind, p) => { const on = under(p.x, p.z, p.y); hear(kind === 1 ? 'hull' : 'brass', p, { vol: on === 'stone' ? 1 : on === 'dirt' ? 0.55 : 0.28 }); });
   // What grenades throw out of the ground: stones, clods, crumbs of earth and torn turf
   const stony = rockUniforms(), earthy = rockUniforms(); earthy.uTone.value.setRGB(0.3, 0.29, 0.28); earthy.uMossy.value = 0; earthy.uLayer.value = LAYER.soil; earthy.uTile.value = 2.1; stony.uTile.value = 1.1; stony.uMossy.value = 0; stony.uTone.value.setRGB(0.5, 0.47, 0.42);
   const lumps = (seeds, o) => seeds.map((n) => { const g = rockGeometry(n, o), p = g.attributes.position, r = rng(n), wide = [0.75 + r() * 0.6, 0.65 + r() * 0.4, 0.7 + r() * 0.6]; for (let i = 0; i < p.count; i++) { const k = 0.8 + r() * 0.36; p.setXYZ(i, p.getX(i) * wide[0] * k, p.getY(i) * wide[1] * k, p.getZ(i) * wide[2] * k); } const flat = g.toNonIndexed(); flat.computeVertexNormals(); return flat; }), dirt = rockMaterial(earthy), soft = { world: land, bounce: 0.06, slide: 0.42 }, dug = {
