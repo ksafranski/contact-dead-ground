@@ -10,6 +10,9 @@ export const TWISTS = {
 };
 const SKINS = ['#a8785c', '#6f4a35', '#c09075', '#8d6047', '#b58468', '#7d543d', '#cda085'];
 
+/** How sharp they are, where a map doesn't say: see squad.js. */
+export const KEEN = { sight: 46, ear: 2.2, call: 26 };
+
 /** Shuffles a copy. */
 const mixed = (r, list) => { const l = [...list]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
 /** A new number for a run. */
@@ -47,6 +50,9 @@ export function makePlan(place, { seed = roll(), twist = null, open = () => fals
   });
   // In a campaign: an officer at one of the posts, with papers that he will run off with
   if (place.papers) { const { stop, beat, flee } = place.papers; stops[stop].men.push({ weapon: 'handgun', officer: true, tag: 'bounty', temper: 'wary', at: beat[0], beat, flee, hold: 12, skin: SKINS[(seed + 2) % SKINS.length] }); }
+  // And in the last leg of one that he put together himself: their commander, in place of one of those who would be there anyway. At the last post, in the last wave, or beside a driver
+  const lead = (m) => m && Object.assign(m, { weapon: 'handgun', officer: true, boss: true, temper: 'wary', hold: 12 });
+  if (place.chief && stops.length) lead(stops.at(-1).men.find((m) => !m.tag.endsWith('crew')));
   if (stops.length) raiders.push(...stops[0].men, ...stops[1].men);
   // Two men to each of their howitzers: one at its wheels, one at its shells
   const works = !!place.battery?.relief, pairOf = (i, more = 0) => { const { at, yaw } = place.heavy[i], out = (u, v) => [at[0] + Math.cos(yaw) * u + Math.sin(yaw) * v, at[1] - Math.sin(yaw) * u + Math.cos(yaw) * v]; return [[[1.05, -0.95]], [[-0.55, -1.7], [-0.9, -2.3]]].map((beat, k) => ({ weapon: k ? 'shotgun' : 'handgun', at: out(...beat[0]), beat: beat.map(([u, v]) => out(u, v)), hold: 12, skin: SKINS[(i * 2 + k + seed + more) % SKINS.length], temper: 'wary', tag: `crew${i}`, yaw, ...(works ? { face: yaw, serves: true, stays: true } : null) })); };
@@ -56,9 +62,11 @@ export function makePlan(place, { seed = roll(), twist = null, open = () => fals
     const n = whole(place.convoy.riders), arms = ['shotgun', 'handgun', ...mixed(r, ['launcher', 'shotgun', 'handgun', 'shotgun', 'handgun'])], posts = mixed(r, [[1, 1.4], [0, -2.6], [2, -0.6], [1, -3.4], [0, 2.4]]), tempers = mixed(r, ['bold', 'steady', 'bold', 'wary', 'steady', 'steady', 'wary']);
     const men = [{ car: 'jeep', seat: 'gunner', weapon: 'handgun', temper: 'steady' }, { car: 'jeep', seat: 'driver', weapon: 'handgun', temper: 'wary' }, { car: 'carrier', seat: 'driver', weapon: 'handgun', temper: 'wary' }, ...Array.from({ length: n }, (_, i) => ({ car: 'carrier', seat: `bench${i + 1}`, weapon: arms[i], temper: tempers[i], guard: i === 1 || (i === 0 && n > 6) ? posts[i] : null })),
       { car: 'supply', seat: 'driver', weapon: 'handgun', temper: 'wary', guard: posts[2] }, { car: 'supply', seat: 'mate', weapon: 'shotgun', temper: 'steady', guard: posts[3] }, { car: 'supply', seat: 'bench1', weapon: 'handgun', temper: 'steady', guard: posts[4] }, { car: 'fuel', seat: 'driver', weapon: 'handgun', temper: 'wary' }];
+    if (place.chief) lead(men.find((m) => m.car === 'supply' && m.seat === 'mate'));
     convoy = { men: men.map((m, i) => ({ ...m, tag: m.car, hold: m.weapon === 'launcher' ? 20 : m.guard ? 16 : 12, skin: SKINS[(i * 3 + seed) % SKINS.length] })) };
   }
   const waves = held ? place.waves({ r, mixed }) : null; if (waves) for (const w of waves) w.men.forEach((m, i) => { m.skin = SKINS[(i * 3 + seed + w.ways.length) % SKINS.length]; });
+  if (place.chief && held) lead(waves.at(-1).men[0]); else if (place.chief && !stops.length && !convoy) lead(raiders.find((m) => !m.tag));
   if (held) {
     if (twist === 'sharp') for (const w of [waves[1], waves[3]]) w.men.push({ weapon: 'sniper', tag: 'sharp', temper: 'wary', post: place.perch.beat.map(world), hold: 40 });
     if (twist === 'bounty') { const w = waves[2], m = w.men.find((o) => o.weapon === 'handgun'); Object.assign(m, { tag: 'bounty', flee: [...place.entries[w.ways[0]]].reverse().slice(1) }); w.men.splice(w.men.indexOf(m), 1); w.men.unshift(m); }
@@ -82,7 +90,7 @@ export function makePlan(place, { seed = roll(), twist = null, open = () => fals
     air: { ...place.air, ...(twist === 'fog' ? { mist: Math.max(place.air?.mist ?? 1, 11), low: 4, thin: 0.02 } : null) },
     supply: { share: twist === 'dry' ? 0.3 : 1, endless: !!place.endless, rounds: place.rounds ?? null, bombs: place.bombs ?? null }, waves,
     /** How sharp they are: see squad.js. Fog blinds them as much as it does him. */
-    keen: { sight: 46, ear: 2.2, call: 26, ...place.keen, ...(twist === 'fog' ? { sight: 24, reach: 22 } : null) },
+    keen: { ...KEEN, ...place.keen, ...(twist === 'fog' ? { sight: 24, reach: 22 } : null) },
   };
 }
 /** How many of each gun there have to be bodies for, over the whole of a run. */

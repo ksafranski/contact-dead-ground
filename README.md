@@ -34,6 +34,14 @@ day and one twist. "Same layout" plays that number again. Dares open armor paint
 - **Going down** starts the leg again, laid out the same, with what he had then. Progress is kept in this browser after each leg. Dares count, but a leg is no best score for its map.
 - To write another, add it to `CAMPAIGNS`. `npm run check` goes through it on paper (`scripts/check-campaigns.js`), and tries each leg with every mix of marks (`check-maps.js`).
 
+**Build your own** makes a campaign out of any three to six maps, in any order. `src/game/build.js` joins them by fixed rules, so the same maps and number always give the same campaign:
+
+- **Order**: the maps are put in the order the sun goes, until he moves one. Where it would have to go back, it is the next day.
+- **Marks**: each map leaves one mark, felt in the next leg: they are not on the look-out (`unaware`), there are fewer of them (`fewer`), or he sets out with all he can carry (`stores`). Each map says in `ROLES` what it leaves and how it feels the first two, so no map needs to know another.
+- **The commander** is in the last leg, whichever map that is, and it can't be won while he lives.
+- One is kept at a time, in this browser. Putting another together takes its place.
+- A new map needs an entry in `ROLES`; `npm run check` says so if it is missing. It puts together every order of three or four maps, and every five or six in their usual order.
+
 - `src/maps/`: one file for each map: how the land lies, what is built on it, where things may be put, and how it is played. `range.js` is the practice
   field and names every part. To add a map, write another and list it in `index.js`; its picture for the front screen is `public/maps/<id>.jpg`.
   `homes.js` builds ruined houses from a few numbers, for any map, and `grounded` in it stands walls on whatever ground they are on. `isles` are gravel bars in a river. `sort` is the word beside the name in the list, `heavy` says where mortars and howitzers stand, and `kit`, `rounds` and `endless` what you set out with.

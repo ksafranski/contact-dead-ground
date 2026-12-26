@@ -26,6 +26,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #050806; col
 #screen .item:disabled { cursor: default; color: rgb(217 255 230 / .5); }
 #screen .item .note { margin-left: auto; font-size: 15px; color: rgb(217 255 230 / .78); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #screen .map { font-size: clamp(20px, min(2vw, 3.1vh), 29px); padding-block: min(9px, .72vh); } #screen .main { font-size: 26px; color: var(--lit); }
+#screen .pick:not(.in) .step i { visibility: hidden; } #screen .pick.in, #screen .pick.in .note { color: var(--lit); } #screen .pick .note span { min-width: 1ch; text-align: center; }
 #screen .small { padding-top: 16px; } #screen .small .item { font-size: 17px; padding-block: 5px; }
 #screen .step { display: flex; align-items: center; gap: 12px; } #screen .step i { width: 0; height: 0; border: 6px solid transparent; padding: 0; cursor: pointer; } #screen .step .less { border-right-color: currentColor; border-left-width: 0; } #screen .step .more { border-left-color: currentColor; border-right-width: 0; }
 #screen .item:disabled .step i { visibility: hidden; }

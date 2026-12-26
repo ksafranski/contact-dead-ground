@@ -1,6 +1,6 @@
-// What is remembered from one visit to the next, in this browser only: the best on each map, the dares done, how far he is in each campaign (tales) and the best he has done in it (told), and the look he has chosen.
+// What is remembered from one visit to the next, in this browser only: the best on each map, the dares done, how far he is in each campaign (tales) the best he has done in it (told), the campaign he put together himself (own: see build.js), and the look he has chosen.
 const KEY = 'pick-a-fight';
-const blank = () => ({ best: {}, dares: {}, armor: 'olive', visor: 'worn', volume: 0.8, first: true, wins: 0, tales: {}, told: {} });
+const blank = () => ({ best: {}, dares: {}, armor: 'olive', visor: 'worn', volume: 0.8, first: true, wins: 0, tales: {}, told: {}, own: null });
 export function createRecords() {
   let all = blank(); try { all = { ...all, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* nothing kept, or nowhere to keep it */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* nowhere to keep it */ } };
@@ -9,6 +9,8 @@ export function createRecords() {
     get all() { return all; }, set(key, v) { all[key] = v; keep(); }, get dares() { return done(); }, has: (map, dare) => !!all.dares[map]?.includes(dare),
     /** How far he is in a campaign, or null. */
     taleOf: (id) => all.tales[id] ?? null, setTale(id, at) { if (at) all.tales[id] = at; else delete all.tales[id]; keep(); },
+    /** A campaign of his own, in place of the last one and all that came of it. */
+    make(recipe) { all.own = recipe; delete all.tales.own; delete all.told.own; keep(); },
     /** Notes a campaign seen through to its end. Says whether it beat the last time. */
     finish(id, { score, time }) { const was = all.told[id], best = !was || score > was.score; if (best) all.told[id] = { score, time }; delete all.tales[id]; keep(); return best; },
     /** Notes how a run went. In a campaign (tale) it is no best for the map, as he may have had it easier or harder. Returns { best (it beat the last best), dares (new ones), gifts (what those opened up) }. */

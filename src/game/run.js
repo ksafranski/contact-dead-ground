@@ -18,13 +18,15 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
   const { place, twist } = plan, { player } = fight, score = createScore({ time: () => t, field: () => field }), done = new Set(), him = () => player.inst.object.position; let t = 0, over = false, said = null, still = 0; // done: names of things that count toward dares
   const [cx, cz] = [place.site.x, place.site.z], away = (x, z) => Math.hypot(him().x - x, him().z - z), up = () => squad.men.filter((m) => m.alive);
   const say = (text, long = 5) => { said = { text, until: t + long }; };
-  const finish = (won, why) => { if (over) return; over = true; took = t; ended(won, why); }; let took = 0;
+  // Their commander, in the last leg of a campaign he put together himself: it can't be won while that one lives. owed: what it would have ended with, if he didn't
+  const { chief = null } = place, boss = () => (chief ? up().find((m) => m.boss) : null); let owed = null;
+  const finish = (won, why) => { if (over) return; if (won && boss()) { if (!owed) { owed = why; say(`${chief} is still alive. Find him`, 6); } return; } over = true; took = t; ended(won, why); }; let took = 0;
   /** Ways in that he can't see somebody appear at, best first. */
   const eye = new THREE.Vector3(), at = new THREE.Vector3(), look = new THREE.Vector3();
   function unseen(list) { camera.getWorldDirection(look); return [...list].map((way) => { const [x, z] = way[0]; at.set(x, field.groundAt(x, z) + 1.4, z); eye.copy(camera.position); const d = at.distanceTo(eye), ahead = at.clone().sub(eye).normalize().dot(look), open = fight.combat.clear(eye, at); return { way, bad: (open && ahead > 0.35 ? (d < 90 ? 100 : 20) : 0) + (d < 26 ? 60 : 0) + plan.r() * 8 }; }).sort((a, b) => a.bad - b.bad).map(({ way }) => way); }
   /** Sends some of them in, each along a way of his own if he has one (way, and how long he hangs back, late), or in file along one of the ways. Those there is no body free for wait, and are tried again. */
   const coming = []; function send(list, ways) { list.forEach((m, i) => { const way = m.way ?? ways[i % ways.length], off = m.way ? 0 : (i % 3) - 1; coming.push({ ...m, way, off, wait: m.late ?? i * 0.7 }); }); }
-  function arrive(dt) { for (let i = coming.length - 1; i >= 0; i--) { const c = coming[i]; if ((c.wait -= dt) > 0) continue; const [[x, z], ...rest] = c.way; if (squad.deploy(c.post ? { ...c, at: [x, z], beat: c.post, route: [c.post[0]] } : { weapon: c.weapon, tag: c.tag, flee: c.flee, at: [x + c.off * 1.6, z + c.off], route: rest.map(([u, v]) => [u + c.off * 1.4, v]), hold: c.hold, temper: c.temper, skin: c.skin })) coming.splice(i, 1); else c.wait = 0.8; } }
+  function arrive(dt) { for (let i = coming.length - 1; i >= 0; i--) { const c = coming[i]; if ((c.wait -= dt) > 0) continue; const [[x, z], ...rest] = c.way; if (squad.deploy(c.post ? { ...c, at: [x, z], beat: c.post, route: [c.post[0]] } : { weapon: c.weapon, officer: c.officer, boss: c.boss, tag: c.tag, flee: c.flee, at: [x + c.off * 1.6, z + c.off], route: rest.map(([u, v]) => [u + c.off * 1.4, v]), hold: c.hold, temper: c.temper, skin: c.skin })) coming.splice(i, 1); else c.wait = 0.8; } }
   /** Fills up some of what he has emptied, and always the rockets. */
   function restock() { const all = field.ammo.list.filter((b) => !b.out && b.left < b.most); all.sort(() => plan.r() - 0.5).filter((b) => b.kind !== 'rocket').slice(0, 3).concat(all.filter((b) => b.kind === 'rocket')).forEach((b) => field.ammo.refill(b)); }
   /** Mortars he could go to: with shells left, and nobody near them to say otherwise. far: how far off he is told of them, m. */
@@ -243,11 +245,11 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
 
   return {
     plan, score, done, get time() { return t; }, get over() { return over; },
-    update(dt) { t += dt; still = squad.roused ? still + dt : still; if (glint) { const m = up().find((o) => o.tag === 'sharp'); glint.update(m?.inst ?? null, camera, dt, m && squad.sure(m) < WINK[0] && squad.sure(m) > WINK[1] ? 1 : 0); } if (over) return; arrive(dt); goal.update(dt); if (!player.alive) finish(false, 'You went down'); },
+    update(dt) { t += dt; still = squad.roused ? still + dt : still; if (glint) { const m = up().find((o) => o.tag === 'sharp'); glint.update(m?.inst ?? null, camera, dt, m && squad.sure(m) < WINK[0] && squad.sure(m) > WINK[1] ? 1 : 0); } if (over) return; arrive(dt); if (!owed) goal.update(dt); else if (!boss()) finish(true, owed); if (!player.alive) finish(false, 'You went down'); },
     fell(m, how) {
       still = 0;
-      score.fell(m, { ...how, tag: m.tag }, { airborne: how.by === 'shot' && player.inst.gait.airborne }); if (fight.crew.on?.kind === 'howitzer' && score.lately >= 3) done.add('three'); if (fight.crew.on?.kind === 'mortar' && how.by === 'blast') done.add('tube'); if (m.tag === 'bounty') { done.add('papers'); say('You have the papers'); } goal.fell?.(m);
-      if (!over && goal.last()) slow();
+      score.fell(m, { ...how, tag: m.tag }, { airborne: how.by === 'shot' && player.inst.gait.airborne }); if (fight.crew.on?.kind === 'howitzer' && score.lately >= 3) done.add('three'); if (fight.crew.on?.kind === 'mortar' && how.by === 'blast') done.add('tube'); if (m.tag === 'bounty') { done.add('papers'); say('You have the papers'); } goal.fell?.(m); if (chief && m.boss) say(`That was ${chief}`, 6);
+      if (!over && (owed ? m.boss : goal.last())) slow();
     },
     away(m) { goal.away?.(m); if (m.tag === 'bounty') say('The papers got away'); },
     noticed(m) { done.add('seen'); if (m.tag === 'bounty') say('The one with the papers is running'); },
@@ -255,9 +257,9 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
     tell(what, p) { goal.tell?.(what, p); },
     /** For the display: see play/hud.js. */
     task() {
-      const now = goal.task(), prize = up().find((m) => m.tag === 'bounty'), line = said && t < said.until ? said.text : now.line, marks = [...now.marks]; if (prize) { const p = prize.inst.object.position; marks.push({ x: p.x, z: p.z, y: p.y, up: 2.3, near: 4, sign: true, plot: false, label: 'Papers' }); }
+      const him = boss(), now = owed ? { title: `Find ${chief}`, line: 'It isn’t over while he lives', left: 0, most: 0, marks: [] } : goal.task(), prize = up().find((m) => m.tag === 'bounty'), line = said && t < said.until ? said.text : now.line, marks = [...now.marks]; if (prize) { const p = prize.inst.object.position; marks.push({ x: p.x, z: p.z, y: p.y, up: 2.3, near: 4, sign: true, plot: false, label: 'Papers' }); } if (him) { const p = him.inst.object.position; marks.push({ x: p.x, z: p.z, y: p.y, up: 2.5, near: 6, sign: true, plot: !!owed, label: chief }); }
       // The last one or two of them, when nobody has fallen for a while: where to look
-      const rest = up(); if (still > 40 && !coming.length && rest.length < 3) for (const m of rest) if (m !== prize) { const p = m.inst.object.position; marks.push({ x: p.x, z: p.z, y: p.y, up: 2.3, near: 4, sign: true, plot: false }); }
+      const rest = up(); if (still > 40 && !coming.length && rest.length < 3) for (const m of rest) if (m !== prize && m !== him) { const p = m.inst.object.position; marks.push({ x: p.x, z: p.z, y: p.y, up: 2.3, near: 4, sign: true, plot: false }); }
       return { ...now, marks, line, cheer: score.cheer };
     },
     /** What he did, for the last screen. */

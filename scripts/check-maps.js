@@ -11,9 +11,14 @@ globalThis.document = { createElement: () => ({ width: 300, height: 150, style: 
 const { block } = await import('../src/kit/world.js'), { FIELD } = await import('../src/assets/field.js'), { PLACES } = await import('../src/maps/index.js'), { TWISTS, makePlan, musterOf } = await import('../src/game/plan.js'), { createRun } = await import('../src/game/run.js');
 const { GUNS, HEAVY } = await import('../src/assets/combat.js'), { WEAPONS } = await import('../src/assets/weapons.js'), { SOUNDS, LOOPS } = await import('../src/assets/sound.js'), { NAMES, SHAPES, GIFTS } = await import('../src/play/hud.js'), { KINDS } = await import('../src/assets/ammo.js');
 
-const { CAMPAIGNS, begin, placeOf } = await import('../src/game/campaign.js');
+const { CAMPAIGNS, begin, placeOf } = await import('../src/game/campaign.js'), { ORDER, ROLES, compose } = await import('../src/game/build.js');
 /** The map as each campaign has it, with every mix of what he may have done before it: [[what to call it, place], …]. */
-const legsOn = (id) => Object.values(CAMPAIGNS).flatMap((t) => t.legs.flatMap((leg, n) => { if (leg.map !== id) return []; const before = t.legs.slice(0, n).flatMap((l) => l.marks.map((m) => m.id)); return Array.from({ length: 2 ** before.length }, (_, k) => { const marks = Object.fromEntries(before.map((m, i) => [m, !!(k & (1 << i))])); return [`${t.name}, ${leg.name}, with ${before.filter((m) => marks[m]).join(' and ') || 'nothing'} done`, placeOf(leg, { ...begin(), n, marks })]; }); }));
+const legsOn = (id) => [...ownOn(id), ...Object.values(CAMPAIGNS).flatMap((t) => t.legs.flatMap((leg, n) => { if (leg.map !== id) return []; const before = t.legs.slice(0, n).flatMap((l) => l.marks.map((m) => m.id)); return Array.from({ length: 2 ** before.length }, (_, k) => { const marks = Object.fromEntries(before.map((m, i) => [m, !!(k & (1 << i))])); return [`${t.name}, ${leg.name}, with ${before.filter((m) => marks[m]).join(' and ') || 'nothing'} done`, placeOf(leg, { ...begin(), n, marks })]; }); }))];
+/** And as it is in one that he puts together himself: after a map that leaves each sort of mark, whether he did it or not, in the middle and at the end. */
+function ownOn(id) {
+  if (!ROLES[id]) return []; const others = ORDER.filter((o) => o !== id), before = [...new Map(others.map((o) => [ROLES[o].leaves.sort, o])).values()];
+  return before.flatMap((o) => { const [a, b] = others.filter((x) => x !== o); return [[a, o, id], [a, o, id, b]].flatMap((maps) => [true, false].map((did) => [`his own, after ${o}, ${did ? 'done' : 'not done'}${maps.length < 4 ? ', at the end' : ''}`, placeOf(compose({ seed: 1, maps }).legs[2], { ...begin(), n: 2, marks: { [o]: did } })])); });
+}
 
 const root = new URL('../', import.meta.url), wantedId = (id) => !only.length || only.includes(id), here = (path) => existsSync(new URL(path, root)), read = (path) => readFileSync(new URL(path, root), 'utf8'), only = process.argv.slice(2); let faults = 0;
 const say = (where, what) => { faults++; console.warn(`  ${where}: ${what}`); };
@@ -165,6 +170,7 @@ for (const place of Object.values(PLACES)) {
       for (const [n, w] of (plan.waves ?? []).entries()) for (const m of w.men) for (const [i, [x, z]] of (m.way ?? []).entries()) if (![0, 0.6, -0.6].some((dx) => [0, 0.6, -0.6].some((dz) => away.far(x + dx, z + dz) < Infinity))) once(`waves[${n}]`, `somebody's way in can't be walked, at point ${i}: ${place.toCamp(x, z).map((v) => v.toFixed(1)).join(', ')}`);
       for (const b of plan.boxes) boxes[b.kind] = (boxes[b.kind] ?? 0) + 1; for (const [k, n] of Object.entries(boxes)) { if (!KINDS[k]) once('supplies', `there is no such box as “${k}”`); if (n > (place.room.boxes[k] ?? 0)) once('room.boxes', `holds ${place.room.boxes[k] ?? 0} of ${k}, and ${n} are wanted`); }
       for (const m of men) if (!GUNS[m.weapon]) once('raiders', `there is no such gun as “${m.weapon}”`); for (const g of plan.left) if (!GUNS[g.id]) once('loot', `there is no such gun as “${g.id}”`);
+      if (as.chief && [...new Set([...men, ...(plan.convoy?.men ?? [])])].filter((m) => m.boss).length !== 1) once('chief', `there should be one ${as.chief}`);
       if (as.officers?.boss && men.filter((m) => m.boss).length !== 1) once('officers', `there should be one ${as.officers.boss}`);
       if ((twist === null || tale) && seed === 1) {
         const scene = new Scene(), camera = new PerspectiveCamera(), him = new Object3D(); him.position.set(plan.start.at[0], field.groundAt(...plan.start.at), plan.start.at[1]);

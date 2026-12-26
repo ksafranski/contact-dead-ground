@@ -1,15 +1,15 @@
-// Campaigns: several maps played as one story. What he carries goes with him from leg to leg, and what he did in one is felt in the next. Nothing here is drawn: the screens are in screens.js, and what a run is made of in plan.js.
+// Campaigns: several maps played as one story. Those written by us are here; those he puts together himself are made in build.js, and come out the same. What he carries goes with him from leg to leg, and what he did in one is felt in the next. Nothing here is drawn: the screens are in screens.js, and what a run is made of in plan.js.
 import { GUNS } from '../assets/combat.js';
 import { PLACES } from '../maps/index.js';
 import { roll } from './plan.js';
 
-const LEAST = { bombs: 1 }; // he never sets out with less than this, nor with fewer rounds for a gun than lie by one that is found (`found` in GUNS)
+const LEAST = { bombs: 1 }, POCKETS = 3; // he never sets out with less than this, nor with fewer rounds for a gun than lie by one that is found (`found` in GUNS)
 
 /**
  * A leg: map: which one it is played on. name, when, lead: what it is called there, the time of day, and the story up to it. opening: the first thing on the display. hour: the time of day, where the map's own won't do.
  * marks: what can be done there that is felt later: { id, ask (what he is told to try), got(how) (whether he did; see `after`), yes, no (what the briefing says of it later), felt (in which leg, from 0, if that isn't the next) }.
  * change(place, has): what is different about the map in this campaign, as parts of it to put in place of its own. has(id): whether an earlier leg left that mark.
- * issue: a gun he is given for it, with so many rounds, in place of one of his.
+ * issue: a gun he is given for it, with so many rounds, in place of one of his. full: the mark that has him set out with all he can carry.
  */
 export const CAMPAIGNS = {
   dead: {
@@ -55,16 +55,16 @@ export const legOf = (tale, at) => tale.legs[at.n];
 export const orderOf = (tale, at) => ({ map: legOf(tale, at).map, seed: 1 + ((at.seed * 31 + at.n * 1777) % 9998), twist: 'none', tale: tale.id });
 
 /** What he sets out with: { kit, hand, rounds: { gun: how many }, bombs }, or null for what the map gives. */
-export function packed(leg, carry) {
-  if (!carry) return null; let { kit, hand } = carry; const rounds = {}, { issue } = leg;
-  for (const id of kit) rounds[id] = Math.min(GUNS[id].rounds, Math.max(carry.rounds[id] ?? 0, GUNS[id].found));
+export function packed(leg, { carry, marks }) {
+  if (!carry) return null; let { kit, hand } = carry; const rounds = {}, { issue } = leg, all = !!(leg.full && marks[leg.full]);
+  for (const id of kit) rounds[id] = all ? GUNS[id].rounds : Math.min(GUNS[id].rounds, Math.max(carry.rounds[id] ?? 0, GUNS[id].found));
   // What he is given takes the place of the last of his guns that isn't in his hand
   if (issue) { const [id, n] = issue; if (!kit.includes(id)) { const out = kit.findLast((g) => g !== hand) ?? kit[0]; kit = [...kit.filter((g) => g !== out), id]; delete rounds[out]; } rounds[id] = Math.max(rounds[id] ?? 0, n); hand = id; }
-  return { kit: [...kit], hand: kit.includes(hand) ? hand : kit[1] ?? kit[0], /* he may have ended the last leg at a big gun */ rounds, bombs: Math.max(LEAST.bombs, carry.bombs) };
+  return { kit: [...kit], hand: kit.includes(hand) ? hand : kit[1] ?? kit[0], /* he may have ended the last leg at a big gun */ rounds, bombs: all ? POCKETS : Math.max(LEAST.bombs, carry.bombs) };
 }
 /** The map as it is in this leg: its own, but for what the story and the marks change. */
 export function placeOf(leg, at) {
-  const place = PLACES[leg.map], pack = packed(leg, at.carry);
+  const place = PLACES[leg.map], pack = packed(leg, at);
   return { ...place, ...leg.change?.(place, (id) => !!at.marks[id]), ...(leg.hour ? { hours: [leg.hour, leg.hour] } : null), opening: leg.opening, ...(pack ? { kit: pack.kit, hand: pack.hand, rounds: pack.rounds, bombs: pack.bombs } : null) };
 }
 /** Where it stands once a leg is won. how: { done (see run.js), time, score, field, carry }. */
