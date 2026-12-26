@@ -1,15 +1,19 @@
-// What is remembered from one visit to the next, in this browser only: the best on each map, the dares done, and the look he has chosen.
+// What is remembered from one visit to the next, in this browser only: the best on each map, the dares done, how far he is in each campaign (tales) and the best he has done in it (told), and the look he has chosen.
 const KEY = 'pick-a-fight';
-const blank = () => ({ best: {}, dares: {}, armor: 'olive', visor: 'worn', volume: 0.8, first: true, wins: 0 });
+const blank = () => ({ best: {}, dares: {}, armor: 'olive', visor: 'worn', volume: 0.8, first: true, wins: 0, tales: {}, told: {} });
 export function createRecords() {
   let all = blank(); try { all = { ...all, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* nothing kept, or nowhere to keep it */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* nowhere to keep it */ } };
   const done = () => Object.values(all.dares).reduce((n, d) => n + d.length, 0);
   return {
     get all() { return all; }, set(key, v) { all[key] = v; keep(); }, get dares() { return done(); }, has: (map, dare) => !!all.dares[map]?.includes(dare),
-    /** Notes how a run went. Returns { best (it beat the last best), dares (new ones), gifts (what those opened up) }. */
-    note({ map, score, time, won, dares = [] }) {
-      const before = done(), was = all.best[map], best = won && (!was || score > was.score); if (best) all.best[map] = { score, time };
+    /** How far he is in a campaign, or null. */
+    taleOf: (id) => all.tales[id] ?? null, setTale(id, at) { if (at) all.tales[id] = at; else delete all.tales[id]; keep(); },
+    /** Notes a campaign seen through to its end. Says whether it beat the last time. */
+    finish(id, { score, time }) { const was = all.told[id], best = !was || score > was.score; if (best) all.told[id] = { score, time }; delete all.tales[id]; keep(); return best; },
+    /** Notes how a run went. In a campaign (tale) it is no best for the map, as he may have had it easier or harder. Returns { best (it beat the last best), dares (new ones), gifts (what those opened up) }. */
+    note({ map, score, time, won, dares = [], tale = null }) {
+      const before = done(), was = all.best[map], best = won && !tale && (!was || score > was.score); if (best) all.best[map] = { score, time };
       const fresh = won ? dares.filter((d) => !all.dares[map]?.includes(d)) : []; if (fresh.length) all.dares[map] = [...(all.dares[map] ?? []), ...fresh];
       if (won) all.wins++; keep(); return { best, dares: fresh, gifts: GIFTS.filter((g) => g.at > before && g.at <= done()) };
     },

@@ -2,7 +2,7 @@
 
 Quick fights in the browser. Run `npm run dev` and open http://localhost:5180.
 
-- `/` is the game: pick a map, play for a few minutes, see how it went, go again.
+- `/` is the game: play a campaign, or pick a map, play for a few minutes, see how it went, go again.
 - `/stage` is the workshop: everything can be looked at, tuned and tried out there, on the old practice field or on any of the game's maps
   (the Map list, top left).
 
@@ -25,6 +25,14 @@ Nine maps, from careful to loud, each with one goal, three dares and a best scor
 
 Every run is laid out afresh from a number: who is where and with what, where guns, ammunition and drums are, where you set out from, the time of
 day and one twist. "Same layout" plays that number again. Dares open armor paint and visors, whichever maps they are done on.
+
+**Campaigns** are several maps played as one story. *Dead Ground* is the first: Lights Out, The Hard Road, The Big Gun and Long Shot, in four legs from one evening to the next. `src/game/campaign.js` holds them:
+
+- **What he carries** goes with him: guns, rounds and grenades, though never fewer rounds than lie by a gun that is found. For the last leg he is given a sniper rifle in place of one of his guns (`issue`).
+- **Marks**: each leg has one or two things to try, shown in its briefing. Whether he did them changes a later leg (`change`), and its briefing says so (`yes`, `no`):
+  blow the first dump unseen, and nobody comes up behind him on the road; shoot the officer on the moor, and Sorokin is marked at the keep; reach the pass within eight minutes, and there are fewer men on the hill; leave twelve shells, and the keep has fewer guards and one officer less.
+- **Going down** starts the leg again, laid out the same, with what he had then. Progress is kept in this browser after each leg. Dares count, but a leg is no best score for its map.
+- To write another, add it to `CAMPAIGNS`. `npm run check` goes through it on paper (`scripts/check-campaigns.js`), and tries each leg with every mix of marks (`check-maps.js`).
 
 - `src/maps/`: one file for each map: how the land lies, what is built on it, where things may be put, and how it is played. `range.js` is the practice
   field and names every part. To add a map, write another and list it in `index.js`; its picture for the front screen is `public/maps/<id>.jpg`.

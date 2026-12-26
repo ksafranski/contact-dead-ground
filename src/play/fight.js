@@ -44,7 +44,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
   // What he has left: rounds for each gun, by id, and grenades. dry: seconds since he last pulled the trigger on an empty gun, or reached for a grenade he hasn't got. news: what he has just been given, as [gun or 'grenade', how many]
   const rounds = {}, taken = new Map(), news = { got: [], age: 9 }, dry = { gun: 9, bombs: 9 }; let bombs = POCKETS, clicked = false, spent = 0, lobbed = 0, worst = 1; // spent, lobbed: shots and grenades so far. worst: how low his health has been, 0 to 1
   let good = false; // the sight is on someone this gun can be counted on to hit from here
-  let load = { share: 1, endless: false, rounds: null }; // what he sets out with: the share of all he can carry, whether it never runs out, and so many for this gun or that, by id
+  let load = { share: 1, endless: false, rounds: null, bombs: null }; // what he sets out with: the share of all he can carry, whether it never runs out, and so many for this gun or that, by id, or so many grenades
   let due = null, rest = 0; // due: a slam of the gun or a throw asked for while his hands were busy, { what, left (seconds it is still wanted, not counting a change of weapon) }; rest: seconds before the next
   let volley = 0, from = null; // rounds still to come of the burst he has begun, and the gun it came from
   let held = false, shot = 0, idle = 9, cool = 0, red = 0, mark = 0, last = 0, wide = 0, pip = 0, foe = false, range = null; // wide: how much his last shots have thrown him off, 0 to 1; pip: seconds to the next warning; foe: the sight is on someone; range: how far off what it is on is, m
@@ -205,7 +205,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
     hurt.style.opacity = red.toFixed(3);
   }
   /** Everything he can carry. */
-  const stock = () => { for (const id in GUNS) rounds[id] = load.rounds?.[id] ?? Math.max(1, Math.round(GUNS[id].rounds * load.share)); bombs = Math.round(POCKETS * load.share); taken.clear(); news.age = dry.gun = dry.bombs = 9; };
+  const stock = () => { for (const id in GUNS) rounds[id] = load.rounds?.[id] ?? Math.max(1, Math.round(GUNS[id].rounds * load.share)); bombs = load.bombs ?? Math.round(POCKETS * load.share); taken.clear(); news.age = dry.gun = dry.bombs = 9; };
   function reset() { stock(); spent = lobbed = 0; worst = 1; Object.assign(player, { alive: true, shield: SHIELD, health: HEALTH, safe: 9 }); held = false; volley = 0; due = null; rest = 0; idle = blow.age = 9; shot = cool = red = mark = last = 0; player.inst?.aimAt(null); crew.reset(); drive.reset(); combat.reset(); loose.clear(); laid = false; offer = want = null; }
   return {
     /** What he does with a heavy weapon: see crew.js. */
@@ -221,7 +221,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
     grenade() { if (!player.alive || !player.inst || crew.on || seat.at) return; if (!bombs) { dry.bombs = 0; return void sound?.play('empty'); } due = { what: 'throw', left: 0.6 }; },
     /** What he has left, for the display: rounds by gun, and grenades (bombs, of pockets). dry, news: see above. */
     /** What he sets out with from the next reset on: { share, endless }. */
-    set load(l) { load = { share: 1, endless: false, rounds: null, ...l }; }, get endless() { return load.endless; }, get spent() { return spent; }, get lobbed() { return lobbed; }, get worst() { return worst; },
+    set load(l) { load = { share: 1, endless: false, rounds: null, bombs: null, ...l }; }, get endless() { return load.endless; }, get spent() { return spent; }, get lobbed() { return lobbed; }, get worst() { return worst; },
     rounds, news, dry, pockets: POCKETS, get bombs() { return bombs; },
     /** Pressing always gets one shot off, once he is lined up, however brief the press. */
     trigger(on) {

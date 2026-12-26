@@ -14,6 +14,7 @@ import { createFight } from '../play/fight.js';
 import { createChase } from '../play/chase.js';
 import { createHud } from '../play/hud.js';
 import { createGamepad } from '../play/gamepad.js';
+import { CAMPAIGNS, after, begin, legOf, orderOf, over, placeOf } from './campaign.js';
 import { makePlan, musterOf } from './plan.js';
 import { ARMOR, VISOR, createRecords } from './records.js';
 import { createRun } from './run.js';
@@ -72,18 +73,18 @@ function dress() { paint(); hud.visor(VISOR[records.all.visor] ?? VISOR.worn); }
 /** Nothing solid between two places on the ground, a man's eyes above it. */
 const open = ([ax, az], [bx, bz]) => { const a = new THREE.Vector3(ax, groundAt(ax, az) + 1.6, az), b = new THREE.Vector3(bx, groundAt(bx, bz) + 1.4, bz); return fight.combat.clear(a, b); };
 let turn = 0;
-/** order: { map, seed, twist }. Shows what is to be done, and builds it behind that. */
+/** order: { map, seed, twist, tale (the campaign it is a leg of, if it is) }. Shows what is to be done, and builds it behind that. */
 async function prepare(order) {
   try { await build(order); } catch (e) { console.error(e); if (state.order === order && !state.ready) screens.fail("Couldn't load this map. See the browser console."); }
 }
 async function build(order) {
-  const mine = ++turn, place = PLACES[order.map], fresh = state.place !== place; state.ready = false; state.run?.dispose(); state.run = null; state.order = order; go('brief'); screens.brief({ place, plan: null, order }); const bar = (k) => { if (mine === turn) screens.progress(k); };
+  const mine = ++turn, tale = CAMPAIGNS[order.tale] ?? null, place = PLACES[order.map], here = tale ? placeOf(legOf(tale, records.taleOf(tale.id)), records.taleOf(tale.id)) : place, /* the map as it is in this run */ fresh = state.place !== place; state.ready = false; state.run?.dispose(); state.run = null; state.order = order; go('brief'); screens.brief({ place, plan: null, order }); const bar = (k) => { if (mine === turn) screens.progress(k); };
   bar(0.08); await breath(); if (mine !== turn) return;
   if (fresh) {
     if (state.field) { scene.remove(state.field.object); free(state.field.object); state.field.dispose(); gone.push(state.field.object); state.field = null; }
     state.place = place; state.field = byId.field.create(settingsFor('field'), place); stage.over(place); state.field.people = () => fight.combat.people(); scene.add(state.field.object);
   } else state.field.reset();
-  bar(0.4); await breath(); await people; if (mine !== turn) return; const plan = (state.plan = makePlan(place, { ...order, open })); order.seed = plan.seed; order.twist = plan.twist; screens.brief({ place, plan, order });
+  bar(0.4); await breath(); await people; if (mine !== turn) return; const plan = (state.plan = makePlan(here, { ...order, open })); order.seed = plan.seed; order.twist = plan.twist; screens.brief({ place, plan, order });
   const made = await state.squad.ready(musterOf(plan), (k) => bar(0.4 + 0.4 * k)); if (mine !== turn) return; setUp(plan); bar(0.85); await breath(); if (mine !== turn) return;
   if (fresh || made) { state.squad.object.visible = false; await screen.warm(state.squad.object, fight.combat.sample); state.squad.object.visible = true; } if (mine !== turn) return; letGo(gone, scene); if (fresh) { hud.chart(); look(0); screen.gauge(() => draw(0)); }
   bar(1); state.ready = true; screens.ready();
@@ -110,9 +111,17 @@ function resume() { go('play'); if (pad.sticks) chase.take(); else chase.grab();
 function pause() { if (!playing() || tail < 9) return; go('pause'); screens.pause({ place: state.place, order: state.order }); }
 /** The run is over and he has seen how it ended: what it came to. */
 function finished() {
-  if (state.at !== 'play') return; const { run, order } = state, sum = run.close(state.won), news = records.note({ map: order.map, ...sum }); tail = Infinity; go('over'); screens.over({ place: state.place, order, why: state.why, sum, news });
+  if (state.at !== 'play') return; const { run, order } = state, tale = CAMPAIGNS[order.tale], sum = run.close(state.won), news = records.note({ map: order.map, ...sum, tale }); tail = Infinity; go('over');
+  if (!tale) return screens.over({ place: state.place, order, why: state.why, sum, news });
+  // A leg of a campaign: he goes on from here with what he has left, or back to where it began with what he had then
+  const was = records.taleOf(tale.id), now = sum.won ? after(tale, was, { done: run.done, time: sum.time, score: sum.score, field: state.field, carry: carried() }) : { ...was, falls: was.falls + 1 }, last = over(tale, now), best = last && records.finish(tale.id, now); if (!last) records.setTale(tale.id, now);
+  screens.leg({ tale, was, now, last, best, why: state.why, sum, news });
 }
 function home() { turn++; state.run?.dispose(); state.run = null; state.ready = false; go('home'); if (state.squad) state.squad.reset([]); screens.home(); }
+/** What he has on him. */
+const carried = () => { const { kit, weapon } = state.inst; return { kit: [...kit], hand: weapon, rounds: Object.fromEntries(kit.map((id) => [id, fight.rounds[id]])), bombs: fight.bombs }; };
+/** On with a campaign, or from its beginning. */
+function tell(id, fresh = false) { if (fresh || !records.taleOf(id)) records.setTale(id, begin()); prepare(orderOf(CAMPAIGNS[id], records.taleOf(id))); }
 let freed = 0;
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) { freed = performance.now(); pause(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -122,7 +131,7 @@ addEventListener('keydown', (e) => {
   if (key === 'm') { records.set('volume', (sound.volume = sound.volume ? 0 : 0.8)); screens.volume(); } if (key === 'v' && playing()) state.first = !state.first;
 });
 
-const screens = createScreens({ box: $('screen'), games: GAMES, records, sound, on: { play: prepare, start, resume, home, again: (same) => { const { order } = state; prepare({ ...order, seed: same ? order.seed : undefined, twist: same ? order.twist : null }).then(() => {}); }, look: dress } });
+const screens = createScreens({ box: $('screen'), games: GAMES, records, sound, tales: Object.values(CAMPAIGNS), on: { play: prepare, tell, start, resume, home, again: (same) => { const { order } = state; prepare({ ...order, seed: same ? order.seed : undefined, twist: same ? order.twist : null }).then(() => {}); }, look: dress } });
 
 // ── Loop ──────────────────────────────────────────────────────────────────
 function resize() {

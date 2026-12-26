@@ -15,7 +15,7 @@ const mixed = (r, list) => { const l = [...list]; for (let i = l.length - 1; i >
 /** A new number for a run. */
 export const roll = () => 1 + Math.floor(Math.random() * 9998);
 
-/** twist: one of TWISTS, or left to the number. open(a, b): whether somebody at one place on the ground could see somebody at the other. */
+/** twist: one of TWISTS, 'none', or left to the number. open(a, b): whether somebody at one place on the ground could see somebody at the other. */
 export function makePlan(place, { seed = roll(), twist = null, open = () => false } = {}) {
   const r = rng(seed * 7919 + 13), R = (a, b) => lerp(a, b, r()), whole = ([a, b]) => a + Math.floor(r() * (b - a + 1)), one = (l) => l[Math.floor(r() * l.length)];
   const odd = one(place.twists ?? Object.keys(TWISTS)); twist = twist ?? odd; const world = ([x, z]) => place.fromCamp(x, z), { site } = place;
@@ -33,6 +33,7 @@ export function makePlan(place, { seed = roll(), twist = null, open = () => fals
     const { posts, late: more = [], skulk } = place.officers, sets = mixed(r, posts), kept = []; let n = 0; for (const p of sets) if (kept.length < place.officers.here && kept.every((o) => Math.hypot(o.at[0] - p.at[0], o.at[1] - p.at[1]) > 12)) kept.push(p); for (const p of sets) if (kept.length < place.officers.here && !kept.includes(p)) kept.push(p);
     const skin = () => SKINS[(n++ * 3 + seed) % SKINS.length], chief = (more) => ({ weapon: 'handgun', officer: true, tag: 'officer', temper: 'wary', stays: true, skulk, flee: [...mixed(r, place.entries)[0]].reverse(), skin: skin(), ...more }), guard = (i, more) => ({ weapon: one(i % 2 ? ['handgun', 'handgun', 'shotgun'] : ['shotgun', 'handgun', 'launcher'].slice(0, n % 5 ? 2 : 3)), temper: i ? 'wary' : 'steady', stays: i > 0, hold: 14, skin: skin(), ...more });
     for (const p of kept) { const [x, z] = world(p.at); raiders.push(chief({ at: [x, z], beat: [p.at, ...(p.to ? [p.to] : [])].map(world) })); p.guards.forEach((g, i) => { const [u, v] = world(g), a = Math.atan2(u - x, v - z); raiders.push(guard(i, { at: [u, v], beat: [[u, v], [u + Math.cos(a) * 1.1, v - Math.sin(a) * 1.1]], face: a, yaw: a })); }); }
+    if (place.officers.boss) one(raiders.filter((m) => m.officer)).boss = true; // in a campaign one of them matters more than the rest
     // On foot along one of the ways in, in a loose file, to where they are expected
     more.forEach(({ after, way, to }) => { const line = place.entries[way], end = world(to), step = (dx, dz) => [...line, end].map(([x, z]) => [x + dx, z + dz]), file = (dx, dz, ahead) => { const pts = step(dx, dz), a = Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]), at = [pts[0][0] + Math.sin(a) * ahead, pts[0][1] + Math.cos(a) * ahead]; return { at, beat: pts.slice(1), march: pts.length - 2, yaw: a }; };
       late.push({ after, men: [chief(file(0, 0, 0)), guard(0, file(0.9, 0.5, 3.2)), guard(1, { ...file(-1.5, 0.9, 1), face: -0.8 }), guard(2, { ...file(1.4, -1.2, -2.6), face: 0.9 })] }); });
@@ -44,6 +45,8 @@ export function makePlan(place, { seed = roll(), twist = null, open = () => fals
     for (const p of mixed(r, s.posts).slice(0, n - men.length)) { const k = men.length, weapon = arms[k - (tube ? 2 : 0)]; men.push({ weapon, at: p.at, beat: [p.at, ...(p.to ? [p.to] : [])], hold: weapon === 'launcher' ? 17 : p.hold ?? 11, stays: !!p.stays, tag, yaw: p.face, skin: skin(k), temper: p.stays ? 'wary' : null }); }
     return { name: s.name, line: s.line, at: s.at, back: s.back, tube: s.tube ?? null, men };
   });
+  // In a campaign: an officer at one of the posts, with papers that he will run off with
+  if (place.papers) { const { stop, beat, flee } = place.papers; stops[stop].men.push({ weapon: 'handgun', officer: true, tag: 'bounty', temper: 'wary', at: beat[0], beat, flee, hold: 12, skin: SKINS[(seed + 2) % SKINS.length] }); }
   if (stops.length) raiders.push(...stops[0].men, ...stops[1].men);
   // Two men to each of their howitzers: one at its wheels, one at its shells
   const works = !!place.battery?.relief, pairOf = (i, more = 0) => { const { at, yaw } = place.heavy[i], out = (u, v) => [at[0] + Math.cos(yaw) * u + Math.sin(yaw) * v, at[1] - Math.sin(yaw) * u + Math.cos(yaw) * v]; return [[[1.05, -0.95]], [[-0.55, -1.7], [-0.9, -2.3]]].map((beat, k) => ({ weapon: k ? 'shotgun' : 'handgun', at: out(...beat[0]), beat: beat.map(([u, v]) => out(u, v)), hold: 12, skin: SKINS[(i * 2 + k + seed + more) % SKINS.length], temper: 'wary', tag: `crew${i}`, yaw, ...(works ? { face: yaw, serves: true, stays: true } : null) })); };
@@ -77,7 +80,7 @@ export function makePlan(place, { seed = roll(), twist = null, open = () => fals
   return {
     place, seed, twist, hour, start, raiders, late, stops, extra, convoy, /** Two men to take over howitzer no. i of place.heavy, for as many times as the map allows. */ relief: { pairs: place.battery?.relief?.pairs ?? 0, pairOf }, barrels, boxes, left, r, exit, dumps: dumps.map((d, i) => { const [x, z] = world([d.reduce((n, o) => n + o[0], 0) / d.length, d.reduce((n, o) => n + o[1], 0) / d.length]); return { x, z, from: dumps.slice(0, i).flat().length, n: d.length }; }),
     air: { ...place.air, ...(twist === 'fog' ? { mist: Math.max(place.air?.mist ?? 1, 11), low: 4, thin: 0.02 } : null) },
-    supply: { share: twist === 'dry' ? 0.3 : 1, endless: !!place.endless, rounds: place.rounds ?? null }, waves,
+    supply: { share: twist === 'dry' ? 0.3 : 1, endless: !!place.endless, rounds: place.rounds ?? null, bombs: place.bombs ?? null }, waves,
     /** How sharp they are: see squad.js. Fog blinds them as much as it does him. */
     keen: { sight: 46, ear: 2.2, call: 26, ...place.keen, ...(twist === 'fog' ? { sight: 24, reach: 22 } : null) },
   };
