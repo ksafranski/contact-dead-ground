@@ -190,6 +190,8 @@ export function buildBarrels({ place, groundAt, world, debris, moved }) {
         if (far < 2.5 * k) light(b, by, R1(0.45, 1.5)); else b.worn += 25;
       }
     },
+    /** Something heavy has driven into one: it goes flying. */
+    ram(b, dir, speed) { if (!b.gone) topple(b, dir.clone().multiplyScalar(speed * R1(0.7, 1)).add(V(rnd(1), speed * R1(0.25, 0.45), rnd(1))), V(rnd(2) + dir.z * speed, rnd(2), rnd(2) - dir.x * speed)); },
     /** Lets go of any within r of a place that have lost what they stood on. */
     unsettle(p, r) { for (const b of list) if (b.solid && b.p.distanceTo(p) < r + H && !steady(b)) topple(b, V(), V(rnd(0.3), 0, rnd(0.3))); for (const { bits } of list) for (const o of bits) if (o.used && !o.body && o.p.distanceTo(p) < r + 0.4) toss(o, V(), V(rnd(), 0, rnd())); },
     /** Lays them out afresh, for a new run: [{ x, z, yaw, lying }], in the world. */

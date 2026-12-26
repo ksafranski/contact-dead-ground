@@ -6,7 +6,8 @@ import { lights } from './lights.js';
 import { longshot } from './longshot.js';
 import { battery } from './battery.js';
 import { hardroad } from './hardroad.js';
+import { convoy } from './convoy.js';
 import { biggun } from './biggun.js';
 import { freefire } from './freefire.js';
 
-export const PLACES = Object.fromEntries([range, longshot, battery, lights, ridge, crossing, hardroad, biggun, freefire].map((p) => [p.id, p]));
+export const PLACES = Object.fromEntries([range, longshot, battery, lights, ridge, crossing, hardroad, convoy, biggun, freefire].map((p) => [p.id, p]));

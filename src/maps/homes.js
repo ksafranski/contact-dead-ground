@@ -12,5 +12,7 @@ export function house({ x, z, wide = 6.4, deep = 5, turn = 0, high = 2.5, gable 
   };
   return [wall('n', corner.nw, corner.ne, wide, 0), wall('e', corner.ne, corner.se, deep, 11), wall('s', corner.se, corner.sw, wide, 23), wall('w', corner.sw, corner.nw, deep, 37)];
 }
+/** Walls that stand by themselves, away from the level ground of the site: all of these are built up from the lowest place under them. */
+export function grounded(walls) { const foot = walls.flatMap(({ a, b }) => [0, 0.25, 0.5, 0.75, 1].map((k) => a.map((v, i) => v + (b[i] - v) * k))); return walls.map((w) => ({ ...w, foot })); }
 /** Places along a line, evenly apart: for a row of drums, say. */
 export const row = (a, b, n) => Array.from({ length: n }, (_, i) => a.map((v, k) => v + ((b[k] - v) * i) / Math.max(1, n - 1)));

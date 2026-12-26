@@ -9,16 +9,18 @@ const SITE = { x: 30, z: -3, yaw: 0, level: 15, fade: 26, worn: [9, 16] };
 const ROAD = [[-104, 41], [-84, 50], [-66, 57], [-50, 63], [-34, 63], [-18, 60], [-2, 61], [12, 61], [24, 60], [38, 58], [54, 52], [63, 40], [62, 26], [53, 13], [40, 5], [28, 3], [14, 2], [6, 0], [-10, -3], [-26, -6], [-42, -10], [-58, -18], [-66, -32], [-62, -47], [-50, -58], [-36, -65], [-22, -71], [-10, -78], [2, -90], [10, -106]];
 /** Off the scarp, down past the farm, and over the low road, wide by then. */
 const BURN = [[17, -58, 0.5], [13, -44, 0.65], [9, -30, 0.8], [5, -16, 0.95], [5, 0, 1.05], [10, 14, 1.25], [16, 28, 1.5], [15, 44, 1.9], [12, 61, 2.5], [8, 78, 2.4], [9, 98, 2.4], [6, 122, 2.4]];
-const FORD = [38, 58], MOOR = [-42, -10], PASS = [-10, -78], WOOD = [-34, 63], FARM = [28, 3], road = layRoad(ROAD), far = (x, z, [a, b]) => Math.hypot(x - a, z - b);
+const FORD = [38, 58], MOOR = [-42, -10], PASS = [-10, -78], WOOD = [-34, 63], FARM = [28, 3], IDLE = [[-31.5, 58.5], [22.2, 11.4]], road = layRoad(ROAD), far = (x, z, [a, b]) => Math.hypot(x - a, z - b);
 /** From the world to the farm's own coordinates, which walls and the like are given in. */
 const f = (x, z) => [x - SITE.x, z - SITE.z], wall = (a, b, tops, more) => ({ a: f(...a), b: f(...b), tops, ...more }), home = ({ x, z, ...o }) => { const [u, v] = f(x, z); return house({ x: u, z: v, door: 1.75, ...o }); }, pair = (x, z, t = 0) => { const [u, v] = f(x, z); return [[u, v, t], [u + 0.6, v + 0.14, t + 2]]; };
 
 export const hardroad = makePlace({
   id: 'hardroad', name: 'The Hard Road', sort: 'Advance', goal: 'road', mast: null,
-  about: 'Five raider posts along one road. Clear each one and keep moving.', brief: 'Raiders hold five posts along the old road to the pass. Clear a post, help yourself to its guns and ammunition, and get on to the next. Some of them have a mortar with the road in its sights, so don’t stand about in the open. Take one, and you can turn it on the post ahead.',
+  about: 'Five raider posts along one road. Clear each one and keep moving.', brief: 'Raiders hold five posts along the old road to the pass. Clear a post, help yourself to its guns and ammunition, and get on to the next. Some of them have a mortar with the road in its sights, so don’t stand about in the open. Take one, and you can turn it on the post ahead. The ones in the wood and at the farm have nobody at them.',
   dares: [['Hit them with their own mortar', 'tube'], ['Reach the pass within four minutes', 'brisk'], ['Never lose any health', 'unhurt']], brisk: 240, landmark: null, twists: [null, 'keg', 'sharp', 'dry'],
   road: ROAD, mid: [0, 0], grain: { cell: 0.42, dense: 234 }, span: 200, walk: [0, 0], cells: 322, afoot: 46, plan: 194,
-  heavy: [{ kind: 'mortar', at: [45, 66], yaw: -2.2, shells: 10 }, { kind: 'mortar', at: [-50, -1], yaw: 2.05, shells: 10 }, { kind: 'mortar', at: [-5, -69.5], yaw: -1.31, shells: 10 }],
+  heavy: [{ kind: 'mortar', at: [45, 66], yaw: -2.2, shells: 10 }, { kind: 'mortar', at: [-50, -1], yaw: 2.05, shells: 10 }, { kind: 'mortar', at: [-5, -69.5], yaw: -1.31, shells: 10 },
+    // Two with nobody at them, for him: at the wood, laid on the ford, and at the farm, laid on the moor
+    { kind: 'mortar', at: IDLE[0], yaw: 1.54, shells: 8, tough: true }, { kind: 'mortar', at: IDLE[1], yaw: -1.82, shells: 8, tough: true }],
   battery: { every: [6.5, 9.5], wide: [10, 7.5, 5.5, 4.5], lost: 9, near: 17, follows: false, forget: 9, weak: 0.7 }, lookout: 66, behind: { after: 38, most: 2 },
   land: { shift: [21.4, 63.8, 31, 8, 52, 27], rolling: 40, bumps: 5, rim: 34, open: [10, 66], track: false, rock: 'slate',
     shape(h, x, z) {
@@ -35,12 +37,12 @@ export const hardroad = makePlace({
     } },
   site: SITE, grounds: [{ at: [39, 60], level: 14, fade: 23 }, { at: [-42, -10], level: 11, fade: 20 }, { at: [-8, -77], level: 12, fade: 20 }],
   hours: [8.2, 10.2], hour: 9, par: 360, air: { mist: 1.5, low: -5, thin: 0.07 },
-  room: { barrels: 24, boxes: { handgun: 3, rifle: 5, sniper: 2, shotgun: 3, grenade: 4, launcher: 2, rocket: 2 } }, keen: { sight: 44, ear: 1.3, call: 20 },
-  kit: ['handgun', 'rifle'], hand: 'rifle', starts: [{ at: [-88, 48], from: 'the west', look: [-66, 57] }],
+  room: { barrels: 24, boxes: { handgun: 3, rifle: 5, sniper: 3, shotgun: 3, grenade: 4, launcher: 2, rocket: 2 } }, keen: { sight: 44, ear: 1.3, call: 20 },
+  kit: ['handgun', 'rifle'], hand: 'rifle', starts: [{ at: [-88, 48], from: 'the west', look: [-66, 57], rifle: [-82.4, 52.2] }],
   paths: [[[-34, 63], [-30, 69]], [[38, 58], [43, 63.5]], [[-42, -10], [-47, -4]], [[-10, -78], [-7, -72]], [[30, 3], [26, -4]]],
   stream: BURN, deep: 0.55, ford: [{ x: 12, z: 61, deep: 0.5, reach: [3, 6] }, { x: 5, z: 0, deep: 0.4 }],
   woods: { most: 680, thick: (x, z) => (z > 30 && x < 6 ? 0.19 * smooth(30, 40, z) * smooth(6, -8, x) : z > 18 && z < 44 && x < 40 ? 0.1 : 0.02), clear: 20, start: 5, path: 2.6, low: 13, tries: 12000, log: null, far: 104,
-    open: (x, z) => far(x, z, [-34, 65]) < 8.5 || far(x, z, [40, 59]) < 17 || far(x, z, PASS) < 14 || (x > 8 && x < 26 && z > 46) || (x < 2 && x > -70 && z < 17 && z > -30 && fbm2(x * 0.09 + 4, z * 0.09 + 8, 3) < 0.66) || (z < -34 && fbm2(x * 0.1 + 1, z * 0.1 + 3, 3) < 0.56) },
+    open: (x, z) => far(x, z, [-34, 65]) < 8.5 || IDLE.some((p) => far(x, z, p) < 5.5) || far(x, z, [40, 59]) < 17 || far(x, z, PASS) < 14 || (x > 8 && x < 26 && z > 46) || (x < 2 && x > -70 && z < 17 && z > -30 && fbm2(x * 0.09 + 4, z * 0.09 + 8, 3) < 0.66) || (z < -34 && fbm2(x * 0.1 + 1, z * 0.1 + 3, 3) < 0.56) },
   boulders: [
     [-58, 66.5, 1.2, 0.6, 0], [-45, 58, 1.3, 2, 3], [-24, 66, 1.2, 1.1, 5], [-21.6, 55.6, 1.3, 3, 1], [-8, 65.6, 1.1, 0.4, 2], [2, 56.4, 1.4, 2.6, 4], [5.4, 67.4, 1.2, 5, 0], [20, 65.4, 1.3, 1.6, 3], [21.6, 54.6, 1.4, 0.2, 5], [28.6, 63.8, 0.9, 4, 1],
     [58.4, 57, 1.3, 1.9, 2], [57.6, 34, 1.4, 3.3, 4], [67.4, 30, 1.2, 0.8, 0], [58.4, 13.4, 1.3, 2.2, 3], [47.6, 3.6, 1.2, 5.1, 1], [10.6, -4.6, 1.2, 1, 5], [0, 5.4, 1.3, 2.9, 2],

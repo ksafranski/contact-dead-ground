@@ -30,11 +30,12 @@ export function createGait(root, cfg, { groundAt, collide, ledge = () => null, h
     airborne: false, crouch: 0, arms: 0, hop: 0, air: 0, lastJump: null,
     // Climbing: { u (0 to 1), h (how high), edge (where the hands go), hold (0 to 1: how much they bear) }. ledge: what he could climb from here
     climb: null, ledge: null,
+    seat: null, // riding: { p (the floor under him, in the world), q (how that is turned), yaw, v (how fast it is going), feet: { L, R } ([left, forward] of p, m) }
     wade: 0, // how deep in water he is, 0 to 1
     tilt: { x: 0, z: 0 } }; // human: which way he leans to get going, stop or turn, radians to his left and forward
   let queued = 0, spring = 1, dive = 0, prep = null, fly = null, sink = 0, whip = 0, rise = 0, even = 0, stood = null, scan = 0; // rise: how much of a step up is still to come; even: how far the hips ride above or below the ground right under him
   /** What a foot or a sole meets at a point. Past an edge there is nothing in reach, so the foot stays level with the other. */
-  const under = (g.under = (x, z) => { const y = root.position.y, h = groundAt(x, z, y + STEP); return !fly && !g.climb && h < y - 0.62 ? y : h; });
+  const under = (g.under = (x, z) => { const y = root.position.y; if (g.seat) return y; const h = groundAt(x, z, y + STEP); return !fly && !g.climb && h < y - 0.62 ? y : h; });
 
   // A foot's neutral spot in the world, given its spot relative to the body
   const spot = (h, ahead = 0) => {
@@ -46,9 +47,20 @@ export function createGait(root, cfg, { groundAt, collide, ledge = () => null, h
   g.vel = vel;
   g.go = (x, z) => { want.set(x, z).clampLength(0, cfg.max); };
   g.jump = (power = 1) => { queued = 0.15; spring = power; }; // remembered briefly, so pressing just before landing still counts. power: how hard he pushes off
-  g.reset = () => { queued = rise = even = 0; prep = fly = stood = g.lastJump = g.climb = g.ledge = null; g.airborne = false; sink = whip = g.low = g.short = g.give = g.grade = g.cross = g.slope = g.crouch = g.arms = g.hop = g.air = g.tuck = g.duck = g.ducked = dive = 0; g.haste = 1; want.set(0, 0); vel.set(0, 0); g.heading = g.omega = g.twist = g.legYaw = g.speed = g.move = g.run = g.rear = g.lean = g.tilt.x = g.tilt.z = tipping.x = tipping.z = 0; g.watch = null; root.position.set(0, 0, 0); };
+  g.reset = () => { g.seat = null; root.rotation.set(0, 0, 0); queued = rise = even = 0; prep = fly = stood = g.lastJump = g.climb = g.ledge = null; g.airborne = false; sink = whip = g.low = g.short = g.give = g.grade = g.cross = g.slope = g.crouch = g.arms = g.hop = g.air = g.tuck = g.duck = g.ducked = dive = 0; g.haste = 1; want.set(0, 0); vel.set(0, 0); g.heading = g.omega = g.twist = g.legYaw = g.speed = g.move = g.run = g.rear = g.lean = g.tilt.x = g.tilt.z = tipping.x = tipping.z = 0; g.watch = null; root.position.set(0, 0, 0); };
+
+  /** Carried along: he goes where the seat goes, and none of what he does with his legs matters. */
+  function riding(homes) {
+    const { p, q, yaw, v, feet } = g.seat; root.position.copy(p); root.quaternion.copy(q); g.heading = yaw; vel.set(v.x, v.z); prep = fly = stood = g.climb = g.ledge = null; g.airborne = false; queued = rise = even = sink = whip = dive = 0;
+    g.speed = g.move = g.run = g.rear = g.omega = g.twist = g.legYaw = g.lean = g.low = g.short = g.give = g.grade = g.cross = g.slope = g.crouch = g.arms = g.hop = g.air = g.tuck = g.ducked = g.wade = g.tilt.x = g.tilt.z = tipping.x = tipping.z = 0; g.dir.set(0, 1);
+    for (const k of ['L', 'R']) { const f = g.feet[k], [x, z] = feet?.[k] ?? [homes[k].x, homes[k].z]; carried.set(x, 0, z).applyQuaternion(q); Object.assign(f, { x: p.x + carried.x, z: p.z + carried.z, yaw: yaw + (k === 'L' ? 0.14 : -0.14), lift: 0, pitch: 0, swinging: false, from: null }); }
+  }
+  const carried = new THREE.Vector3();
+  /** Gets on something, or with null off it again, standing where he is. */
+  g.ride = (seat) => { if (!seat && g.seat) { root.rotation.set(0, g.heading, 0); g.go(0, 0); } g.seat = seat; };
 
   g.step = (dt, homes, snap) => {
+    if (g.seat) return riding(homes);
     // Velocity and heading
     if (snap) { stood = null; rise = even = 0; fly = g.climb = null; g.airborne = false; }
     // Going down and getting up gather speed and lose it again, like the body's own weight

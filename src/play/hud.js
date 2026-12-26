@@ -6,7 +6,7 @@ import { createHelmet } from './helmet.js';
 
 const TAU = Math.PI * 2, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const INK = '141,255,176', DARK = '#05130b', FOE = '#ff7a4d', AMBER = '#ffc46b'; // the same colors as in style.css
-export const NAMES = { handgun: 'Handgun', rifle: 'Assault rifle', shotgun: 'Shotgun', sniper: 'Sniper rifle', launcher: 'Grenade launcher', rocket: 'Rocket launcher', mortar: 'Mortar', howitzer: 'Howitzer' }, GIFTS = { handgun: 'handgun round', rifle: 'rifle round', sniper: 'sniper round', shotgun: 'shell', launcher: 'launcher round', rocket: 'rocket', grenade: 'grenade' };
+export const NAMES = { handgun: 'Handgun', rifle: 'Assault rifle', shotgun: 'Shotgun', sniper: 'Sniper rifle', launcher: 'Grenade launcher', rocket: 'Rocket launcher', mortar: 'Mortar', howitzer: 'Howitzer', machinegun: 'Heavy machine gun' }, GIFTS = { handgun: 'handgun round', rifle: 'rifle round', sniper: 'sniper round', shotgun: 'shell', launcher: 'launcher round', rocket: 'rocket', grenade: 'grenade' };
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const MAP = 176, WIDE = 340, HIGH = 30, FONT = 'Visor, sans-serif'; // px
 const NOTE = 6, DANGER = 2.5, LETTER = 4.4, LINE = 18; // NOTE: seconds a line under the order stays. DANGER: how far outside a grenade's reach he is first told of it, m. LETTER, LINE: half a letter's width and a line's height on the signs, px
@@ -20,6 +20,7 @@ export const SHAPES = {
   launcher: [245, 89, 'M119 1l3 12 43 5 13 13 31 0 2 -2 10 -1 3 3 9 0 5 -5 4 1 1 5 0 27 -2 5 -6 0 -2 -4 0 -12 -9 0 -2 2 -44 -2 -5 5 -16 0 9 28 -4 6 -11 -1 -8 -30 0 6 -3 5 -18 -3 -48 1 -6 -4 4 -1 -2 -18 -18 0 3 3 -1 27 -7 4 -4 -4 -3 -30 -17 0 -1 -4 10 -1 -20 3 -11 -2 2 -20 56 2 6 -13 3 6 50 0zM74 19l4 3 0 39 1 -40 39 1 -1 39 2 -40 3 -2zM179 37l0 5 30 0 0 -5zM224 37l0 5 9 0 0 -5zM126 53l0 10 4 2 10 -1 0 -10 -6 -1 -2 10 0 -10z'],
   grenade: [62, 84, 'M17 0H48L58 12V44L52 40V17L45 9H39V18H21V9H17ZM21 22H39L52 34L56 48H4L8 34ZM4 53H56L51 68L39 80H21L9 68Z'],
   rocket: [317, 74, 'M98 1l2 1 0 5 -3 1 3 7 46 0 3 -1 9 1 1 -3 2 0 1 -10 1 0 0 10 2 0 2 3 14 -4 4 1 77 0 4 -1 1 1 5 1 1 2 9 0 1 -1 15 -1 17 -4 1 24 -4 0 -24 -5 -15 0 -2 2 -3 0 1 3 -4 1 -6 6 1 10 -6 2 -4 -2 -18 13 -16 6 -24 4 -39 -2 -24 -7 -20 -12 -11 -11 -7 1 -1 -8 -2 -1 0 -4 2 -1 -9 1 -1 -3 -10 0 -13 7 -4 0 -14 -1 -37 -8 -1 -4 6 -3 32 -7 17 0 14 7 10 -1 1 -2 13 1 2 -7 -3 0 0 -7zM154 28l0 1 -5 0 1 12 -1 1 -50 -1 6 7 19 12 26 9 30 3 22 -2 -2 -1 -6 -26 1 5 -3 4 -10 0 -4 -3 0 -9 1 -1 -2 -3 -1 -6 -4 0 -2 -2zM244 31l-23 0 -6 8 -9 1 7 23 -1 5 17 -5 11 -6 9 -9 -3 -16z'],
+  machinegun: [106, 83, 'M42 0l2 1 0 3 16 0 3 -2 25 0 0 -1 7 0 1 2 -1 1 9 -1 2 1 -1 1 1 6 -2 2 -1 -1 -4 0 1 1 -1 1 -2 -2 -17 0 -1 11 1 1 -6 0 0 7 2 0 -1 3 2 3 -1 3 5 16 2 1 0 5 3 12 3 7 4 0 1 1 -1 1 -11 -1 1 -1 3 0 0 -2 -5 -17 -2 -1 -5 4 0 2 -5 0 -1 -2 -14 -5 -13 20 2 2 -10 0 1 -2 2 1 2 -3 1 0 11 -17 0 -2 3 -3 11 -17 -1 -2 3 -5 3 -1 0 -7 -7 0 1 -1 -1 -1 0 -12 -20 0 0 -2 -3 1 -9 -1 -22 -1 -7 1 0 -4 35 1 1 -1 -2 0 0 -2 7 0zM78 58l-4 -15 0 20 5 -3zM55 59l14 4 -1 -23 -2 0z'],
   mortar: [77, 86, 'M10 0l2 2 0 2 7 10 1 1 0 1 6 9 1 0 1 1 0 -1 1 -1 2 0 1 4 4 3 -3 2 -2 -3 -1 1 22 35 3 3 2 5 0 2 2 1 -1 1 5 0 1 -1 2 2 8 -2 0 4 2 1 -1 3 -40 0 -1 -3 2 -1 0 -2 14 -1 1 -1 -24 -37 -3 0 -2 -5 -9 24 0 2 -1 1 0 2 -2 0 -5 15 2 2 -5 2 -2 -4 3 -1 5 -14 -1 -2 3 -3 7 -22 -1 -5 3 -2 -3 -3 1 -3 -13 -19z'],
   howitzer: [310, 104, 'M4 1l14 3 0 2 4 1 42 9 7 0 0 -7 60 12 0 9 6 0 2 1 4 0 1 3 15 3 0 7 7 1 0 -1 18 4 -1 2 -3 11 -14 -2 -2 1 1 3 74 11 1 4 -1 1 0 20 3 4 -4 21 10 3 2 2 9 -3 9 1 3 5 19 -12 3 -3 -15 -24 -3 -5 -31 -8 -11 -1 -53 -7 -2 7 -5 3 -3 3 -7 0 -3 3 -17 0 -7 -3 -10 -8 -4 -9 -10 -5 0 -5 -7 -6 -37 -8 -10 -10 -38 -9 -4 1 -14 -3z'],
   shield: [40, 46, 'M20 0L40 6V25L34 36L20 46L6 36L0 25V6Z'],
@@ -154,7 +155,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
 
   /** What he needs to lay a heavy weapon: which way it points and how far off it will come down, and in the view, where that is. For the mortar a ring lying on the ground there, as wide as what it does, with the distance beside it to hold against the one over what he is after. */
   function drawLay(sticks, marks) {
-    const { crew } = fight, h = crew.on; laid.hidden = !h; if (!h || !crew.known) return void (aim.hidden = true); const high = h.gun.high, [way, far] = laid.children;
+    const { crew } = fight, h = crew.on; laid.hidden = !h || !!h.gun.auto; if (h?.gun.auto && crew.since < 5) { take.hidden = false; text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, `Leave it.  Hold ${sticks ? sticks.r2 : 'the left button'} to keep firing`); } if (!h || !crew.known) return void (aim.hidden = true); const high = h.gun.high, [way, far] = laid.children;
     if (crew.since < 7) { take.hidden = false; text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, high ? `Leave it.  ${sticks ? 'Left stick turns it and sets the range' : 'A and D turn it, W and S set the range, Shift is quicker'}` : 'Leave it.  It turns to where you look'); }
     text(way, `Bearing ${String(Math.round(crew.way) % 360).padStart(3, '0')}`); text(far, high ? `Range ${Math.round(crew.range)} m` : `${crew.cool > 0 ? 'Loading' : 'Ready'}`);
     const [ring, there] = aim.children; gate.copy(crew.land); spot.copy(gate).applyMatrix4(camera.matrixWorldInverse); const ahead = spot.z < -1; spot.copy(gate).project(camera); aim.hidden = !ahead || Math.abs(spot.x) > 0.95 || Math.abs(spot.y) > 0.95; aim.className = high ? `high${crew.steady && marks.some((m) => m.plot && Math.hypot(m.x - crew.land.x, m.z - crew.land.z) < h.gun.radius * 0.45) ? ' on' : ''}` : crew.steady ? 'on' : '';
@@ -182,7 +183,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
       const { offer } = fight; take.hidden = !offer; if (offer) { text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, offer.heavy ? `Man the ${NAMES[offer.heavy.kind].toLowerCase()}` : `Pick up the ${NAMES[offer.id].toLowerCase()}`); }
       drawLay(sticks, marks);
       chart(ground);
-      const nearest = men.reduce((d, m) => (m.alive ? Math.min(d, Math.hypot(m.inst.object.position.x - me.x, m.inst.object.position.z - me.z)) : d), Infinity), to = clamp((nearest < Infinity ? nearest : marks.length ? Math.min(...marks.map((m) => Math.hypot(m.x - me.x, m.z - me.z))) : 40) * 1.7, 17, 78); const { crew } = fight, reach = crew.on ? Math.max(to, clamp(crew.land.distanceTo(me) * 1.18, 30, 122)) : to;
+      const nearest = men.reduce((d, m) => (m.alive ? Math.min(d, Math.hypot(m.inst.object.position.x - me.x, m.inst.object.position.z - me.z)) : d), Infinity), to = clamp((nearest < Infinity ? nearest : marks.length ? Math.min(...marks.map((m) => Math.hypot(m.x - me.x, m.z - me.z))) : 40) * 1.7, 17, 78); const { crew } = fight, reach = crew.on && !crew.on.gun.auto ? Math.max(to, clamp(crew.land.distanceTo(me) * 1.18, 30, 122)) : to;
       range = lerp(range, reach, 1 - Math.exp(-dt * 1.2));
       if (Math.abs(wrap(yaw - drew)) > 0.0015 || (skip = !skip)) { drew = yaw; drawCompass(yaw, me, marks); drawMap(yaw, me, men, marks); } // every other frame is plenty, unless he is turning
 
@@ -206,7 +207,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
         const up = Math.round(s.y - top); if (up !== s.up) s.far.style.marginBottom = `${(s.up = up)}px`;
       });
       // Something he could climb: shown once he has stood at it a moment
-      able = inst.gait.ledge && !inst.gait.climb && !fight.crew.on && !fight.offer && player.alive ? able + dt : 0; const { dry } = fight, spent = dry.gun < 1.2 ? `${NAMES[inst.weapon] ?? 'Gun'} empty` : dry.bombs < 1.2 ? 'No grenades left' : ''; hint.hidden = !spent && able < 0.25; if (!hint.hidden) text(hint, spent || 'Jump to climb');
+      able = inst.gait.ledge && !inst.gait.climb && !through && !fight.crew.on && !fight.offer && player.alive ? able + dt : 0; const { dry } = fight, spent = dry.gun < 1.2 ? `${NAMES[fight.crew.on?.kind ?? inst.weapon] ?? 'Gun'} empty` : dry.bombs < 1.2 ? 'No grenades left' : ''; hint.hidden = !spent && able < 0.25; if (!hint.hidden) text(hint, spent || 'Jump to climb');
       const { from, age } = fight.blow; struck.style.opacity = age < 1.1 ? (1 - age / 1.1).toFixed(2) : 0; if (age < 1.1) struck.style.transform = `rotate(${yaw - from}rad)`;
       // A live grenade of theirs near enough to hurt him: which way it is
       let live = null, close = DANGER; for (const g of fight.combat.grenades) { if (!g.fuse || g.by.side === 'player') continue; const d = Math.hypot(g.p.x - me.x, g.p.z - me.z); if (d < g.gun.radius + close) { live = g; close = d - g.gun.radius; } }

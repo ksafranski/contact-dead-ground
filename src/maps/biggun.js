@@ -10,7 +10,7 @@ const BURN = [[-46, -84, 0.6], [-48, -62, 0.7], [-44, -40, 0.85], [-47, -20, 0.9
 const dump = (x, z, turn = 0) => [[0, 0], [0.62, 0.08], [0.3, 0.6], [-0.4, 0.52], [0.16, -0.62], [0.84, -0.5]].map(([u, v], i) => { const c = Math.cos(turn), s = Math.sin(turn); return [x + c * u + s * v, z - s * u + c * v, turn + i * 1.7]; }), pair = (x, z, t = 0) => [[x, z, t], [x + 0.6, z + 0.14, t + 2]];
 export const biggun = makePlace({
   id: 'biggun', name: 'The Big Gun', sort: 'Assault', goal: 'gun', mast: null,
-  about: 'Storm the hill, take their howitzer, and turn it on them.', brief: 'Their howitzer on the hill has this whole slope covered. Keep moving: its shells take a few seconds to come down, and land where you were. Take the gun, then use it on the three fuel dumps down in the valley and on everybody who comes to get it back.',
+  about: 'Storm the hill, take their howitzer, and turn it on them.', brief: 'Their howitzer on the hill has this whole slope covered. Keep moving: its shells take a few seconds to come down, and land where you were. There is a rocket launcher on your way, just short of the burn. Take the gun, then use it on the three fuel dumps down in the valley and on everybody who comes to get it back.',
   dares: [['Hit three at once with the howitzer', 'three'], ['All three dumps with four shells', 'gunner'], ['Never lose any health', 'unhurt']], landmark: null, twists: [null, 'keg', 'sharp', 'dry'],
   heavy: [{ kind: 'howitzer', at: [-8.8, 0.4], yaw: -Math.PI / 2, shells: 24, tough: true }],
   battery: { every: [8, 10.5], wide: [12, 8.5, 6, 4.5], lost: 7, near: 24, follows: true, weak: 0.7 },
@@ -19,8 +19,9 @@ export const biggun = makePlace({
     /** One long slope from the burn up to the battery, with folds in it to get your breath behind. */
     shape(h, x, z) { const up = 9.5 * smooth(-45, -10, x) - 1.5 * smooth(14, 40, x), fold = 1.15 * Math.sin(x * 0.27 + 0.05 * z) * smooth(-44, -36, x) * smooth(-13, -20, x), slope = up + fold + 2.2 * smooth(-50, -90, x) + (fbm2(x * 0.08, z * 0.08 + 5, 3) - 0.5) * 1.8 * smooth(-10, -24, x) + (fbm2(x * 0.5, z * 0.5, 2) - 0.5) * 0.2, k = (1 - smooth(44, 72, Math.abs(z))) * (1 - smooth(18, 46, x)); return h + (slope - h) * k; } },
   site: SITE, hours: [15.6, 16.8], hour: 16.2, par: 420, air: { mist: 1.4, low: -1, thin: 0.08 },
-  room: { barrels: 34, boxes: { handgun: 2, rifle: 3, shotgun: 3, grenade: 3, rocket: 2, sniper: 1 } }, keen: { sight: 44, ear: 1.8, call: 22 },
-  starts: [{ at: [-64, 9], from: 'the west', box: [-57.5, 6, 1.4] }, { at: [-61, -19], from: 'the north-west', box: [-55.6, -16, 1.2] }, { at: [-60, 30], from: 'the south-west', box: [-54.6, 26, 1.9] }],
+  room: { barrels: 34, boxes: { handgun: 2, rifle: 3, shotgun: 3, grenade: 3, rocket: 3, sniper: 1 } }, keen: { sight: 44, ear: 1.8, call: 22 },
+  /** rocket: where a rocket launcher lies, short of the burn, on the way up: on the path, or the grass would hide it. */
+  starts: [{ at: [-64, 9], from: 'the west', rifle: [-58, 9.4], box: [-57.5, 6, 1.4], rocket: [-51.6, 7] }, { at: [-61, -19], from: 'the north-west', rifle: [-56.2, -19], box: [-55.6, -16, 1.2], rocket: [-51.6, -15.6] }, { at: [-60, 30], from: 'the south-west', rifle: [-54.8, 29.4], box: [-54.6, 26, 1.9], rocket: [-48.6, 26] }],
   paths: [[[-90, 6], [-64, 9], [-43.5, 5], [-30, 9], [-20, 3], [-9, 5]], [[-84, -34], [-61, -19], [-46, -14], [-30, -15], [-16, -8]], [[-80, 42], [-60, 30], [-44, 24], [-28, 20], [-14, 10]], [[4, 2], [24, 6], [48, 2], [74, 8]]],
   stream: BURN, deep: 0.4, ford: [[-43.5, 5], [-46, -14], [-44, 24]].map(([x, z]) => ({ x, z, deep: 0.38 })),
   woods: { most: 440, thick: 0.05, clear: 17, start: 5, path: 3, low: 10, tries: 8000, log: null, /** The slope is bare but for a few trees; so is what lies in front of the gun. */ open: (x, z) => x < 6 && x > -104 && Math.abs(z) < 20 + Math.abs(x) * 0.44 && fbm2(x * 0.09 + 4, z * 0.09 + 8, 3) < 0.63 },

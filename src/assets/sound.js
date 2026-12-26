@@ -17,6 +17,7 @@ export const SOUNDS = {
   // What shots do
   'hit-stone': S(2, 0.4, 4.5, { most: 5, vary: 0.1 }), 'hit-dirt': S(3, 0.32, 4, { most: 5, vary: 0.1 }), 'hit-wood': S(3, 0.4, 4.5, { vary: 0.08 }), 'hit-metal': S(3, 0.42, 5, { vary: 0.06 }), 'hit-water': S(3, 0.36, 4, { vary: 0.08 }), 'hit-body': S(2, 0.42, 9, { vary: 0.07 }), whizz: S(3, 0.34, 1.6, { most: 3, gap: 0.08, vary: 0.08 }),
   // Explosions, and things coming apart
+  mounted: S(3, 0.62, 15, { most: 7, gap: 0.03, vary: 0.03 }), brakes: S(2, 0.3, 7, { most: 2, gap: 0.2, vary: 0.05 }), hiss: S(1, 0.3, 4, { most: 2, vary: 0.06 }), 'tank-blast': S(1, 1, 30, { most: 1, vary: 0 }),
   blast: S(3, 1, 15, { gap: 0.06 }), 'fuel-blast': S(3, 1, 19, { gap: 0.06 }), 'water-blast': S(3, 0.9, 14, { gap: 0.06 }), rubble: S(4, 0.26, 7, { most: 2, gap: 0.25 }),
   'stone-break': S(4, 0.5, 7, { most: 3, gap: 0.09, vary: 0.08 }), 'stone-thud': S(6, 0.25, 6, { most: 4, gap: 0.11, vary: 0.1 }), 'stone-knock': S(5, 0.15, 5, { most: 3, gap: 0.14, vary: 0.1 }), 'stone-crumble': S(4, 0.27, 7, { most: 3, gap: 0.18, vary: 0.1 }), collapse: S(3, 0.3, 13, { most: 2, gap: 1.2 }), 'tree-snap': S(4, 0.7, 10, { most: 3, gap: 0.12 }), 'tree-land': S(4, 0.75, 10, { most: 3, gap: 0.12 }), 'drum-knock': S(3, 0.36, 5, { gap: 0.07, vary: 0.08 }),
   // Moving about
@@ -32,7 +33,7 @@ export const SOUNDS = {
 };
 /** Sounds that go on: they run round and round. every: seconds before each repeats, just as it was made. */
 export const LOOPS = {
-  wind: { vol: 0.04, every: 18 }, stream: { vol: 0.2, near: 2.6, every: 6.9 }, falls: { vol: 0.34, near: 3, every: 7.3 }, fire: { vol: 0.4, near: 2.4, every: 4.3 }, leak: { vol: 0.16, near: 1.8, every: 1.7 },
+  wind: { vol: 0.04, every: 18 }, stream: { vol: 0.2, near: 2.6, every: 6.9 }, falls: { vol: 0.34, near: 3, every: 7.3 }, fire: { vol: 0.4, near: 2.4, every: 4.3 }, leak: { vol: 0.16, near: 1.8, every: 1.7 }, engine: { vol: 0.3, near: 7, every: 6.2 },
 };
 const VOICES = 40, FAINT = 0.0035, SPEED = 343; // most at once; quieter than this isn't worth playing; how fast sound travels, m/s
 
@@ -128,7 +129,7 @@ let since = 1; const nearest = new THREE.Vector3(), foot = new THREE.Vector3(); 
 export function surroundings(sound, course, dt) {
   if (!course) return; const { ear } = sound;
   if ((since += dt) > 0.12) {
-    since = 0; const q = course.closest(ear.x, ear.z, 32); burn = q ? 1 : 0; if (q) nearest.set(q.p.x, q.p.y, q.p.z);
+    since = 0; const q = course.closest(ear.x, ear.z, 31 + course.line[0].w); burn = q ? 1 : 0; if (q) { const k = Math.min(1, Math.max(0, q.p.w - 1) / Math.max(q.d, 0.1)); nearest.set(q.p.x + (ear.x - q.p.x) * k, q.p.y, q.p.z + (ear.z - q.p.z) * k); } // a wide one is heard from its near bank
     drop = 0; let most = 0; for (const f of course.falls) { const y = f.y - f.high, big = clamp(0.35 + f.high * 0.6), k = big / Math.max(1, Math.hypot(f.x - ear.x, y - ear.y, f.z - ear.z)); if (k > most) { most = k; drop = big; foot.set(f.x, y, f.z); } }
   }
   sound.hum('wind', wind(dt) * clamp(0.75 + ear.y * 0.03, 0.7, 1)); sound.hum('stream', burn, nearest); sound.hum('falls', drop, foot);

@@ -1,4 +1,4 @@
-// Weapons too heavy to carry, each dug in behind sandbags: a mortar and a howitzer. What they look like, how they are laid, and what is left of one that has been hit. Who fires them, and at what, is up to crew.js and battery.js.
+// Weapons too heavy to carry, each dug in behind sandbags: a mortar, a howitzer and a machine gun. What they look like, how they are laid, and what is left of one that has been hit. Who fires them, and at what, is up to crew.js and battery.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Assembly, assemble, box, prism, rod, stroke, turned } from '../kit/hardsurface.js';
@@ -73,6 +73,47 @@ function mortar(base, top, cradle, barrel, leg) {
   leg.add('paint', rod(0, 0.6, 0.019, { seg: 18 })); leg.add('steel', rod(0.6, 0.97, 0.0135, { seg: 16 })); leg.add('metal', turned([[0.565, 0.018], [0.565, 0.025], [0.62, 0.025], [0.62, 0.013]], { seg: 18 })); leg.add('metal', turned([[0.965, 0], [0.965, 0.036], [0.975, 0.036], [1.02, 0.006], [1.02, 0]], { seg: 18, bevel: 0.002 }));
 }
 
+// ── Machine gun: belt-fed, on a post with three legs. It turns the whole way round ──
+const PIN = 1.33, BORE = 0.075, NOSE = 1.3, SPADE = [0.112, 0.068, -0.6]; // how high the pin is that it swings on, how far above that the barrel is, from there to the muzzle, and where its two grips are, m
+const LINK = 0.0245, BELT = new THREE.CatmullRomCurve3([[0.228, -0.09, 0], [0.222, 0.0, 0], [0.2, 0.082, 0], [0.155, 0.125, 0], [0.1, 0.112, 0], [0.052, 0.086, 0]].map((a) => V(...a))); // from one round to the next, and the way they go: up out of the can and over into the side of the gun
+function machinegun(base, top, cradle, barrel) {
+  // The post, its legs and their feet, and a brace to each
+  base.add('metal', turned([[0.3, 0], [0.3, 0.036], [0.36, 0.044], [0.78, 0.044], [0.8, 0.066], [0.94, 0.066], [0.96, 0.048], [PIN - 0.2, 0.046], [PIN - 0.19, 0.058], [PIN - 0.13, 0.058], [PIN - 0.125, 0]], { seg: 28, bevel: 0.004 }), [0, 0, 0], [-PI / 2, 0, 0]);
+  base.add('steel', ...pole([-0.05, PIN - 0.16, 0], [-0.12, PIN - 0.18, -0.02], 0.009)); base.add('metal', rod(-0.012, 0.012, 0.019, { seg: 14 }), [-0.125, PIN - 0.18, -0.02], [0, PI / 2, 0]);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * PI * 2, at = (r, y, u = 0) => [Math.sin(a) * r + Math.cos(a) * u, y, Math.cos(a) * r - Math.sin(a) * u]; for (const u of [-0.026, 0.026]) base.add('paint', ...bar(at(0.05, 0.92, u), at(0.11, 0.82, u), 0.012, 0.07, { bevel: 0.002 }));
+    base.add('paint', ...pole(at(0.075, 0.87), at(0.36, 0.42), 0.024, { seg: 18 })); base.add('metal', ...pole(at(0.335, 0.46), at(0.365, 0.413), 0.029, { seg: 18 })); base.add('paint', ...pole(at(0.36, 0.42), at(0.6, 0.045), 0.0185, { seg: 16 })); base.add('metal', ...pole(at(0.04, 0.34), at(0.345, 0.435), 0.0105, { seg: 12 }));
+    base.add('metal', box(0.13, 0.016, 0.15, { bevel: 0.004 }), at(0.615, 0.02), [0, a, 0]); base.add('metal', prism([[-0.05, 0.02], [0.05, 0.02], [0.012, 0.085], [-0.018, 0.085]], 0.012, { bevel: 0.002 }), at(0.605, 0), [0, a, 0]); base.add('steel', rod(-0.03, 0.03, 0.007, { seg: 10 }), at(0.086, 0.855), [0, a + PI / 2, 0]);
+  }
+  // The fork it lies in
+  top.add('metal', rod(-0.135, -0.075, 0.034, { seg: 22 }), [0, 0, 0], [-PI / 2, 0, 0]); top.add('metal', box(0.19, 0.022, 0.12, { bevel: 0.004 }), [0, -0.078, 0]);
+  for (const s of [-1, 1]) { top.add('metal', prism([[-0.058, -0.085], [0.058, -0.085], [0.036, 0.034], [-0.036, 0.034]], 0.014, { bevel: 0.003, round: 0.012 }), [s * 0.088, 0, 0]); top.add('steel', rod(0, 0.016, 0.02, { seg: 6 }), [s * 0.094, 0, 0], [0, (s * PI) / 2, 0]); }
+  // The body, square and plain, with its lid, the sight, and the handle that cocks it on the right
+  cradle.add('metal', box(0.098, 0.15, 0.66, { bevel: 0.005 }), [0, 0.055, -0.17]); cradle.add('metal', box(0.126, 0.05, 0.2, { bevel: 0.004 }), [0, -0.01, 0.0]); cradle.add('metal', prism([[-0.36, 0.13], [0.15, 0.13], [0.15, 0.148], [0.11, 0.166], [-0.32, 0.166], [-0.36, 0.152]], 0.104, { bevel: 0.004, round: 0.008 }));
+  for (const z of [-0.26, -0.2, -0.14]) cradle.add('metal', box(0.07, 0.006, 0.02, { bevel: 0.002 }), [0, 0.168, z]); cradle.add('steel', rod(-0.06, 0.06, 0.009, { seg: 12 }), [0, 0.142, 0.15], [0, PI / 2, 0]); cradle.add('steel', box(0.034, 0.012, 0.04, { bevel: 0.002 }), [0, 0.172, -0.33]);
+  for (const s of [-1, 1]) { cradle.add('metal', box(0.007, 0.066, 0.36, { bevel: 0.002 }), [s * 0.051, 0.062, -0.27]); for (const [y, z] of [[0.115, -0.46], [0.0, -0.46], [0.115, -0.3], [0.0, -0.3], [0.0, -0.14], [0.115, 0.13], [0.0, 0.13]]) cradle.add('steel', rod(0.047, 0.0525, 0.0062, { seg: 10, bevel: 0.0014 }), [0, y, z], [0, (s * PI) / 2, 0]); }
+  cradle.add('bore', box(0.004, 0.012, 0.25, { bevel: 0.0005 }), [-0.054, 0.062, -0.2]); cradle.add('steel', ...pole([-0.052, 0.062, -0.1], [-0.13, 0.062, -0.1], 0.0105)); cradle.add('metal', rod(-0.012, 0.012, 0.016, { seg: 14 }), [-0.128, 0.062, -0.1], [0, PI / 2, 0]); cradle.add('bore', box(0.004, 0.05, 0.13, { bevel: 0.0005 }), [0.0535, 0.09, 0]); cradle.add('metal', box(0.03, 0.01, 0.15, { bevel: 0.002 }), [0.064, 0.058, 0]);
+  cradle.add('metal', box(0.052, 0.012, 0.075, { bevel: 0.002 }), [0, 0.158, -0.4]); cradle.add('steel', prism(stroke([[-0.021, 0], [-0.021, 0.075], [0.021, 0.075], [0.021, 0]], 0.006), 0.004, { axis: 'z', bevel: 0.0008 }), [0, 0.169, -0.43], [1.5, 0, 0]); cradle.add('steel', box(0.04, 0.007, 0.012, { bevel: 0.001 }), [0, 0.172, -0.39]); for (const s of [-1, 1]) cradle.add('metal', box(0.005, 0.02, 0.03, { bevel: 0.001 }), [s * 0.026, 0.172, -0.425]); // the leaf of the sight lies folded down, out of his way
+  // At the back: a plate, two upright grips between two arms each, and the trigger for his thumbs between them
+  cradle.add('metal', box(0.108, 0.156, 0.022, { bevel: 0.004 }), [0, 0.055, -0.505]); cradle.add('steel', turned([[-0.585, 0], [-0.585, 0.02], [-0.575, 0.026], [-0.515, 0.026], [-0.51, 0.033], [-0.505, 0.033]], { seg: 22, bevel: 0.002 }), [0, 0.02, 0]); const [gx, gy, gz] = SPADE;
+  for (const s of [-1, 1]) {
+    cradle.add('wood', turned([[-0.058, 0], [-0.058, 0.0135], [-0.03, 0.0172], [0.008, 0.0182], [0.04, 0.0162], [0.058, 0.0135], [0.058, 0]], { seg: 18, bevel: 0.002 }), [s * gx, gy, gz], [-PI / 2, 0, 0]); cradle.add('steel', rod(-0.074, 0.074, 0.006, { seg: 10 }), [s * gx, gy, gz], [-PI / 2, 0, 0]);
+    for (const d of [-0.066, 0.066]) cradle.add('metal', ...bar([s * gx, gy + d, gz - 0.012], [s * 0.036, gy + d * 0.8, -0.505], 0.024, 0.011, { bevel: 0.002 }));
+  }
+  cradle.add('steel', prism([[-0.034, -0.02], [-0.01, -0.012], [0.01, -0.012], [0.034, -0.02], [0.04, 0.012], [0.012, 0.024], [-0.012, 0.024], [-0.04, 0.012]], 0.008, { axis: 'z', bevel: 0.0015 }), [0, 0.098, -0.545], [-0.2, 0, 0]); cradle.add('steel', rod(-0.03, 0.03, 0.007, { seg: 10 }), [0, 0.098, -0.525]);
+  // The jacket the barrel slides in, with holes to let the heat out, and a bracket under it
+  cradle.add('metal', turned([[0.14, 0], [0.14, 0.052], [0.2, 0.052], [0.21, 0.043], [0.5, 0.043], [0.51, 0.047], [0.54, 0.047], [0.545, 0.0265], [0.5, 0.0265], [0.5, 0]], { seg: 30, bevel: 0.0025 }), [0, BORE, 0]);
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 8; j++) { const a = ((j + (i % 2) / 2) / 8) * PI * 2; cradle.add('bore', rod(0.0422, 0.0435, 0.0105, { seg: 12, bevel: 0.0003 }), [0, BORE, 0.24 + i * 0.046], [-a, PI / 2, 0, 'ZYX']); }
+  cradle.add('metal', box(0.012, 0.035, 0.026, { bevel: 0.002 }), [0, BORE + 0.056, 0.525]); cradle.add('steel', box(0.004, 0.034, 0.012, { bevel: 0.0008 }), [0, BORE + 0.082, 0.525]); for (const s of [-1, 1]) cradle.add('metal', box(0.005, 0.044, 0.014, { bevel: 0.001 }), [s * 0.014, BORE + 0.08, 0.525]);
+  // The can on its tray, with the lid laid back
+  cradle.add('metal', ...bar([0.06, -0.075, 0.09], [0.3, -0.232, 0.09], 0.024, 0.012, { bevel: 0.002 })); cradle.add('metal', ...bar([0.06, -0.075, -0.09], [0.3, -0.232, -0.09], 0.024, 0.012, { bevel: 0.002 })); cradle.add('metal', box(0.19, 0.01, 0.3, { bevel: 0.002 }), [0.225, -0.236, 0]);
+  for (const [x, z, w, l] of [[0.15, 0, 0.006, 0.296], [0.306, 0, 0.006, 0.296], [0.228, 0.145, 0.15, 0.006], [0.228, -0.145, 0.15, 0.006]]) cradle.add('paint', box(w, 0.188, l, { bevel: 0.0014 }), [x, -0.135, z]); cradle.add('paint', box(0.15, 0.006, 0.29, { bevel: 0.0014 }), [0.228, -0.226, 0]); cradle.add('bore', box(0.148, 0.004, 0.286, { bevel: 0.0005 }), [0.228, -0.14, 0]);
+  for (const y of [-0.09, -0.18]) cradle.add('paint', box(0.004, 0.009, 0.26, { bevel: 0.001 }), [0.31, y, 0]); cradle.add('trim', box(0.0016, 0.02, 0.11, { bevel: 0.0003 }), [0.3098, -0.135, 0]); cradle.add('paint', box(0.16, 0.008, 0.304, { bevel: 0.002 }), [0.334, -0.115, 0], [0, 0, -1.72]); cradle.add('steel', box(0.03, 0.05, 0.006, { bevel: 0.001 }), [0.228, -0.08, 0.151]);
+  // The barrel, a handle to carry it by, and the cone at its end
+  barrel.add('steel', turned([[0.3, 0], [0.3, 0.024], [0.62, 0.0235], [0.66, 0.0205], [NOSE - 0.2, 0.0172], [NOSE - 0.195, 0.0225], [NOSE - 0.15, 0.0225], [NOSE - 0.14, 0.019], [NOSE, 0.031], [NOSE, 0.0275], [NOSE - 0.13, 0.0085], [NOSE - 0.2, 0.0085], [NOSE - 0.2, 0]], { seg: 26, bevel: 0.0016 }), [0, BORE, 0]); barrel.add('bore', rod(NOSE - 0.128, NOSE - 0.126, 0.0088, { seg: 14 }), [0, BORE, 0]);
+  barrel.add('metal', turned([[0.6, 0.022], [0.6, 0.029], [0.635, 0.029], [0.635, 0.022]], { seg: 22, bevel: 0.0016 }), [0, BORE, 0]); barrel.add('metal', ...pole([-0.026, BORE + 0.01, 0.618], [-0.075, BORE + 0.062, 0.6], 0.0065)); barrel.add('wood', ...pole([-0.075, BORE + 0.062, 0.545], [-0.075, BORE + 0.062, 0.66], 0.0145));
+}
+
 // ── Sandbags ──────────────────────────────────────────────────────────────
 function bag(seed) {
   const g = new THREE.SphereGeometry(1, 12, 7), p = g.attributes.position, r = rng(seed), P = (v, k) => Math.sign(v) * Math.abs(v) ** k, sag = (r() - 0.5) * 0.03, w = 0.9 + r() * 0.2;
@@ -80,8 +121,8 @@ function bag(seed) {
   g.deleteAttribute('uv'); return g;
 }
 const TALL = 0.146; let sacks = null;
-/** A ring of them round a pit. from, to: which part of the way round, radians from straight ahead. Returns the shape, in the pit's own space, and where each of the lowest lies. */
-function ring({ r, from, to, courses, groundAt, x, z, yaw, seed = 1 }) {
+/** A ring of them round a pit. from, to: which part of the way round, radians from straight ahead. feet: [left, forward, turned how] of one more here and there inside it. Returns the shape, in the pit's own space, and where each of the lowest lies. */
+function ring({ r, from, to, courses, feet = [], groundAt, x, z, yaw, seed = 1 }) {
   sacks ??= Array.from({ length: 5 }, (_, i) => bag(i * 13 + 5)); const list = [], low = [], any = rng(seed), q = new THREE.Quaternion(), e = new THREE.Euler(), m = new THREE.Matrix4(), y0 = groundAt(x, z), c = Math.cos(yaw), s = Math.sin(yaw);
   for (let k = 0; k < courses; k++) {
     const R = r - k * 0.03, n = Math.floor(((to - from) * R) / 0.545), step = (to - from) / n; for (let i = 0; i < n - (k % 2); i++) {
@@ -89,82 +130,92 @@ function ring({ r, from, to, courses, groundAt, x, z, yaw, seed = 1 }) {
       m.compose(V(u, g + 0.062 + k * TALL, v), q.setFromEuler(e.set((any() - 0.5) * 0.12, a + (any() - 0.5) * 0.16, (any() - 0.5) * 0.1, 'YXZ')), V(1 + any() * 0.05, 1, 1)); const b = sacks[Math.floor(any() * 5)].clone().applyMatrix4(m), n2 = b.attributes.position.count, bake = new Float32Array(n2 * 2); for (let j = 0; j < n2; j++) bake.set([0, clamp(0.32 + (b.attributes.position.getY(j) - g - k * TALL) * 4.6)], j * 2); b.setAttribute('aBake', new THREE.BufferAttribute(bake, 2)); list.push(b); if (!k) low.push([u, v, a, g]);
     }
   }
+  // One laid over each foot of what stands in it
+  for (const [u, v, a] of feet) { m.compose(V(u, groundAt(x + c * u + s * v, z - s * u + c * v) - y0 + 0.085, v), q.setFromEuler(e.set((any() - 0.5) * 0.2, a + (any() - 0.5) * 0.3, 0, 'YXZ')), V(0.8, 0.9, 0.85)); const b = sacks[Math.floor(any() * 5)].clone().applyMatrix4(m), bake = new Float32Array(b.attributes.position.count * 2).fill(0.8); for (let j = 0; j < bake.length; j += 2) bake[j] = 0; b.setAttribute('aBake', new THREE.BufferAttribute(bake, 2)); list.push(b); }
   const shape = mergeGeometries(list); shape.setAttribute('aRest', shape.attributes.position.clone()); return { shape, low, tall: courses * TALL };
 }
 
 // ── One of them ───────────────────────────────────────────────────────────
-const SETS = { howitzer: ['base', 'top', 'cradle', 'barrel'], mortar: ['base', 'top', 'cradle', 'barrel', 'leg'] }, BUILD = { howitzer, mortar }, SHAPES = {};
+const SETS = { howitzer: ['base', 'top', 'cradle', 'barrel'], mortar: ['base', 'top', 'cradle', 'barrel', 'leg'], machinegun: ['base', 'top', 'cradle', 'barrel'] }, BUILD = { howitzer, mortar, machinegun }, SHAPES = {};
 function shapes(kind) { if (!SHAPES[kind]) { const kits = SETS[kind].map(() => new Assembly()); BUILD[kind](...kits); SHAPES[kind] = kits.map((k) => k.shapes()); } return SHAPES[kind]; }
 /** Where whoever works it stands, in its own space [left, forward], as it is laid straight ahead. */
-const SEAT = { howitzer: [0.97, -0.93], mortar: [0.42, -1.12] }, HOLDS = { howitzer: 8, mortar: 12 }; // HOLDS: how many rounds can be seen lying ready
-const PIT = { howitzer: { r: 2.7, from: -1.72, to: 1.72, courses: 5 }, mortar: { r: 2.15, from: -2.45, to: 2.45, courses: 5 } };
+const SEAT = { howitzer: [0.97, -0.93], mortar: [0.42, -1.12], machinegun: [0, -1.0] }, HOLDS = { howitzer: 8, mortar: 12, machinegun: 120 }; // HOLDS: how many rounds can be seen lying ready; for the machine gun, how much of its brass on the ground
+const HUB = { howitzer: TRUNNION, mortar: BALL, machinegun: PIN }, LIES = { howitzer: 0.06, mortar: 1.1, machinegun: 0 }; // how high above the ground each is tipped from, and how far up it points when nobody has touched it
+const PIT = { howitzer: { r: 2.7, from: -1.72, to: 1.72, courses: 5 }, mortar: { r: 2.15, from: -2.45, to: 2.45, courses: 5 }, machinegun: { r: 1.66, from: -2.05, to: 2.05, courses: 6, feet: [0, 1, 2].map((i) => [Math.sin((i / 3) * PI * 2) * 0.64, Math.cos((i / 3) * PI * 2) * 0.64, (i / 3) * PI * 2]) } };
 
 /**
- * place: the map, for its `heavy`: [{ kind, at: [x, z] and yaw (the way it points) in the world, shells (how many rounds there are for it), tough (it can't be destroyed) }].
+ * place: the map, for its `heavy`: [{ kind, at: [x, z] and yaw (the way it points) in the world, shells (how many rounds there are for it), tough (it can't be destroyed), stout (how much it stands, 1 unless given) }].
  * Returns { object, list, update, blast, reset }. Set `fx` to { flame, smoulder, boom(p) }.
  */
 export function buildHeavy({ place, groundAt, world }) {
   const object = new THREE.Group(), list = (place.heavy ?? []).map(make); object.name = 'heavy'; for (const h of list) object.add(h.object); let fx = null, clock = 0;
-  function make({ kind, at: [x, z], yaw = 0, shells = 12, tough = false }, index) {
+  function make({ kind, at: [x, z], yaw = 0, shells = 12, tough = false, stout = 1 }, index) {
     const controls = wearControls(0.62, 0.62, 0.25), sacks = wearControls(0.62, 0.62, 0.25), w = (o) => weathered(controls, { scale: 0.8, ...o }), mats = {
       paint: w({ color: 0x575a38, roughness: 0.7, under: 0x7b5a40 }), trim: w({ color: 0xa88a4a, roughness: 0.65 }), metal: w({ color: 0x3f403c, roughness: 0.55, metalness: 0.5, under: 0x8d8a84 }), steel: w({ color: 0x76736c, roughness: 0.42, metalness: 0.9, under: 0xaaa69d, chips: 0.5 }),
       rubber: w({ color: 0x24231f, roughness: 0.93, underMetal: 0, under: 0x35332f, chips: 0.4 }), wood: w({ color: 0x6b4d2e, roughness: 0.8, underMetal: 0, under: 0x9a7a52, chips: 0.6 }), bore: new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 }), cloth: weathered(sacks, { color: 0x857a62, roughness: 0.95, underMetal: 0, under: 0x6d5f44, chips: 0.3, fabric: 1, scale: 0.7 }),
     };
-    const all = new THREE.Group(), body = new THREE.Group(), parts = Object.fromEntries(SETS[kind].map((n, i) => [n, assemble(shapes(kind)[i], mats)])), y = groundAt(x, z), gun = HEAVY[kind], field = kind === 'howitzer'; all.position.set(x, y, z); all.rotation.y = yaw; all.add(body);
+    const all = new THREE.Group(), body = new THREE.Group(), parts = Object.fromEntries(SETS[kind].map((n, i) => [n, assemble(shapes(kind)[i], mats)])), y = groundAt(x, z), gun = HEAVY[kind], field = kind === 'howitzer', nest = kind === 'machinegun'; all.position.set(x, y, z); all.rotation.y = yaw; all.add(body);
     // base stands still; top turns; swing tips up and down on it, and carries the cradle and the barrel, which kicks back
-    const turning = new THREE.Group(), swing = new THREE.Group(), slide = new THREE.Group(), legs = []; body.add(parts.base, turning); turning.add(parts.top, swing); swing.position.y = field ? TRUNNION : BALL; swing.add(parts.cradle, slide); slide.add(parts.barrel);
-    if (!field) for (const s of [-1, 1]) { const g = new THREE.Group(); g.add(s < 0 ? parts.leg : assemble(shapes(kind)[4], mats)); turning.add(g); legs.push([s, g]); }
+    const turning = new THREE.Group(), swing = new THREE.Group(), slide = new THREE.Group(), legs = []; body.add(parts.base, turning); turning.add(parts.top, swing); swing.position.y = HUB[kind]; if (nest) parts.top.position.y = PIN; swing.add(parts.cradle, slide); slide.add(parts.barrel);
+    if (kind === 'mortar') for (const s of [-1, 1]) { const g = new THREE.Group(); g.add(s < 0 ? parts.leg : assemble(shapes(kind)[4], mats)); turning.add(g); legs.push([s, g]); }
     const pit = ring({ ...PIT[kind], groundAt, x, z, yaw, seed: 7 + index * 3 }), bags = new THREE.Mesh(pit.shape, mats.cloth); bags.castShadow = bags.receiveShadow = true; bags.name = 'bags'; all.add(bags);
-    // Rounds lying ready: on a plank for the howitzer, standing in an open crate for the mortar
-    const n = HOLDS[kind], ready = new THREE.InstancedMesh(shellShape(field ? 'round' : 'bomb'), shellPaint(), n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), any = rng(3 + index), store = new Assembly(), [sx, sz] = field ? [-1.5, -1.35] : [-0.95, -0.5], lie = groundAt(x + Math.cos(yaw) * sx + Math.sin(yaw) * sz, z - Math.sin(yaw) * sx + Math.cos(yaw) * sz) - y;
-    if (field) { for (const d of [-0.26, 0.2]) store.add('wood', box(1.25, 0.05, 0.1, { bevel: 0.005 }), [sx, lie + 0.03, sz + d], [0, 0.05, 0]); } else { for (const d of [-0.17, 0.17]) store.add('wood', box(0.5, 0.2, 0.018, { bevel: 0.003 }), [sx, lie + 0.11, sz + d]); for (const d of [-0.25, 0.25]) store.add('wood', box(0.018, 0.2, 0.36, { bevel: 0.003 }), [sx + d, lie + 0.11, sz]); store.add('wood', box(0.5, 0.02, 0.34, { bevel: 0.003 }), [sx, lie + 0.02, sz]); store.add('wood', box(0.52, 0.018, 0.37, { bevel: 0.003 }), [sx - 0.36, lie + 0.12, sz + 0.06], [0.1, 0.3, 1.2]); }
+    // Rounds lying ready: on a plank for the howitzer, standing in an open crate for the mortar, in closed cans for the machine gun, whose spent brass gathers under it
+    const n = HOLDS[kind], ready = new THREE.InstancedMesh(shellShape(field ? 'round' : nest ? 'brass' : 'bomb'), shellPaint(), n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), any = rng(3 + index), store = new Assembly(), [sx, sz] = field ? [-1.5, -1.35] : nest ? [1.42, -1.2] : [-0.95, -0.5], lie = groundAt(x + Math.cos(yaw) * sx + Math.sin(yaw) * sz, z - Math.sin(yaw) * sx + Math.cos(yaw) * sz) - y;
+    if (field) { for (const d of [-0.26, 0.2]) store.add('wood', box(1.25, 0.05, 0.1, { bevel: 0.005 }), [sx, lie + 0.03, sz + d], [0, 0.05, 0]); } else if (nest) { for (const [u, h, v, t] of [[0, 0, 0, 0.7], [0.03, 0.192, -0.02, 0.86]]) { const c = Math.cos(t), k = Math.sin(t), at = (a, y, b) => [sx + u + c * a + k * b, lie + h + y, sz + v - k * a + c * b]; store.add('paint', box(0.155, 0.176, 0.3, { bevel: 0.003 }), at(0, 0.092, 0), [0, t, 0]); store.add('paint', box(0.163, 0.022, 0.31, { bevel: 0.003 }), at(0, 0.178, 0), [0, t, 0]); store.add('trim', box(0.0016, 0.02, 0.12, { bevel: 0.0003 }), at(-0.0785, 0.1, 0), [0, t, 0]); store.add('steel', box(0.012, 0.05, 0.03, { bevel: 0.001 }), at(0, 0.15, 0.156), [0, t + PI / 2, 0]); store.add('metal', prism(stroke([[-0.05, 0], [-0.04, 0.018], [0.04, 0.018], [0.05, 0]], 0.005), 0.012, { bevel: 0.001 }), at(0, 0.189, 0), [0, t, 0]); } } else { for (const d of [-0.17, 0.17]) store.add('wood', box(0.5, 0.2, 0.018, { bevel: 0.003 }), [sx, lie + 0.11, sz + d]); for (const d of [-0.25, 0.25]) store.add('wood', box(0.018, 0.2, 0.36, { bevel: 0.003 }), [sx + d, lie + 0.11, sz]); store.add('wood', box(0.5, 0.02, 0.34, { bevel: 0.003 }), [sx, lie + 0.02, sz]); store.add('wood', box(0.52, 0.018, 0.37, { bevel: 0.003 }), [sx - 0.36, lie + 0.12, sz + 0.06], [0.1, 0.3, 1.2]); }
     const kept = assemble(store.shapes(), mats); all.add(kept, ready); ready.castShadow = ready.receiveShadow = true;
-    for (let i = 0; i < n; i++) { if (field) { const row = i < 5 ? 0 : 1, k = row ? i - 5 : i; m.compose(V(sx - 0.5 + k * 0.158 + row * 0.08 + (row ? 0 : 0), lie + 0.13 + row * 0.128, sz + 0.13 + (any() - 0.5) * 0.05), q.setFromEuler(new THREE.Euler(0, 0.05 + (any() - 0.5) * 0.05, any() * 6)), V(1, 1, 1)); } else m.compose(V(sx - 0.185 + (i % 4) * 0.123, lie + 0.245, sz - 0.11 + Math.floor(i / 4) * 0.11), q.setFromEuler(new THREE.Euler(-PI / 2 + (any() - 0.5) * 0.12, 0, any() * 6, 'YXZ')), V(1, 1, 1)); ready.setMatrixAt(i, m); }
-    ready.computeBoundingSphere();
+    for (let i = 0; i < n; i++) { if (nest) { const a = any() * 6.283, r = 0.3 * Math.sqrt(-Math.log(1 - any() * 0.97)) * (1.15 - 0.5 * (i / n)), u = -0.16 + Math.cos(a) * r, v = -0.02 + Math.sin(a) * r, g = groundAt(x + Math.cos(yaw) * u + Math.sin(yaw) * v, z - Math.sin(yaw) * u + Math.cos(yaw) * v) - y; m.compose(V(u, g + 0.012 + 0.05 * (i / n) * Math.exp(-r * r * 9), v), q.setFromEuler(new THREE.Euler((any() - 0.5) * 0.5, any() * 6.283, any() * 6, 'YXZ')), V(1, 1, 1)); } else if (field) { const row = i < 5 ? 0 : 1, k = row ? i - 5 : i; m.compose(V(sx - 0.5 + k * 0.158 + row * 0.08 + (row ? 0 : 0), lie + 0.13 + row * 0.128, sz + 0.13 + (any() - 0.5) * 0.05), q.setFromEuler(new THREE.Euler(0, 0.05 + (any() - 0.5) * 0.05, any() * 6)), V(1, 1, 1)); } else m.compose(V(sx - 0.185 + (i % 4) * 0.123, lie + 0.245, sz - 0.11 + Math.floor(i / 4) * 0.11), q.setFromEuler(new THREE.Euler(-PI / 2 + (any() - 0.5) * 0.12, 0, any() * 6, 'YXZ')), V(1, 1, 1)); ready.setMatrixAt(i, m); }
+    ready.computeBoundingSphere(); if (nest) ready.count = 0;
+    // The belt. shown: how far it has run
+    const belt = nest ? new THREE.InstancedMesh(shellShape('cartridge'), shellPaint(), Math.floor(BELT.getLength() / LINK)) : null; let shown = -1; if (belt) { belt.castShadow = true; belt.frustumCulled = false; belt.name = 'belt'; swing.add(belt); }
     // What can be walked into and shot at. trail: the leg next to the gunner
     const trail = [], c = Math.cos(yaw), s = Math.sin(yaw), out = (u, v) => [x + c * u + s * v, z - s * u + c * v], solids = pit.low.map(([u, v, a, g]) => { const [px, pz] = out(u, v); return block(px, pz, yaw + a, 0.29, 0.16, y + g - 0.3, y + g + pit.tall - 0.05, { soil: true }); });
-    if (field) { for (const d of [-1, 1]) { const [px, pz] = out(d * TRACK, 0); solids.push(block(px, pz, yaw, 0.11, 0.54, y - 0.2, y + 1.08, { metal: true, heavy: true })); for (const u of [0.22, 0.5, 0.78]) { const [a, b] = out(d * (0.27 + 0.85 * u), -0.12 - 2.8 * u); solids.push(block(a, b, yaw - d * 0.29, 0.08, 0.42, y - 0.2, y + 0.68 - 0.42 * u, { metal: true, heavy: true })); if (d > 0) trail.push(solids.at(-1)); } } const [px, pz] = out(0, 0.32); solids.push(block(px, pz, yaw, 0.76, 0.1, y + 0.3, y + 1.44, { metal: true, heavy: true })); const [ax, az] = out(0, -0.35); solids.push(block(ax, az, yaw, 0.26, 0.6, y + 0.3, y + 1.15, { metal: true, heavy: true })); } else { const [px, pz] = out(0, 0.12); solids.push(post(px, pz, 0.28, y - 0.2, y + 0.9, { metal: true, heavy: true })); }
-    { const [px, pz] = out(sx, sz); solids.push(block(px, pz, yaw, field ? 0.6 : 0.27, field ? 0.42 : 0.2, y + lie - 0.2, y + lie + 0.3, { wood: true })); }
+    if (field) { for (const d of [-1, 1]) { const [px, pz] = out(d * TRACK, 0); solids.push(block(px, pz, yaw, 0.11, 0.54, y - 0.2, y + 1.08, { metal: true, heavy: true })); for (const u of [0.22, 0.5, 0.78]) { const [a, b] = out(d * (0.27 + 0.85 * u), -0.12 - 2.8 * u); solids.push(block(a, b, yaw - d * 0.29, 0.08, 0.42, y - 0.2, y + 0.68 - 0.42 * u, { metal: true, heavy: true })); if (d > 0) trail.push(solids.at(-1)); } } const [px, pz] = out(0, 0.32); solids.push(block(px, pz, yaw, 0.76, 0.1, y + 0.3, y + 1.44, { metal: true, heavy: true })); const [ax, az] = out(0, -0.35); solids.push(block(ax, az, yaw, 0.26, 0.6, y + 0.3, y + 1.15, { metal: true, heavy: true })); } else if (nest) solids.push(post(x, z, 0.16, y - 0.2, y + PIN - 0.18, { metal: true, heavy: true })); else { const [px, pz] = out(0, 0.12); solids.push(post(px, pz, 0.28, y - 0.2, y + 0.9, { metal: true, heavy: true })); }
+    if (!nest) { const [px, pz] = out(sx, sz); solids.push(block(px, pz, yaw, field ? 0.6 : 0.27, field ? 0.42 : 0.2, y + lie - 0.2, y + lie + 0.3, { wood: true })); }
     for (const o of solids) world.add(o);
     for (const o of [parts.base, bags, kept]) o.traverse((k) => { if (k.castShadow) k.layers.enable(1); });
-    const pt = { kind, index, gun, tough, object: all, p: all.position, yaw, most: shells, bearing: 0, lift: field ? 0.06 : 1.1, shells, hurt: 0, broken: false, kick: 9, drop: null, owner: null, solids, smoke: 0,
+    const pt = { kind, index, gun, tough, stout, object: all, p: all.position, yaw, most: shells, hub: HUB[kind], bore: nest ? BORE : 0, bearing: 0, lift: LIES[kind], shells, hurt: 0, broken: false, kick: 9, drop: null, owner: null, solids, smoke: 0,
       /** Points it: bearing from the way it was set up, + to the left, and how far up, radians. */
       lay(bearing, lift) {
-        pt.bearing = clamp(bearing, -gun.wide, gun.wide); pt.lift = lift; turning.rotation.y = pt.bearing; swing.rotation.x = -lift;
-        if (!field) { const cy = BALL + COLLAR * Math.sin(lift) - 0.07 * Math.cos(lift), cz = COLLAR * Math.cos(lift) + 0.07 * Math.sin(lift); for (const [side, g] of legs) { const from = V(side * 0.09, cy, cz), to = V(side * 0.34, 0.02, 0.72), d = to.clone().sub(from), long = d.length(); g.position.copy(from); g.quaternion.setFromUnitVectors(V(0, 0, 1), d.divideScalar(long)); g.scale.set(1, 1, long); } }
+        pt.bearing = nest ? Math.atan2(Math.sin(bearing), Math.cos(bearing)) : clamp(bearing, -gun.wide, gun.wide); pt.lift = lift; turning.rotation.y = pt.bearing; swing.rotation.x = -lift;
+        if (legs.length) { const cy = BALL + COLLAR * Math.sin(lift) - 0.07 * Math.cos(lift), cz = COLLAR * Math.cos(lift) + 0.07 * Math.sin(lift); for (const [side, g] of legs) { const from = V(side * 0.09, cy, cz), to = V(side * 0.34, 0.02, 0.72), d = to.clone().sub(from), long = d.length(); g.position.copy(from); g.quaternion.setFromUnitVectors(V(0, 0, 1), d.divideScalar(long)); g.scale.set(1, 1, long); } }
       },
       /** The end of the barrel, and which way it points, in the world. */
-      muzzle() { all.updateMatrixWorld(true); const dir = V(0, 0, 1).transformDirection(swing.matrixWorld); return { from: V(0, 0, field ? LONG + 0.02 : TUBE + 0.02).applyMatrix4(swing.matrixWorld), dir }; },
-      /** Where to stand to work it: x, z in the world, and which way it faces. Beside the howitzer, whose wheels and legs stand still as its barrel turns; round with the mortar. */
+      muzzle() { all.updateMatrixWorld(true); const dir = V(0, 0, 1).transformDirection(swing.matrixWorld); return { from: V(0, nest ? BORE : 0, (field ? LONG : nest ? NOSE : TUBE) + 0.02).applyMatrix4(swing.matrixWorld), dir }; },
+      /** Where to stand to work it: x, z in the world, and which way it faces. Beside the howitzer, whose wheels and legs stand still as its barrel turns; round with the others. */
       seat() { const a = yaw + pt.bearing, t = field ? yaw : a, [u, v] = SEAT[kind], k = Math.cos(t), l = Math.sin(t); return { x: x + k * u + l * v, z: z - l * u + k * v, yaw: a }; },
-      /** The handwheel he works it by, for his right hand: over the top of the rim. The mortar's are out of his reach. */
-      grip() { if (!field) return null; turning.updateWorldMatrix(true, false); return { side: -1, p: V(WHEEL[0], WHEEL[1] + 0.12, WHEEL[2]).applyMatrix4(turning.matrixWorld), q: turning.getWorldQuaternion(new THREE.Quaternion()), bar: V(0.4, 0, 0.9), palm: V(-0.2, -1, 0.1) }; },
+      /** The handwheel he works it by, for his right hand: over the top of the rim. The mortar's are out of his reach. The machine gun has a grip for each hand, held from the outside with the fingers round the front. */
+      grip() { if (nest) { swing.updateWorldMatrix(true, false); const q = swing.getWorldQuaternion(new THREE.Quaternion()), hold = (k) => ({ side: k, p: V(k * SPADE[0], SPADE[1], SPADE[2]).applyMatrix4(swing.matrixWorld), q, bar: V(0, 1, 0), palm: V(-k, 0, 0.4) }); return { ...hold(-1), and: hold(1) }; } if (!field) return null; turning.updateWorldMatrix(true, false); return { side: -1, p: V(WHEEL[0], WHEEL[1] + 0.12, WHEEL[2]).applyMatrix4(turning.matrixWorld), q: turning.getWorldQuaternion(new THREE.Quaternion()), bar: V(0.4, 0, 0.9), palm: V(-0.2, -1, 0.1) }; },
       /** Whether he may step over its leg, which he has to if he comes to it from behind. */
       open(yes) { for (const o of trail) o.fence = yes ? -1e3 : undefined; },
       /** It has gone off. */
-      fired() { pt.kick = 0; }, slide, ready, controls, sacks, body, swing,
+      fired() { pt.kick = 0; },
+      /** Runs the belt on as rounds go through it, and leaves their brass on the ground. */
+      feed(dt) {
+        const gone = pt.most - pt.shells; ready.count = Math.min(n, Math.round(gone * 0.42)); belt.visible = pt.shells > 0; const to = shown < 0 || gone < shown ? gone : Math.min(gone, shown + Math.max(6, (gone - shown) * 14) * dt); if (to === shown) return; shown = to;
+        const long = BELT.getLength(), k = belt.count; for (let i = 0; i < k; i++) { const t = ((i + (shown % 1)) * LINK) / long, p = BELT.getPointAt(Math.min(1, t)), d = BELT.getTangentAt(Math.min(1, t)); belt.setMatrixAt(i, m.compose(p.setZ(0.012), q.setFromEuler(new THREE.Euler(0, 0, Math.atan2(d.y, d.x))), V(1, 1, 1))); } belt.instanceMatrix.needsUpdate = true;
+      }, slide, ready, belt, controls, sacks, body, swing,
     };
-    pt.lay(0, pt.lift); return pt;
+    pt.lay(0, pt.lift); if (nest) pt.feed(0); return pt;
   }
   function wreck(h) {
     h.broken = true; h.shells = 0; h.controls.uChar.value = 1; h.sacks.uChar.value = 0.3; h.lay(h.bearing + 0.12, h.kind === 'howitzer' ? -0.13 : 0.5); h.body.rotation.set(0.05, 0, h.index % 2 ? 0.13 : -0.13); h.body.position.y = -0.06; h.ready.count = 0; h.smoke = 14;
   }
   return {
     object, list, get fx() { return fx; }, set fx(f) { fx = f; },
-    /** An explosion, and who set it off. Says which of them it has put out of action. */
-    blast(p, power = 1, by = null) {
+    /** An explosion, who set it off, and how much more it does to steel than to anything else. Says which of them it has put out of action. */
+    blast(p, power = 1, by = null, steel = 1) {
       const gone = []; for (const h of list) {
-        if (h.broken || h.tough) continue; const d = Math.max(0, h.p.clone().setY(h.p.y + 0.7).distanceTo(p) - 0.9), reach = 1.6 + 1.9 * Math.cbrt(power); if (d > reach) continue; h.hurt += power * (1 - d / reach) * 1.25; if (h.hurt < 1) continue; h.cook = h.shells ? 0.35 : 0; h.by = by; wreck(h); gone.push(h);
+        if (h.broken || h.tough) continue; const d = Math.max(0, h.p.clone().setY(h.p.y + 0.7).distanceTo(p) - 0.9), reach = 1.6 + 1.9 * Math.cbrt(power); if (d > reach) continue; h.hurt += power * steel * (1 - d / reach) * 1.25; if (h.hurt < h.stout) { if (h.stout > 1 && h.hurt > h.stout * 0.3) h.smoke = Math.max(h.smoke, 7); continue; } h.cook = h.shells ? 0.35 : 0; h.by = by; wreck(h); gone.push(h);
       } return gone;
     },
     update(dt) {
       clock += dt; for (const h of list) {
-        h.kick += dt; const x = h.kick, back = h.kind === 'howitzer' ? 0.46 * (x < 0.07 ? x / 0.07 : 1 - smooth(0.12, 1.15, x)) : 0.03 * (x < 0.04 ? x / 0.04 : 1 - smooth(0.05, 0.25, x)); h.slide.position.z = x < 1.3 ? -back : 0; if (h.kind === 'howitzer' && !h.broken) h.body.rotation.x = x < 0.5 ? -0.012 * Math.sin((x / 0.5) * PI) : 0;
-        const n = Math.min(h.ready.instanceMatrix.count, h.shells); if (h.ready.count !== n) h.ready.count = n;
+        h.kick += dt; const x = h.kick, back = h.belt ? 0.024 * (x < 0.016 ? x / 0.016 : 1 - smooth(0.02, 0.095, x)) : h.kind === 'howitzer' ? 0.46 * (x < 0.07 ? x / 0.07 : 1 - smooth(0.12, 1.15, x)) : 0.03 * (x < 0.04 ? x / 0.04 : 1 - smooth(0.05, 0.25, x)); h.slide.position.z = x < 1.3 ? -back : 0; if (h.kind === 'howitzer' && !h.broken) h.body.rotation.x = x < 0.5 ? -0.012 * Math.sin((x / 0.5) * PI) : 0;
+        if (h.belt) h.feed(dt); else { const n = Math.min(h.ready.instanceMatrix.count, h.shells); if (h.ready.count !== n) h.ready.count = n; }
         if (h.cook > 0 && (h.cook -= dt) <= 0) fx?.fuel(h.p.clone().add(V(0, 1.75, 0)), h.by); // its shells go up with it, above the gun, or it would shelter its own crew
         if (h.smoke > 0) { h.smoke -= dt; if (Math.floor(clock * 3) !== Math.floor((clock - dt) * 3)) fx?.smoulder?.(h.p.clone().add(V((Math.random() - 0.5) * 0.8, 0.8, (Math.random() - 0.5) * 0.8))); }
       }
     },
-    reset() { for (const h of list) { h.open(false); Object.assign(h, { broken: false, hurt: 0, shells: h.most, kick: 9, smoke: 0, cook: 0, owner: null }); h.controls.uChar.value = h.sacks.uChar.value = 0; h.body.rotation.set(0, 0, 0); h.body.position.y = 0; h.lay(0, h.kind === 'howitzer' ? 0.06 : 1.1); } },
+    reset() { for (const h of list) { h.open(false); Object.assign(h, { broken: false, hurt: 0, shells: h.most, kick: 9, smoke: 0, cook: 0, owner: null }); h.controls.uChar.value = h.sacks.uChar.value = 0; h.body.rotation.set(0, 0, 0); h.body.position.y = 0; h.lay(0, LIES[h.kind]); } },
   };
 }

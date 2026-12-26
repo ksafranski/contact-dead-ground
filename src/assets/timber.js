@@ -202,6 +202,11 @@ export function createTimber({ object, world, standing, bark, leaf, shade, raw, 
       const t = standing.find((o) => o.solid === solid && !o.down); if (!t) return; t.worn = (t.worn ?? 0) + damage / (650 * (solid.r / 0.2) ** 1.5);
       if (t.worn >= 1) { fell(t, point.clone().addScaledVector(dir, -1), 0.5); changed(); }
     },
+    /** Something heavy has driven into a trunk at a point: a thin one goes down, a thick one shakes. */
+    ram(solid, point, dir, speed) {
+      const t = standing.find((o) => o.solid === solid && !o.down); if (!t) return; t.worn = (t.worn ?? 0) + (speed / 6) ** 2 * (0.19 / solid.r) ** 2;
+      if (t.worn >= 1) { fell(t, point.clone().addScaledVector(dir, -1), 0.8); changed(); } else if (!shaken.some((o) => o.t === t)) shaken.push({ t, age: 0, k: 0.007 * speed, way: Math.atan2(dir.z, dir.x) });
+    },
     /** Goes up when a tree has come down, or they are all put back. */
     get version() { return version; },
     /** Lets go of any log within r of a place, in case what held it up has gone. */

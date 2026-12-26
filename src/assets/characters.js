@@ -350,9 +350,10 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     set('pauldron' + s, sh, rest.slerp(up, along));
   }
   let tuck = 0; // how far his elbows are kept in and down
-  let task = null, busy = 0; // what he has a hand on, such as a handwheel: { side, p, q, bar, palm }, p and q in the world. busy: how far he has reached for it
+  let sat = 0; // how far he is down on a seat, 0 to 1. The seat is gait.seat: see locomotion.js; besides that it has hang (0 to 1: his head has dropped onto his chest, and he won't lift it again), sit (0 for one who stands), hip (how high his hips are above the floor, m), lean (how far forward he leans, radians) and back (how far behind the middle of it his hips are, m)
+  let task = null, busy = 0; // what he has a hand on, such as a handwheel: { side, p, q, bar, palm }, p and q in the world, and `and`: the same for his other hand. busy: how far he has reached for it
   const UP = V(0, 1, 0), KNEEL = 0.475 * (DIM.thigh / 0.44); // KNEEL: how far the hips come down when he drops to one knee
-  let tick = 0; // this frame's time step
+  const perch = { hip: 0.5, back: 0 }; let tick = 0; // this frame's time step
   function leg(side, hipsP, hipsQ, ft, kneel = 0) {
     const s = side === L ? 'L' : 'R', e = sole, g = (dx, dz) => gait.under(ft.x + dx, ft.z + dz);
     const hip = V(...DIM.hip); hip.x *= side; hip.applyQuaternion(hipsQ).add(hipsP);
@@ -468,7 +469,9 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     dive = ground ? smooth(0, 0.36, drawn) * (1 - smooth(0.44, 0.92, drawn)) : 0; // how far down he has gone for a gun on the ground
     const low = plan && !plan.back && !ground ? reaching : 0, high = plan?.back ? reaching * plan.hand : 0; // toward the thigh; over a shoulder (side)
     blend.rest += ((held ? 0 : 1) - blend.rest) * k;
-    if (room && N && !view && !first && active && drawn === 1 && (!act || act.kind === 'throw')) cramp(dt); else tight.on = tight.by > 0 && !!(tight.by = Math.max(0, tight.by - dt * 6));
+    { const to = gait.seat?.sit ?? 0; sat += (to - sat) * (first ? 1 : 1 - Math.exp(-dt * 7)); if (sat < 1e-3) sat = 0; }
+    if (gait.seat && active) { tight.on = true; tight.by += (1 - tight.by) * k; tight.up += ((active === 'handgun' ? 0 : 1) - tight.up) * k; } // sitting close together, he holds his gun upright between his knees
+    else if (room && N && !view && !first && active && drawn === 1 && (!act || act.kind === 'throw')) cramp(dt); else tight.on = tight.by > 0 && !!(tight.by = Math.max(0, tight.by - dt * 6));
     blend.aim += ((held && active === held && drawn > 0.6 && !tight.on && (view ? !view.low : mark || state.stance === 'aim') ? 1 : 0) - blend.aim) * k;
     const f = 1 - blend.rest, a = blend.aim, breathe = Math.sin(t * 1.7);
     if (act) { act.stop -= dt; act.t += dt * (act.stop > 0 ? 0.12 : 1); if (act.t >= act.keys.at(-1)[0]) act = null; } if (act) moved(act.keys, act.t, now); else now.by = now[6] = now[7] = 0;
@@ -509,7 +512,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
       const windup = act?.move.from ? smooth(0, 0.3, act.t) * (1 - smooth(0.33, 0.5, act.t)) : 0, over = act?.move.from ? smooth(0.36, 0.54, act.t) * (1 - smooth(0.68, 1.02, act.t)) : 0, heft = 0.32 * over - 0.2 * windup, wind = 0.22 * windup - 0.26 * over;
       live(dt, a);
       const { x: tx, z: tz } = gait.tilt, tip = Math.hypot(tx, tz), into = (n) => new THREE.Quaternion().setFromAxisAngle(tip > 1e-4 ? V(tz / tip, 0, -tx / tip) : V(1, 0, 0), tip * n), still = (1 - m) * (1 - gait.hop), W = idle.shift.x * still * (1 - duck) * (1 - 0.6 * a), glance = idle.yaw.x * idle.free, puff = idle.heave;
-      const low2 = idle.low.x, fore = 0.03 * tac * (1 - 0.8 * leap) + 0.3 * stoop * (1 - 0.5 * a) + 0.24 * busy + duck * lerp(0.26 - 0.12 * a, 0.2 - 0.08 * a, m); // how far his whole trunk leans
+      const low2 = idle.low.x, fore = 0.03 * tac * (1 - 0.8 * leap) + 0.3 * stoop * (1 - 0.5 * a) + (gait.seat ? 0 : 0.24 * busy) + (gait.seat ? gait.seat.lean ?? 0 : 0) + duck * lerp(0.26 - 0.12 * a, 0.2 - 0.08 * a, m); // how far his whole trunk leans
       // The rest is in his upper back: at a run he rounds it, with his shoulders up and his head down between them, and his hips stay under him
       const curl = (0.17 * tac * (1 - 0.6 * a) + duck * lerp(0.08, 0.4 - 0.22 * a, m)) * (1 - 0.8 * leap) + 0.4 * stoop * (1 - 0.5 * a) + 0.2 * gait.tuck;
       turnBy = lerp(0.055, 0.17, gait.run) * stride * (1 - 0.65 * a); tipBy = -0.035 * roll * (1 - 0.7 * a); bow = fore + curl + gait.lean * 0.75;
@@ -523,6 +526,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
       chestQ.multiply(struck).multiply(quat(now[7], 0, 0)).premultiply(quat(0, turned + now[6], 0));
       hipsP = V(Math.cos(gait.legYaw) * sway, hipY[0] - hipY[1] * f * (1 - 0.75 * m) + gait.low * 0.85 + 0.0015 * breathe + bob - dip - squat - gait.give - KNEEL * Math.max(duck, 0.68 * dive), -0.005 - 0.5 * squat - 0.45 * Math.max(0, dip) - Math.sin(gait.legYaw) * sway);
     }
+    if (sat || gait.seat) { const s = gait.seat; if (s) Object.assign(perch, { hip: s.hip ?? 0.5, back: s.back ?? 0 }); hipsP.y = lerp(hipsP.y - (s?.dip ?? 0), perch.hip, sat); hipsP.z = lerp(hipsP.z, -perch.back, sat); }
     if (butt) hipsP.add(V(0, -0.12 * now[7], 0.55 * now[7]).applyQuaternion(quat(0, turned, 0))); // his weight goes into it
     const spineP = V(0, waist, 0).applyQuaternion(hipsQ).add(hipsP);
     const chestP = V(0, DIM.chestUp + 0.002 * breathe + 0.008 * jolt, 0).applyQuaternion(hipsQ.clone().slerp(chestQ, N ? 0.38 : 0.5)).add(hipsP);
@@ -531,11 +535,11 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     set('chest', chestP, chestQ);
     const look = (1 - a) * (1 - m) * Math.sin(t * 0.37) * Math.sin(t * 0.23) * 0.28;
     // The neck gives with each stride, so the head rides steadier than the chest
-    set('head', V(0, DIM.headUp, -0.004).applyQuaternion(chestQ).add(chestP).add(V(0, -0.36 * bounce - 0.008 * jolt, 0)), quat(0.05 * f + 0.1 * a - 0.02 * settle + 0.2 * low + 0.3 * dive - 0.65 * look2 + 0.12 * hitZ.x, look + twist - 0.3 * low + gait.omega * 0.07 * (1 - a), -0.07 * a, 'YXZ'));
+    set('head', V(0, DIM.headUp, -0.004).applyQuaternion(chestQ).add(chestP).add(V(0, -0.36 * bounce - 0.008 * jolt, 0)), quat(0.05 * f + 0.1 * a - 0.02 * settle + 0.2 * low + 0.3 * dive - 0.65 * look2 + 0.12 * hitZ.x + 0.9 * (gait.seat?.hang ?? 0), look + twist - 0.3 * low + gait.omega * 0.07 * (1 - a), -0.07 * a, 'YXZ'));
     if (N) {
       // His head leads a turn, and goes down to the sights when he aims
       const nod = idle.pitch.x * idle.free - 0.25 * Math.min(0.3, bow) * (1 - a);
-      set('head', V(-0.022 * a, DIM.headUp - 0.012 * a - 0.042 * tac * (1 - a), 0.004 + 0.02 * a + 0.02 * Math.sin(bow)).applyQuaternion(chestQ).add(chestP).add(V(0, -0.36 * bounce - 0.006 * jolt, 0)), quat(0.03 * f + 0.07 * a - 0.02 * settle + 0.2 * low + 0.3 * dive - 0.65 * look2 + 0.12 * hitZ.x - nod, idle.yaw.x * idle.free + twist - 0.3 * low + clamp(gait.omega * 0.2, -0.45, 0.45) * (1 - a) + 0.12 * turnBy, -0.15 * a - 0.25 * gait.tilt.x + 0.2 * tipBy, 'YXZ'));
+      set('head', V(-0.022 * a, DIM.headUp - 0.012 * a - 0.042 * tac * (1 - a), 0.004 + 0.02 * a + 0.02 * Math.sin(bow)).applyQuaternion(chestQ).add(chestP).add(V(0, -0.36 * bounce - 0.006 * jolt, 0)), quat(0.03 * f + 0.07 * a - 0.02 * settle + 0.2 * low + 0.3 * dive - 0.65 * look2 + 0.12 * hitZ.x - nod + 0.9 * (gait.seat?.hang ?? 0), idle.yaw.x * idle.free * (1 - (gait.seat?.hang ?? 0)) + twist - 0.3 * low + clamp(gait.omega * 0.2, -0.45, 0.45) * (1 - a) + 0.12 * turnBy, -0.15 * a - 0.25 * gait.tilt.x + 0.2 * tipBy, 'YXZ'));
     }
     if (view) lookOut(dt, t, stride);
     leg(L, hipsP, hipsQ, gait.feet.L); leg(R, hipsP, hipsQ, gait.feet.R, 0.95 * (N ? smooth(0.35, 1, idle.low.x) : smooth(0.35, 1, duck) * (1 - m)));
@@ -645,8 +649,8 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
         const flat = new THREE.Quaternion().setFromUnitVectors(V(0, -1, 0), V(Math.sin(c.way), -0.25, Math.cos(c.way)).normalize().applyQuaternion(inv)); // fingers forward over the top
         hang.lerp(grip.applyQuaternion(inv).add(V(0, 0.03, -0.09).applyQuaternion(quat(0, wrap(c.way - gait.heading), 0))), k); hq.slerp(flat, k); bend = V(side * 0.8, 0.1, -0.6); bendBy = k;
       }
-      if (busy && side === task.side) {
-        const inv = root.quaternion.clone().invert(), { gq, wrist } = handAt({ pos: task.p.clone().sub(root.position).applyQuaternion(inv).divideScalar(size), rot: inv.multiply(task.q) }, side, V(), task.bar, task.palm), sh = V(side * DIM.shoulder[0], DIM.shoulder[1], DIM.shoulder[2]).applyQuaternion(chestQ).add(chestP);
+      const job = !busy ? null : side === task.side ? task : task.and?.side === side ? task.and : null; if (job) {
+        const inv = root.quaternion.clone().invert(), { gq, wrist } = handAt({ pos: job.p.clone().sub(root.position).applyQuaternion(inv).divideScalar(size), rot: inv.multiply(job.q) }, side, V(), job.bar, job.palm), sh = V(side * DIM.shoulder[0], DIM.shoulder[1], DIM.shoulder[2]).applyQuaternion(chestQ).add(chestP);
         const k = busy * (1 - smooth(1, 1.25, wrist.distanceTo(sh) / (DIM.upperArm + DIM.forearm))) * (1 - now.by); hang.lerp(wrist, k); hq.slerp(gq, k); on = Math.max(on, k); // he lets go of what he can't reach
       }
       if (butt) { bend = V(...act.move.elbows[side === L ? 0 : 1]); bendBy = butt; }
@@ -786,7 +790,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
       if (!doll) return; const near = (k) => doll.P[(k[0] === 'a' ? 'elbow' : 'knee') + k[3]].p.distanceTo(p) + Math.random() * 0.35, whole = ['armL', 'armR', 'legL', 'legR'].filter((k) => !doll.cuts[k]).map((k) => [near(k), k]).sort((a, b) => a[0] - b[0]);
       for (const [, k] of whole.slice(0, Math.max(0, Math.min(n, whole.length - 1)))) doll.cut(k, Math.random() < 0.55, p, hard); around.radius = 9;
     },
-    snap() { c.uChar.value = 0; around.radius = 2.6; first = eye.fresh = true; busy = 0; doll = mark = act = ground = later = task = null; tilt = twist = 0; since = 9; for (const s of [kick, hitX, hitZ]) s.x = s.v = 0; },
+    snap() { c.uChar.value = 0; around.radius = 2.6; first = eye.fresh = true; busy = sat = 0; tight.on = false; tight.by = tight.up = 0; doll = mark = act = ground = later = task = null; tilt = twist = 0; since = 9; for (const s of [kick, hitX, hitZ]) s.x = s.v = 0; },
     hit, fall,
     get down() { return doll ? doll.time : 0; },
     get weapon() { return active; },
@@ -796,7 +800,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     get armed() { return state.weapon !== 'none'; },
     /** Whether he has nothing left to put in a gun whose rounds show. */
     bare(id, none) { if (arsenal[id]) arsenal[id].bare = none; },
-    /** Puts a hand on something: { side: -1 (right) or 1, p, q, bar, palm }, where it is and how it is turned in the world, and the hold on it as for a gun's sockets. null: lets go. */
+    /** Puts a hand on something: { side: -1 (right) or 1, p, q, bar, palm }, where it is and how it is turned in the world, and the hold on it as for a gun's sockets; and: the same again for the other hand. null: lets go. */
     work(t) { if (t) task = Object.assign(t, { on: true }); else if (task) task.on = false; },
     /** What he carries, in order. outfit(guns): back to what he set out with, or to these. */
     get kit() { return kit; }, outfit(guns) { outfit(guns); if (state.weapon !== 'none' && !kit.includes(state.weapon)) state.weapon = kit[1]; return state.weapon; },

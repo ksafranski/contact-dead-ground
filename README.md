@@ -8,17 +8,19 @@ Quick fights in the browser. Run `npm run dev` and open http://localhost:5180.
 
 ## The game
 
-Eight maps, from careful to loud, each with one goal, three dares and a best score:
+Nine maps, from careful to loud, each with one goal, three dares and a best score:
 
 - **Long Shot** (skill): a sniper rifle, sixteen rounds and six officers across a glen, in tan uniforms and peaked caps with their own guards about them. Once the
   alarm goes up they hide, look out now and then, and in the end run for it. No more than two may get away.
-- **Counter-Battery** (tactical): one old mortar against three raider howitzers over the valley. Fire, get clear of the answer, come back.
+- **Counter-Battery** (tactical): four mortars on your side of a wide river, four raider howitzers on theirs. Fire, get clear of the answer, move to the next. A sniper rifle and a rocket launcher are there for their crews and guns.
 - **Lights Out** (stealth): a logging camp in the woods at dusk. Blow up three fuel dumps and get out. They only fight once they have seen or heard you.
 - **Take the Ridge** (capture): clear the ruins, raise the flag, hold them when the rest come back.
-- **Hold the Crossing** (defence): a mill and a broken bridge, five waves over the river.
-- **The Hard Road** (advance): five raider posts along a road through a pine wood, over a ford, past a farm, across open moor and up into a pass. Three have a mortar.
+- **Hold the Crossing** (defence): a mill and a broken bridge, five waves over the river. On either side of the ruins stands a heavy machine gun with 300 rounds, and no more to be had. A rocket launcher lies in view of where you start, and its box is filled up again after each wave. They come on in a broad line, each man straight ahead of him (`abreast` and `waves` in `src/maps/crossing.js`).
+- **The Hard Road** (advance): five raider posts along a road through a pine wood, over a ford, past a farm, across open moor and up into a pass. All five have a mortar; nobody is at the ones in the wood and at the farm.
   Clear one, take what is there, and get on to the next: stay too long and more come up behind you.
-- **The Big Gun** (assault): storm the hill under fire from a howitzer, take it, and turn it on what is in the valley behind.
+- **The Convoy** (ambush): four vehicles come along a road below a thick pine wood, and you are in the wood with a grenade launcher and a rifle: a jeep with a machine gun, a truck full of raiders,
+  a supply truck that some of them stay to defend, and a fuel truck. They don't stop for being shot at. Shoot a driver, or put a grenade into one or right beside it, and it runs off the road or breaks down; then the rest stop and fight. If the first gets past you, it is lost. After that, burn every one.
+- **The Big Gun** (assault): storm the hill under fire from a howitzer, take it, and turn it on what is in the valley behind. A rocket launcher lies on the way up (`rocket` in its `starts`).
 - **Free Fire** (rampage): a rocket launcher, ammunition that never runs out, thirty-six raiders and a village to knock down.
 
 Every run is laid out afresh from a number: who is where and with what, where guns, ammunition and drums are, where you set out from, the time of
@@ -26,13 +28,14 @@ day and one twist. "Same layout" plays that number again. Dares open armor paint
 
 - `src/maps/`: one file for each map: how the land lies, what is built on it, where things may be put, and how it is played. `range.js` is the practice
   field and names every part. To add a map, write another and list it in `index.js`; its picture for the front screen is `public/maps/<id>.jpg`.
-  `homes.js` builds ruined houses from a few numbers, for any map. `sort` is the word beside the name in the list, `heavy` says where mortars and howitzers stand, and `kit`, `rounds` and `endless` what you set out with.
+  `homes.js` builds ruined houses from a few numbers, for any map, and `grounded` in it stands walls on whatever ground they are on. `isles` are gravel bars in a river. `sort` is the word beside the name in the list, `heavy` says where mortars and howitzers stand, and `kit`, `rounds` and `endless` what you set out with.
 - A long map, like `hardroad.js`: `road` is the line of its road (`layRoad` in `place.js`; the land is leveled for it and gets ruts), `stops` the posts along it, each with its own men, boxes and guns,
   and `grounds` the level places besides the first. `grain` is how fine the land is drawn, `cells` and `walk` how much of it raiders can find their way about on.
   On Long Shot, `officers` says who stands where, with whom, how many come later, and how long they hide before they run (`skulk`).
 - `src/game/plan.js`: lays out a run from its number, and holds the twists. How many raiders and drums there can be is in the map's own file.
 - `src/game/run.js`: how each kind of goal goes, step by step. `score.js`: what earns style points.
-- `src/game/battery.js`: how the raiders work their howitzers: who they shell, how fast they find the range, and how long the whistle warns you (`WHISTLE`).
+- `src/game/battery.js`: how the raiders work their howitzers: who they shell, how fast they find the range, and how long the whistle warns you (`WHISTLE`). A map's `battery` says how hard: how soon the first shells come, how close each one lands (`wide`), whether they remember where you have been (`recall`), and how many men can take over from a crew you have shot (`relief`). What gives you away is in `guns()` in `run.js` (`LOUD`).
+- `src/game/convoy.js`: the men of the convoy: where each sits, how they get down, the gun on the jeep, and those who stay by the supplies. How soon it comes, how fast, how much faster under fire, and where it has got away is `convoy` in `src/maps/convoy.js`.
 - `src/game/records.js`: bests, dares and what they open (`GIFTS`), kept in this browser only.
 - `src/game/screens.js` and `game.css`: the front screen, briefing, pause and result.
 - `src/game/opener.js`: the opener, each time the page is loaded. КОНТАКТ turns into CONTACT a letter at a time, with DEAD GROUND under it, and then the
@@ -105,7 +108,7 @@ The sniper rifle is worked by hand: after each shot he reaches for the bolt and 
 Standing over a gun he doesn't have, on the ground or by a fallen raider, he is offered it, and the button that changes weapon (L1, R1 or the top
 button; Q on the keyboard) takes it. The gun in his hand is dropped and the new one takes its place among the three. How near he has to be (`NEAR`) and
 how long before a gun he has just dropped is offered again (`AGAIN`) are at the top of `src/play/fight.js`.
-A sniper rifle lies near every start with a box of rounds beside it (`rifle` in each map's `starts`), on the maps that have one.
+A sniper rifle lies near every start with a box of rounds beside it (`rifle` in each map's `starts`), on every map but Long Shot, where you set out with one.
 `src/assets/loose.js` is how a gun falls and lies. Explosions throw them about. Return to start puts everything back.
 
 Rounds run out, but there is no reloading. Taking them needs no button: walking past a fallen raider, a dropped gun of a kind he already has or a box
@@ -174,7 +177,7 @@ every time you return to start. In a fight each man is always doing one thing, a
 - **Charge**: comes in by bounds, a run with the gun held across him and then a few slow steps with it up, shooting, and works round you up close.
   No more than two at a time.
 - **Dodge**: down on one knee, a sidestep, a sprint or now and then a jump out of the way, when shots pass close, when you hold the sight on him nearby, or when a grenade is coming.
-- **From far off** (more than `FAR`, 32 m) their guns are no use, so they get out of sight and work their way in, two at a time, from cover to cover.
+- **From far off** (more than `FAR`, 32 m) their guns are no use, so they get out of sight and work their way in, two at a time, from cover to cover. So do those who were sent in after you and haven't seen you for 12 s (`astray` in `tactics.js`).
   The one with the launcher lobs from up to `LOB`, 54 m.
 - The last man left comes out to fight.
 
@@ -244,7 +247,7 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
 - `bushes.js`: gorse, juniper and bramble. `bushes: { gorse: 30 }` in a map's file is how many at most; they keep off paths, camps and water. People push through them, and explosions clear them away.
 - `surfaces.js`: the list of surfaces, and what is built of concrete, brick, steel and iron.
 - `water.js`: the stream and pool. The stream's course is the list `stream` in the map's file; it cuts its own bed, and where it is steep it drops in steps. Foam boils where a drop lands and breaks up as it drifts off, and `buildSpray` adds drops and mist. `ford` there is where the path crosses.
-- `grass.js`, `trees.js`: blades round the camera, and pines, birches, heather, bracken and rushes, and the fallen trunk across the stream.
+- `grass.js`, `trees.js`: blades round the camera, and pines, birches, heather, bracken and rushes, and the fallen trunk across the stream. From 52 m (`FEW`) a crown has half as many leaves, each a little larger, and so has every crown's shadow.
 - `air.js`: the wind they all share. Gusts roll across the grass, it parts round people, explosions flatten it.
 - `craters.js`: the holes grenades leave. The ground there is swapped for finer cells, so the hole is real: people walk through it, stones roll into it. `printOf` is the shape of one (bowl, lip, rays of earth, scorching, ash); what gets thrown out of it is `crater` in `combat.js`. Restarting puts the ground back.
 
@@ -256,12 +259,24 @@ Characters step up anything under 0.42 m (`STEP` in `src/kit/world.js`) and clim
 ## Heavy weapons
 
 The rocket launcher is carried like any other gun (`rocket` in `GUNS`): one shot, then a slow reload, and what comes out of the back burns whoever stands there.
-The mortar and the howitzer stay where they are. Stand beside one and press the button that changes weapon to take it, and again (or jump) to leave.
+The mortar, the howitzer and the heavy machine gun stay where they are. Stand beside one and press the button that changes weapon to take it, and again (or jump) to leave.
 
 - Mortar: the movement keys or the left stick lay it, sideways to turn it and forward or back for the range; Shift is quicker. A ring on the ground shows where the bomb will come down, with how far off that is; it lights up when somebody is inside it.
 - Howitzer: it turns to where you look, as fast as its wheels can be cranked. If you take it with your back to where it points, the view swings round to it.
+- Machine gun: it follows your eyes, all the way round, and fires for as long as you hold the trigger. The longer the burst, the wider it goes. How many rounds it has is `shells` where the map puts it down (`heavy`).
 - `src/assets/heavy.js`: how they look, turn, and what is left when one is hit. `shells.js`: what they fire. `HEAVY` in `combat.js`: speed, reach, spread, wait and force.
 - `src/play/crew.js`: stepping up, laying, firing, leaving. How fast they turn is `CRANK` and `PACE` at the top.
+
+## Vehicles
+
+The four of the convoy. `src/assets/trucks.js` has how they look, `vehicles.js` how they drive, break and burn, and what each can take (`MADE`: `stout`, in grenades; `burns`, in seconds).
+
+- They keep to the road until one of them can't go on, and faster once they are shot at. With its driver gone, or a grenade beside it, one runs off to the side until the rough ground or whatever stands there stops it (`VEER` and what follows it, `adrift`, `meet`). A thin tree goes down, a drum flies. The rest stop then.
+- A driver at the wheel falls to one good burst (`FRAIL` in `src/game/convoy.js`), and stays slumped in his seat.
+- A grenade right on the jeep cripples it and a second destroys it. A truck catches fire at the second, and is gone a while later or at the third. A near miss counts for less, bullets for very little, and those in the engine for more.
+- The fuel truck goes up at once if a grenade hits the tank. Hit anywhere else, its cab catches fire, and the fire works its way back to the tank. About a dozen bullets in the tank set it alight too. What stands next to it is damaged as well.
+- Men on board are hurt with it. The gunner on the jeep stays at his gun until it burns under him. The rest get down as soon as it stands still, and keep away from anything on fire.
+- A wreck stays where it is and burns for the better part of a minute.
 
 ## Explosions
 
@@ -310,7 +325,7 @@ To swap one, replace its file in `public/sounds/`, keeping the name. To add a ve
 The recordings were made with ElevenLabs, in the flows "Game sound effects", "Game sound effects, part 2" (horn, flag, tick) and "Raider voices", which have more takes of each.
 The `ru-` files are the raiders' lines, numbered by voice; `raider-cry` goes by voice too, and `CRIES` in `voices.js` says how many each has.
 The `rifle` shots were made for the assault rifle.
-The `rocket`, `shell`, `mortar`, `incoming`, `breech` and `crank` files, for the heavy weapons, are from "Game sound effects".
+The `rocket`, `shell`, `mortar`, `incoming`, `breech` and `crank` files, for the heavy weapons, are from "Game sound effects", and so are `mounted`, `brakes`, `hiss`, `tank-blast` and `engine`, for the convoy.
 The `pin` was made for the thrown grenade. `swing`, `punch`, `check`, `frag-knock`, `frag-soft`, `sniper`, `bolt` and `empty` were cut from recordings that were already there.
 The `stone-thud`, `stone-knock`, `stone-crumble`, `rubble` and `collapse` files were cut from its `stone-fall`, `stone-break` and `debris`. `stone-fall` and `debris` are kept for that, and never played.
 

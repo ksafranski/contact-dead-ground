@@ -28,7 +28,7 @@ export function makePlace(recipe) {
     fromCamp: (x, z) => [site.x + cs * x + sn * z, site.z - sn * x + cs * z],
     toCamp: (x, z) => { x -= site.x; z -= site.z; return [cs * x - sn * z, sn * x + cs * z]; },
     /** How far a point is from the nearest path, m. */
-    offPath(x, z) { let d = Infinity; for (const path of paths) for (let i = 1; i < path.length; i++) { const [ax, az] = path[i - 1], [bx, bz] = path[i], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); } if (p.road) { const r = p.road.off(x, z); if (r) d = Math.min(d, Math.max(0, r.d - 1.1)); } return d; },
+    offPath(x, z) { let d = Infinity; for (const path of paths) for (let i = 1; i < path.length; i++) { const [ax, az] = path[i - 1], [bx, bz] = path[i], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); } if (p.road) { const r = p.road.off(x, z); if (r) d = Math.min(d, Math.max(0, r.d - (p.wide ?? 1.1))); } return d; },
     /** Which way it is from one point to another, as people's headings go. */
     toward: (from, to) => (Math.atan2(to[0] - from[0], to[1] - from[1]) + TURN) % TURN,
   });

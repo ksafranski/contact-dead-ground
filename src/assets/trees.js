@@ -146,7 +146,7 @@ function tree(kind, seed) {
   }
   clumps.push({ p: at(1), h: high, s: 0.9, l: 0.9, q: new THREE.Quaternion() }, { p: at(1), h: high, s: 0.9, l: 0.9, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 1.57, 0)) });
   const heart = V(0, high * (pine ? 0.66 : 0.6), 0), src = { kind, rings: up, line: (h) => at(h / high).setY(h), thick: (h) => thick(h / high), swell: swellAt, sides: 20, wrap, limbs, clumps, heart, tone: pine ? [0.78, 0.55, 0.33] : [0.8, 0.66, 0.46] };
-  return { wood: barkGeometry(wood), plain: barkGeometry(plain), leaf: leaves(clumps, heart), src, high, girth, at, /** How far out the bark is at height h on bearing a, before scaling. */ radius: (h, a) => thick(h / high) * swellAt(h, a) };
+  return { wood: barkGeometry(wood), plain: barkGeometry(plain), leaf: leaves(clumps, heart), /** Half the cards, each a little larger: from a way off, and for shadows. */ few: leaves(clumps.filter((_, i) => i % 2 === 0).map((c) => ({ ...c, s: c.s * 1.24 })), heart), src, high, girth, at, /** How far out the bark is at height h on bearing a, before scaling. */ radius: (h, a) => thick(h / high) * swellAt(h, a) };
 }
 /** A low plant: three cards crossing. */
 const tuftOf = (wide, tall, lean) => leaves([0, 1, 2].map((i) => ({ p: V(0, tall * 0.42 - 0.03, 0), s: wide, t: tall, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(lean, i * 1.05 + 0.3, 0, 'YXZ')) })), V(0, -0.5, 0));
@@ -202,7 +202,7 @@ function fallenTree({ groundAt, course, world, material, bare, between }) {
   return { group, src, solids };
 }
 
-const FAR = 32; // m: from here on a tree is drawn plainer
+const FAR = 32, FEW = 52; // m: from here on a tree is drawn plainer, and with fewer leaves
 /** strewn: from createStrewn, told of the low plants, which explosions tear up. */
 export function buildTrees({ place, list, groundAt, dirtAt, course, world, strewn, people, changed, press }) {
   const { site, pool, woods, mid } = place, alongPath = place.offPath;
@@ -219,10 +219,10 @@ export function buildTrees({ place, list, groundAt, dirtAt, course, world, strew
       const stand = m4.clone(), co = Math.cos(t.yaw), si = Math.sin(t.yaw), bend = (h, dx, dz) => { const up = clamp((h - y) / t.s, 0, shape.high), c = shape.at(up / shape.high).applyMatrix4(stand); return [c.x, c.z, shape.radius(up, Math.atan2(-(si * dx + co * dz), co * dx - si * dz)) * t.s * 0.985]; };
       standing.push({ src: shape.src, group: [wood, crown], i, stand, s: t.s, down: false, solid: world.add(post(t.x, t.z, shape.girth * 1.02 * t.s, y - 0.5, y + shape.high * t.s * 0.8, { wood: true, bend })) });
     });
-    for (const m of [wood, crown]) { m.computeBoundingSphere(); m.receiveShadow = true; m.renderOrder = 1; object.add(m); } wood.castShadow = true; crown.renderOrder = 1.5; stands.push({ wood, near: shape.wood, far: shape.plain, all });
+    for (const m of [wood, crown]) { m.computeBoundingSphere(); m.receiveShadow = true; m.renderOrder = 1; object.add(m); } wood.castShadow = true; crown.renderOrder = 1.5;
     // The same crowns twice more: once ahead of themselves (leafMaterial), and once for the shadows of their own they cast (play/stage.js)
     const also = (mat, more) => { const m = Object.assign(new THREE.InstancedMesh(shape.leaf, mat, all.length), more); m.instanceMatrix = crown.instanceMatrix; m.boundingSphere = crown.boundingSphere; object.add(m); return m; };
-    also(leaf[kind].userData.first, { renderOrder: 1.4 }); const cast = also(shade[kind], { castShadow: true, customDepthMaterial: shade[kind] }); cast.layers.set(3);
+    const first = also(leaf[kind].userData.first, { renderOrder: 1.4 }), cast = also(shade[kind], { castShadow: true, customDepthMaterial: shade[kind] }); cast.geometry = shape.few; cast.layers.set(3); stands.push({ wood, near: shape.wood, far: shape.plain, crowns: [crown, first], leaf: shape.leaf, few: shape.few, all });
     const stem = Object.assign(new THREE.InstancedMesh(shape.plain, bark[kind], all.length), { instanceMatrix: wood.instanceMatrix, boundingSphere: wood.boundingSphere, castShadow: true }); wood.userData.near = true; stem.layers.set(1); object.add(stem); // for the wide shadow map
   }
   const bare = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), old = barkMaterial({ lying: 1 }), log = woods.log && fallenTree({ groundAt, course, world, material: old, bare, between: woods.log }); if (log) object.add(log.group);
@@ -241,5 +241,5 @@ export function buildTrees({ place, list, groundAt, dirtAt, course, world, strew
     const [g, mat] = plants[kind], cells = new Map(); for (const s of spots) { const k = `${Math.floor(s[0] / 24)},${Math.floor(s[1] / 24)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(s); }
     for (const cell of cells.values()) { const m = new THREE.InstancedMesh(g, mat, cell.length); cell.forEach(([x, z, s, yaw, tall], i) => { m.setMatrixAt(i, m4.compose(V(x, groundAt(x, z), z), q.setFromEuler(new THREE.Euler(0, yaw, 0)), V(s, s * tall, s))); strewn.add(m, i, x, z); }); m.computeBoundingSphere(); m.receiveShadow = true; m.renderOrder = 1.6; m.userData.low = true; object.add(m); }
   }
-  return { object, timber, /** Trunks and boughs are drawn plainer from a way off. */ refine(eye) { for (const s of stands) { let d = Infinity; for (const t of s.all) d = Math.min(d, Math.hypot(t.x - eye.x, t.z - eye.z)); s.wood.geometry = d > FAR ? s.far : s.near; } }, dispose() { for (const t of Object.values(map)) t.dispose(); for (const s of stands) { s.near.dispose(); s.far.dispose(); } } };
+  return { object, timber, /** Trunks and boughs are drawn plainer from a way off. */ refine(eye) { for (const s of stands) { let d = Infinity; for (const t of s.all) d = Math.min(d, Math.hypot(t.x - eye.x, t.z - eye.z)); s.wood.geometry = d > FAR ? s.far : s.near; for (const c of s.crowns) c.geometry = d > FEW ? s.few : s.leaf; } }, dispose() { for (const t of Object.values(map)) t.dispose(); for (const s of stands) for (const g of [s.near, s.far, s.leaf, s.few]) g.dispose(); } };
 }

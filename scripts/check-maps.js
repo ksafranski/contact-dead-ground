@@ -8,7 +8,7 @@ import { Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
 const pen = new Proxy({}, { get: (_, k) => { k = String(k); if (/ImageData$/.test(k) && k !== 'putImageData') return (...a) => { const [w, h] = a.slice(-2); return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; }; return /^create/.test(k) ? () => ({ addColorStop() {} }) : k === 'measureText' ? () => ({ width: 1 }) : () => {}; }, set: () => true });
 globalThis.document = { createElement: () => ({ width: 300, height: 150, style: {}, getContext: () => pen }) };
 
-const { FIELD } = await import('../src/assets/field.js'), { PLACES } = await import('../src/maps/index.js'), { TWISTS, makePlan, musterOf } = await import('../src/game/plan.js'), { createRun } = await import('../src/game/run.js');
+const { block } = await import('../src/kit/world.js'), { FIELD } = await import('../src/assets/field.js'), { PLACES } = await import('../src/maps/index.js'), { TWISTS, makePlan, musterOf } = await import('../src/game/plan.js'), { createRun } = await import('../src/game/run.js');
 const { GUNS, HEAVY } = await import('../src/assets/combat.js'), { WEAPONS } = await import('../src/assets/weapons.js'), { SOUNDS, LOOPS } = await import('../src/assets/sound.js'), { NAMES, SHAPES, GIFTS } = await import('../src/play/hud.js'), { KINDS } = await import('../src/assets/ammo.js');
 
 const root = new URL('../', import.meta.url), wantedId = (id) => !only.length || only.includes(id), here = (path) => existsSync(new URL(path, root)), read = (path) => readFileSync(new URL(path, root), 'utf8'), only = process.argv.slice(2); let faults = 0;
@@ -34,6 +34,44 @@ for (const n of wanted) if (!files.has(n)) say(n, 'is in assets/sound.js, but th
 }
 
 // ── Maps ──────────────────────────────────────────────────────────────────
+/** Howitzers with men at them: he fires a mortar, is shelled for it, their crews fall, others take over, and in the end the guns are broken. Each has to come of what goes before. */
+function battle({ plan, fight, squad, field, say, ...rest }) {
+  const run = createRun({ plan, fight, squad, field, ...rest });
+  const guns = field.heavy.list.filter((h) => h.kind === 'howitzer'), at = (h) => plan.raiders.filter((m) => m.tag === `crew${h.index}`), man = (h, m) => ({ alive: true, tag: m.tag, act: { low: 0 }, sight: false, alert: false, serves: m.serves, inst: { object: { position: h.p.clone() } } }), go = (secs) => { for (let i = 0; i < secs * 10; i++) run.update(0.1); return run.task(); };
+  let fired = 0, sent = 0; fight.combat.shell = (by) => { fired++; if (!by) say('goal', 'a howitzer fires with nobody at it'); return { lands: 9, t: 0, land: new Vector3(1e4, 0, 0) }; }; squad.deploy = (m) => { sent++; const h = guns.find((g) => m.tag === `crew${g.index}`); if (h) squad.men.push(man(h, m)); return true; };
+  for (const h of guns) { if (at(h).length < 2) say('goal', `howitzer ${h.index} has ${at(h).length} men`); squad.men.push(...at(h).map((m) => man(h, m))); }
+  go(20); if (fired) say('goal', 'they shell him before he has given himself away'); fight.crew.out.shot = {}; go(30); if (!fired) say('goal', 'firing a mortar does not bring their shells down on him');
+  const tag = `crew${guns[0].index}`, theirs = () => squad.men.filter((m) => m.alive && m.tag === tag).length; for (const m of squad.men) if (m.tag === tag) m.alive = false; go(60); if (plan.relief.pairs && !theirs()) say('goal', 'nobody takes over from a crew that has fallen');
+  const was = run.task().left; guns[0].broken = true; if (go(1).left !== was - 1) say('goal', 'a broken howitzer still counts'); for (const h of guns) h.broken = true; go(2); if (!run.over) say('goal', 'it is not over with all the howitzers broken'); for (const h of guns) h.broken = false; run.dispose();
+}
+
+/** A column on the road: let by, it is lost, even when it is shot at; what stops it, and all of it with it; and what it takes to finish each of them. None goes up at one grenade, but for the fuel when it is hit in the tank. */
+function column({ plan, fight, squad, field, say, ...rest }) {
+  const { vehicles } = field, { list } = vehicles, { place } = plan, eye = new Vector3(), at = (v, x, y, z) => v.object.localToWorld(new Vector3(x, y, z)), NOSE = [0, 0.9, 1.9]; let run, end = null, close = 9, deep = 0, both = '', own = new Vector3();
+  /** How far one has driven into another, m. */
+  const sunk = (a, b) => { let most = 0; for (const x of [-1, 0, 1]) for (const z of [a.nose, a.nose / 2, 0, -a.tail / 2, -a.tail]) { b.object.worldToLocal(own.copy(at(a, x * a.at.half, 1, z))); most = Math.max(most, Math.min(b.at.half - Math.abs(own.x), b.nose - own.z, own.z + b.tail)); } return most; };
+  const start = () => { field.reset(); squad.men.length = 0; end = null; run?.dispose(); run = createRun({ plan, fight, squad, field, ...rest, ended: (won) => { end = won; } }); };
+  const go = (secs, on = () => true) => { for (let i = 0; i < secs * 30 && on(); i++) { run.update(1 / 30); vehicles.update(1 / 30, eye); for (let k = 1; k < list.length; k++) { const a = list[k], b = list[k - 1]; if (!a.here || !b.here || b.gone) continue; if (!a.stray && !b.stray) close = Math.min(close, b.s - b.tail - a.s - a.nose); else { const d = Math.max(sunk(a, b), sunk(b, a)); if (d > deep) { deep = d; both = `the ${a.name} and the ${b.name}`; } } } } };
+  const hit = (v, ...p) => field.blast(at(v, ...p), { by: fight.player }), to = (s) => { start(); go(120, () => list[0].s < s); }, ready = () => { to(place.convoy.past - 60); for (const v of list) if (!v.here) say('convoy', `the ${v.name} is not on the road yet when the first is nearly past`); };
+  const halted = (what) => { go(16); if (end !== null) say('goal', `${what}, and it is ${end ? 'won' : 'lost'} at once`); for (const v of list) if (!v.stopped) say('convoy', `${what}, and the ${v.name} is ${v.here ? 'still driving' : 'not there'}`); };
+  /** And how far its nose is in something that stands there. */
+  const rammed = (v) => { let most = 0; for (const x of [-0.7, 0, 0.7]) { const p = at(v, x, 0.7, v.nose - 0.05); for (const k of field.world.around(p.x, p.z, 0)) if (k.car !== v && !k.soft && k.top > p.y && k.low < p.y) most = Math.max(most, -field.world.gap(k, p.x, p.z, p.y)); } return most; };
+  start(); go(150, () => end === null); if (end !== false) say('goal', 'nobody touches the convoy, and it is not lost');
+  ready(); vehicles.pierce(list[0], 'engine', at(list[0], ...NOSE), new Vector3(0, 0, 1), 26, { side: 'player' }); go(60, () => end === null); if (end !== false) say('goal', 'one bullet stops the convoy');
+  // With nobody at the wheel one of them runs off the road, wherever that is, and all of them stop. So they do when one is hit
+  for (const [i, v] of list.entries()) for (const s of [v.i * 22 + 12, 110, place.convoy.past - 50, place.convoy.past - 20]) for (const side of [-1, 1]) {
+    to(s); vehicles.adrift(v, side); halted(`the driver of the ${v.name} falls ${Math.round(s)} m along`); const { d } = place.road.off(v.p.x, v.p.z) ?? { d: 99 }; if (d < 2) say('convoy', `the ${v.name} is still on the road without its driver, ${Math.round(s)} m along`); if (d > 16) say('convoy', `the ${v.name} runs ${d.toFixed(0)} m off the road without its driver`);
+    if (rammed(v) > 0.3) say('convoy', `the ${v.name} ends up ${rammed(v).toFixed(1)} m inside something, ${Math.round(s)} m along`);
+    if (s > 100 && side > 0) { to(s); hit(v, ...(i === list.length - 1 ? [0, 1.6, 1.9] : NOSE)); go(4); if (!vehicles.halted) say('convoy', `a grenade on the ${v.name} does not stop them`); }
+  }
+  // It stops at whatever is in its way
+  to(place.convoy.past - 50); const v = list[0], wall = field.world.add(block(...((p) => [p.x, p.z])(at(v, 0, 0, v.nose + 19)), v.yaw, 14, 12, -20, 20)); vehicles.adrift(v); go(8); if (rammed(v) > 0.3) say('convoy', `the ${v.name} drives ${rammed(v).toFixed(1)} m into a wall`); if (!v.stopped) say('convoy', `the ${v.name} never stops at a wall`); field.world.remove(wall);
+  ready(); for (const v of list) if (v.kind !== 'fuel') { let n = 0; while (!v.wreck && n < 6) { hit(v, ...NOSE); n++; go(0.4); } if (n < 2 || n > 4) say('convoy', `the ${v.name} takes ${n} grenades`); }
+  const fuel = list.find((v) => v.kind === 'fuel'); if (fuel && !fuel.wreck) { hit(fuel, 0, 1.6, 1.9); go(1); if (fuel.wreck) say('convoy', 'the fuel goes up at one grenade in the cab'); else { if (!fuel.fire) say('convoy', 'a grenade in the cab does not set the fuel truck on fire'); go(40, () => !fuel.wreck); if (!fuel.wreck) say('convoy', 'the fire in the cab never gets to the fuel'); } }
+  go(4); if (end !== true) say('goal', 'all of it is burned and nobody is left, and it is not over'); if (fuel) { ready(); hit(fuel, 0.9, 1.7, -1.5); go(0.5); if (!fuel.wreck) say('convoy', 'a grenade on the tank does not blow it up'); }
+  go(12); if (close < 0.3) say('convoy', `two of them come within ${close.toFixed(1)} m of each other`); if (deep > 0.25) say('convoy', `${both} end up ${deep.toFixed(1)} m inside each other`); run.dispose(); field.reset();
+}
+
 const awards = new Set([...read('src/game/run.js').matchAll(/done\.add\('(\w+)'\)/g)].map((m) => m[1])), listed = new Set(Object.keys(PLACES));
 for (const f of readdirSync(new URL('src/maps', root))) { const id = f.replace('.js', ''); if (!['index', 'place', 'homes', 'woodwork', 'steelwork'].includes(id) && !listed.has(id)) say(f, 'is not in maps/index.js'); }
 const values = Object.fromEntries(FIELD.params.map((p) => [p.key, p.default]));
@@ -53,7 +91,8 @@ for (const place of Object.values(PLACES)) {
   const walks = (name, at, more) => { stands(name, at, 0.4, { steep: 0.65, ...more }); if (away && ![0, 0.6, -0.6].some((dx) => [0, 0.6, -0.6].some((dz) => away.far(at[0] + dx, at[1] + dz) < Infinity))) say(name, `can't be reached on foot, at ${at.map((v) => v.toFixed(1)).join(', ')}`); };
   const camp = (p) => place.fromCamp(p[0], p[1]), asIs = (p) => [p[0], p[1]], each = (list, f) => (list ?? []).forEach(f);
   const beat = (name, s, to) => s.beat.forEach((b, k) => walks(`${name}, ${k ? `point ${k} of his round` : 'where he starts'}`, to(b)));
-  each(place.spots, (s, i) => beat(`spots[${i}]`, s, camp)); if (place.perch) beat('perch', place.perch, place.stops ? asIs : camp); each(place.shelves, (s, i) => stands(`shelves[${i}]`, camp(s), 0.3)); each(place.hides, (s, i) => stands(`hides[${i}]`, camp(s), 0.25)); each(place.starts, (s, i) => { stands(`starts[${i}]`, s.at, 0.5, { steep: 0.65 }); if (s.rifle) stands(`starts[${i}].rifle`, s.rifle, 0.25); if (s.box) stands(`starts[${i}].box`, s.box, 0.3); });
+  field.heavy.list.forEach((h, i) => { const s = h.seat(); walks(`heavy[${i}], where its gunner stands`, [s.x, s.z]); });
+  each(place.spots, (s, i) => beat(`spots[${i}]`, s, camp)); if (place.perch) beat('perch', place.perch, place.stops ? asIs : camp); each(place.shelves, (s, i) => stands(`shelves[${i}]`, camp(s), 0.3)); each(place.hides, (s, i) => stands(`hides[${i}]`, camp(s), 0.25)); each(place.starts, (s, i) => { stands(`starts[${i}]`, s.at, 0.5, { steep: 0.65 }); if (s.rifle) stands(`starts[${i}].rifle`, s.rifle, 0.25); if (s.rocket) stands(`starts[${i}].rocket`, s.rocket, 0.25); if (s.box) stands(`starts[${i}].box`, s.box, 0.3); });
   for (const k of ['lots', 'dumps']) each(place[k], (l, i) => l.forEach((d, n) => stands(`${k}[${i}][${n}]`, camp(d), 0.27))); each(place.always, (l, i) => (Array.isArray(l[0]) ? l : [l]).forEach((d) => stands(`always[${i}]`, camp(d), 0.27))); each(place.exits, (e, i) => walks(`exits[${i}]`, e)); if (place.flag) walks('flag', camp(place.flag));
   each(place.entries, (w, i) => w.forEach((p, n) => walks(`entries[${i}][${n}]`, p, { deep: 0.9, steep: 0.8 })));
   // What it has standing about of concrete and steel: each piece stands on the ground, or lies on one that does, and none of them is in the way
@@ -71,12 +110,13 @@ for (const place of Object.values(PLACES)) {
     for (const twist of [null, ...(place.twists ?? Object.keys(TWISTS)).filter(Boolean)]) for (let seed = 1; seed <= 30; seed++) {
       let plan; try { plan = makePlan(place, { seed, twist, open: (a, b) => field.world.ray?.(new Vector3(a[0], field.groundAt(...a) + 1.6, a[1]), new Vector3(b[0] - a[0], 0, b[1] - a[1]).normalize(), Math.hypot(b[0] - a[0], b[1] - a[1])) == null }); } catch (e) { say(`run ${seed} ${twist ?? ''}`, `can't be made: ${e.stack.split('\n').slice(0, 2).join(' ')}`); break; }
       const once = (k, what) => { if (!seen.has(k + what)) { seen.add(k + what); say(k, `${what} (run ${seed}${twist ? `, ${twist}` : ''})`); } }, men = [...plan.raiders, ...(plan.extra ?? []), ...(plan.late ?? []).flatMap((l) => l.men), ...(plan.waves ?? []).flatMap((w) => w.men), ...plan.stops.flatMap((s) => [...s.men, ...(s.after ?? [])])], boxes = {};
+      for (const [n, w] of (plan.waves ?? []).entries()) for (const m of w.men) for (const [i, [x, z]] of (m.way ?? []).entries()) if (![0, 0.6, -0.6].some((dx) => [0, 0.6, -0.6].some((dz) => away.far(x + dx, z + dz) < Infinity))) once(`waves[${n}]`, `somebody's way in can't be walked, at point ${i}: ${place.toCamp(x, z).map((v) => v.toFixed(1)).join(', ')}`);
       for (const b of plan.boxes) boxes[b.kind] = (boxes[b.kind] ?? 0) + 1; for (const [k, n] of Object.entries(boxes)) { if (!KINDS[k]) once('supplies', `there is no such box as “${k}”`); if (n > (place.room.boxes[k] ?? 0)) once('room.boxes', `holds ${place.room.boxes[k] ?? 0} of ${k}, and ${n} are wanted`); }
       for (const m of men) if (!GUNS[m.weapon]) once('raiders', `there is no such gun as “${m.weapon}”`); for (const g of plan.left) if (!GUNS[g.id]) once('loot', `there is no such gun as “${g.id}”`);
       if (twist === null && seed === 1) {
         const scene = new Scene(), camera = new PerspectiveCamera(), him = new Object3D(); him.position.set(plan.start.at[0], field.groundAt(...plan.start.at), plan.start.at[1]);
         const fight = { player: { alive: true, inst: { object: him, gait: { airborne: false } } }, crew: { on: null, out: {} }, combat: { clear: () => true, grenades: [], people: () => [], shell: () => ({ lands: 9, t: 0, land: new Vector3() }) }, spent: 0, worst: 1 }, squad = { men: [], roused: false, deploy: () => true, sure: () => Infinity }, hear = (n) => { if (!SOUNDS[n]) once('sound', `there is no such sound as “${n}”`); };
-        try { const run = createRun({ plan, fight, squad, field, scene, camera, hear, ended() {}, slow() {} }); for (let i = 0; i < 200; i++) { run.update(0.1); const t = run.task(); if (!t.title || t.marks.some((m) => !Number.isFinite(m.x + m.z))) throw new Error('nothing to do'); } run.close(true); run.dispose(); } catch (e) { say('goal', e.stack.split('\n').slice(0, 3).join(' ')); }
+        try { const run = createRun({ plan, fight, squad, field, scene, camera, hear, ended() {}, slow() {} }); for (let i = 0; i < 200; i++) { run.update(0.1); const t = run.task(); if (!t.title || t.marks.some((m) => !Number.isFinite(m.x + m.z))) throw new Error('nothing to do'); } run.close(true); run.dispose(); if (place.goal === 'guns') battle({ plan, fight, squad, field, scene, camera, hear, say, ended() {}, slow() {} }); if (place.convoy) column({ plan, fight, squad, field, scene, camera, hear, say, slow() {} }); } catch (e) { say('goal', e.stack.split('\n').slice(0, 3).join(' ')); }
       }
       most = Math.max(most, Object.values(musterOf(plan)).reduce((a, b) => a + b, 0));
     }

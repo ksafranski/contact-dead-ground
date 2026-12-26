@@ -37,7 +37,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
   const people = () => [...(player.inst ? [player] : []), ...(squad()?.men ?? [])];
   const combat = createCombat({ renderer, groundAt, field, people, sound, heard: (p, by) => { if (by.side === 'player') squad()?.rouse(p, 15); }, struck: (p, dir, by, who) => { if (by.side === 'player') squad()?.struck(p, dir, who); }, shake: (p, k) => loose.shove(p, k) }); scene.add(combat.object);
   const loose = createLoose({ faces, knock: (p, speed) => combat.dropped(p, speed) }); scene.add(loose.object);
-  const crew = createCrew({ player, combat, field, sound, feel, look: () => { const s = sight(); return s && look(s); }, endless: () => load.endless });
+  const crew = createCrew({ player, combat, field, sound, feel, look: () => { const s = sight(); return s && look(s); }, endless: () => load.endless, dry: () => { dry.gun = 0; }, shot: (from, dir) => { spent++; const on = look(sight() ?? { from, dir, start: 0 }); noticed(on, from, dir); } });
   let offer = null, want = null; // the heavy weapon he is standing at, as { heavy }, or the gun on the ground he could have: { id, gun } or, off a fallen raider, { id, man }; and the one he has asked for
   // What he has left: rounds for each gun, by id, and grenades. dry: seconds since he last pulled the trigger on an empty gun, or reached for a grenade he hasn't got. news: what he has just been given, as [gun or 'grenade', how many]
   const rounds = {}, taken = new Map(), news = { got: [], age: 9 }, dry = { gun: 9, bombs: 9 }; let bombs = POCKETS, clicked = false, spent = 0, lobbed = 0, worst = 1; // spent, lobbed: shots and grenades so far. worst: how low his health has been, 0 to 1
@@ -48,6 +48,8 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
   let held = false, shot = 0, idle = 9, cool = 0, red = 0, mark = 0, last = 0, wide = 0, pip = 0, foe = false, range = null; // wide: how much his last shots have thrown him off, 0 to 1; pip: seconds to the next warning; foe: the sight is on someone; range: how far off what it is on is, m
 
   const start = new THREE.Vector3();
+  /** Shooting at the raiders, or right beside them, is what starts the fight. on: what he fired at; from there, that way. */
+  function noticed(on, from, dir) { squad()?.rouse(on.point, on.who ? 3 : 6); squad()?.rouse(player.inst.object.position, 18); squad()?.menace(from, dir, on.point.distanceTo(from)); }
   /** What the middle of the screen is on: { point, who }. */
   function look(s) {
     start.copy(s.from).addScaledVector(s.dir, s.start);
@@ -172,9 +174,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
         if (!combat.fire(player, on.point, { shaky: astray(gun, s), haze: 1 - Math.max(0.8 * (s.scope ?? 0), s.first ? 0.6 * inst.view.steady : 0) })) return;
         const late = Math.max(cool, -dt); volley = gun.burst ? (volley || gun.burst) - 1 : 0; from = inst.weapon; // late: how long ago it was due, so that a burst keeps its pace whatever the frame rate
         spent++; if (!load.endless) rounds[inst.weapon]--; cool = volley ? gun.every + late : gun.burst ? gun.pause : gun.every; shot = 0; wide = gun.burst ? Math.min(1, wide + 0.4) : 1; feel(...(KICK[inst.weapon] ?? KICK.shotgun));
-        // Shooting at the raiders, or right beside them, is what starts the fight
-        squad()?.rouse(on.point, on.who ? 3 : 6); squad()?.rouse(inst.object.position, 18);
-        if (!gun.speed) { const c = inst.core(), to = on.point.clone().sub(c), far = to.length(); squad()?.menace(c, to.multiplyScalar(1 / far), far); }
+        const c = inst.core(); if (gun.speed) { squad()?.rouse(on.point, on.who ? 3 : 6); squad()?.rouse(inst.object.position, 18); } else noticed(on, c, on.point.clone().sub(c).normalize());
       };
       if (crew.on) { if (inst.view) Object.assign(inst.view, { low: false, lob: 0, block: 0 }); idle = LOWER; }
       else if (on && s.first) {
@@ -197,9 +197,9 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
     const sum = squad()?.men.reduce((n, m) => n + m.health, 0) ?? 0; if (sum < last) mark = 0.16; last = sum; // something of his just hit
 
     // On screen
-    foe = !!s && !!on?.who; range = on?.what ? on.point.distanceTo(s.from) : null; const gun = GUNS[inst?.weapon]; good = foe && range <= sureOf(inst.weapon, s.first ? inst.view.steady : 0.35); cross.hidden = !s || s.scope > 0.5; cross.classList.toggle('low', !!s?.first && !crew.on && (inst.view.low || inst.view.block > 0.6));
-    if (s) { cross.classList.toggle('foe', good); cross.classList.toggle('hit', mark > 0); cross.classList.toggle('wait', crew.on ? crew.cool > 0 : s.held && !lined); cross.dataset.gun = crew.on?.kind ?? inst.weapon; // each gun has a marker of its own, as wide as its shots really go: see hud.css
-      const stray = gun ? (gun.spread + (gun.hip ?? 0) * (s.first ? 1 - inst.view.steady : 0.35)) * 1.5 : 0, px = innerHeight / 2 / Math.tan((camera.fov * Math.PI) / 360); cross.style.setProperty('--gap', `${(Math.max(5, Math.tan(stray) * px) + wide * (gun?.pellets > 1 ? 12 : 8)).toFixed(1)}px`); cross.style.setProperty('--up', (s.first ? inst.view.steady : 0).toFixed(2)); }
+    foe = !!s && !!on?.who; range = on?.what ? on.point.distanceTo(s.from) : null; const manned = crew.on?.gun.auto ? crew.on.gun : null, gun = manned ?? GUNS[inst?.weapon]; good = foe && range <= (crew.on ? crew.on.gun.sure ?? 0 : sureOf(inst.weapon, s.first ? inst.view.steady : 0.35)); cross.hidden = !s || s.scope > 0.5; cross.classList.toggle('low', !!s?.first && !crew.on && (inst.view.low || inst.view.block > 0.6));
+    if (s) { cross.classList.toggle('foe', good); cross.classList.toggle('hit', mark > 0); cross.classList.toggle('wait', manned ? !crew.steady : crew.on ? crew.cool > 0 : s.held && !lined); cross.dataset.gun = crew.on?.kind ?? inst.weapon; // each gun has a marker of its own, as wide as its shots really go: see hud.css
+      const stray = gun ? (gun.spread + (manned ? gun.climb * crew.heat : (gun.hip ?? 0) * (s.first ? 1 - inst.view.steady : 0.35))) * 1.5 : 0, px = innerHeight / 2 / Math.tan((camera.fov * Math.PI) / 360); cross.style.setProperty('--gap', `${(Math.max(5, Math.tan(stray) * px) + wide * (gun?.pellets > 1 ? 12 : 8)).toFixed(1)}px`); cross.style.setProperty('--up', (s.first ? inst.view.steady : 0).toFixed(2)); }
     hurt.style.opacity = red.toFixed(3);
   }
   /** Everything he can carry. */

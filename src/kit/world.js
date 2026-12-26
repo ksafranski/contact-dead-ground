@@ -62,6 +62,8 @@ export function createWorld({ ground, edge = 150 }) {
   const span = (s, f) => { for (let j = Math.floor((s.z - s.reach) / CELL); j <= Math.floor((s.z + s.reach) / CELL); j++) for (let i = Math.floor((s.x - s.reach) / CELL); i <= Math.floor((s.x + s.reach) / CELL); i++) f(key(i, j)); };
   const add = (s) => { s.seen = 0; s.there = true; span(s, (k) => { const to = s.over ? high : cells, c = to.get(k); if (c) c.push(s); else to.set(k, [s]); }); return s; };
   const remove = (s) => { s.there = false; span(s, (k) => { const c = (s.over ? high : cells).get(k), i = c ? c.indexOf(s) : -1; if (i >= 0) { c[i] = c[c.length - 1]; c.pop(); } }); if (!s.over) told?.(s); };
+  /** Puts one that drives about somewhere else: set(s) says where. Nobody is told: it never really went. */
+  function shift(s, set) { span(s, (k) => { const c = cells.get(k), i = c ? c.indexOf(s) : -1; if (i >= 0) { c[i] = c[c.length - 1]; c.pop(); } }); set(s); span(s, (k) => { const c = cells.get(k); if (c) c.push(s); else cells.set(k, [s]); }); }
   /** Everything whose square comes within r of a point. The list is reused by the next call. */
   function around(x, z, r) {
     near.length = 0; stamp++;
@@ -226,7 +228,7 @@ export function createWorld({ ground, edge = 150 }) {
     return null;
   }
   return {
-    add, remove, around, topOf, gap, floorAt, push, filled, inside, dip, out, slope, faces, ray, ledge, ground,
+    add, remove, shift, around, topOf, gap, floorAt, push, filled, inside, dip, out, slope, faces, ray, ledge, ground,
     /** f(s): told of every solid that goes, though it may be back a moment later (`there` says so). */
     set watch(f) { told = f; },
     /** f(x, y, z, r, to, margin, n): adds what is falling or rolling about just now to what faces() has found. */

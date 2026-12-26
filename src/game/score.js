@@ -1,5 +1,5 @@
 // Points: for what there was to do, for how it was done, and what it did to the place.
-const GAIN = { down: 50, win: 1000, flag: 400, dump: 300, wave: 200, bounty: 500, gun: 400, take: 500, officer: 250, way: 250 };
+const GAIN = { down: 50, win: 1000, flag: 400, dump: 300, wave: 200, bounty: 500, gun: 400, take: 500, officer: 250, way: 250, vehicle: 300, halt: 400 };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** time(): seconds since the run began. field(): the ground. */
 export function createScore({ time, field }) {
@@ -23,7 +23,7 @@ export function createScore({ time, field }) {
     },
     /** What was done to the place, in words, and in points. */
     damage(landmark = null) {
-      const { trees, stones, boulders, drums } = field().wreckage, out = [trees && plural(trees, 'tree'), stones && plural(stones, 'stone'), boulders && plural(boulders, 'boulder'), drums && plural(drums, 'fuel drum'), landmark && `1 ${landmark}`].filter(Boolean);
+      const { trees, stones, boulders, drums } = field().wreckage, cars = (field().vehicles?.list ?? []).filter((v) => v.wreck).length, out = [cars && plural(cars, 'vehicle'), trees && plural(trees, 'tree'), stones && plural(stones, 'stone'), boulders && plural(boulders, 'boulder'), drums && plural(drums, 'fuel drum'), landmark && `1 ${landmark}`].filter(Boolean);
       return { text: out.length ? out.join(', ') : 'Not a stone out of place', worth: trees * 15 + stones * 2 + boulders * 15 + drums * 10 + (landmark ? 250 : 0) };
     },
     /** The style points, by name: [[name, how many times, points]], most first. */

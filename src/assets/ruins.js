@@ -24,13 +24,13 @@ function layout(place) {
     const len = lengthOf(w), yaw = Math.atan2(-(w.b[1] - w.a[1]), w.b[0] - w.a[0]);
     for (let c = -1; c * COURSE < 5.6; c++) {
       const gaps = [...(w.doors ?? []).filter(() => c >= 0), ...(w.slits ?? []).filter(() => c >= SILL && c <= LINTEL).map((s) => (c === LINTEL ? [s - 0.72, s + 0.72] : [s - 0.4, s + 0.4]))];
-      if (c === LINTEL) for (const s of w.slits ?? []) if (topAt(w, s) > (c + 0.7) * COURSE) { const [x, z] = along(w, s); put('wall', any(), x, (c + 0.5) * COURSE, z, yaw, [1.46, 1, 1.04]); }
+      if (c === LINTEL) for (const s of w.slits ?? []) if (topAt(w, s) > (c + 0.7) * COURSE) { const [x, z] = along(w, s); put('wall', any(), x, (c + 0.5) * COURSE, z, yaw, [1.46, 1, 1.04], [0, 0], { foot: w.foot }); }
       for (let s = -r() * 0.5; s < len;) {
         let from = s, to = s + 0.5 + r() * 0.5; s = to; from = Math.max(from, -0.05); to = Math.min(to, len + 0.05);
         for (const [p, q] of gaps) { if (from >= p && to <= q) to = from; else if (from < p && to > p) to = p; else if (from < q && to > q) from = q; }
         const n = to - from, m = (from + to) / 2, top = topAt(w, m), high = (c + 0.62) * COURSE; if (n < 0.14 || high > top + jit(0.3) || (top < 0.2 && c >= 0)) continue;
         const crown = top - high < COURSE * 1.2, [x, z] = along(w, m), off = jit(0.045);
-        put('wall', any(), x + Math.sin(yaw) * off, (c + 0.5) * COURSE + (crown ? jit(0.03) : 0), z + Math.cos(yaw) * off, yaw + jit(crown ? 0.14 : 0.022), [n * 0.995, 1 + jit(0.03), 1 + jit(0.06)], crown ? [jit(0.06), jit(0.07)] : [0, jit(0.008)], { crown });
+        put('wall', any(), x + Math.sin(yaw) * off, (c + 0.5) * COURSE + (crown ? jit(0.03) : 0), z + Math.cos(yaw) * off, yaw + jit(crown ? 0.14 : 0.022), [n * 0.995, 1 + jit(0.03), 1 + jit(0.06)], crown ? [jit(0.06), jit(0.07)] : [0, jit(0.008)], { crown, foot: w.foot });
       }
     }
   }
@@ -168,11 +168,12 @@ export function buildRuins({ place, groundAt, waterAt = () => -Infinity, world, 
   const { site, gate, fromCamp } = place, object = new THREE.Group(), base = groundAt(site.x, site.z); object.name = 'ruins';
   /** The level a wall is built up from: that of the site, or of whichever other level place it stands on. */
   const levels = place.grounds.map(({ at: [x, z], fade }) => ({ x, z, fade, y: groundAt(x, z) })), levelAt = (x, z) => levels.find((l) => Math.hypot(x - l.x, z - l.z) < l.fade)?.y ?? base;
+  const feet = new Map(), footOf = (foot) => { if (!feet.has(foot)) feet.set(foot, Math.min(...foot.map(([x, z]) => groundAt(...fromCamp(x, z))))); return feet.get(foot); }; // foot: places under a wall that stands wherever the land is there. It is built up from the lowest of them
   const kinds = [...[1, 2, 3, 4, 5].map((s) => plain(stone(s))), plain(drum(1)), plain(drum(2)), ...[5, 6, 9].map((s) => plain(rock(s))), shard(1), shard(2), shard(3), shard(4, { both: true }), shard(5, { corner: true }), shard(6, { corner: true }), halfDrum(3), chunk(51), chunk(52), chunk(53)], list = layout(place), sum = (f) => kinds.reduce((n, g, i) => n + f(g, list.filter((s) => s.kind === i).length), 0);
   const mesh = new THREE.BatchedMesh(list.length + PIECES, sum((g) => g.attributes.position.count), sum((g) => g.index.count), material), room = list.length, ids = kinds.map((g, i) => mesh.addGeometry(i > 6 && i < 10 ? lighter(g, 0.01, { bend: 0.38 }) : g)), m4 = new THREE.Matrix4(), tint = new THREE.Color(), shade = rng(9);
   list.forEach((s, i) => {
     const [x, z] = fromCamp(s.x, s.z); s.i = i; s.id = mesh.addInstance(ids[s.kind]); s.size = V(...s.scale);
-    s.base = levelAt(x, z); s.p0 = V(x, (s.part === 'loose' || s.part === 'litter' ? groundAt(x, z) : s.base) + s.y, z); s.q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(s.tip[0], site.yaw + s.yaw, s.tip[1], 'YXZ')); s.p = s.p0.clone(); s.q = s.q0.clone();
+    s.base = s.foot ? footOf(s.foot) : levelAt(x, z); s.p0 = V(x, (s.part === 'loose' || s.part === 'litter' ? groundAt(x, z) : s.base) + s.y, z); s.q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(s.tip[0], site.yaw + s.yaw, s.tip[1], 'YXZ')); s.p = s.p0.clone(); s.q = s.q0.clone();
     s.half = s.kind < 5 ? V(s.scale[0] / 2, SIZE[0] * s.scale[1], SIZE[1] * s.scale[2]) : s.kind < 7 ? V(0.5 * s.scale[0], COURSE * 0.8, 0.5 * s.scale[2]) : V(s.scale[0] * 0.8, s.scale[1] * 0.62, s.scale[2] * 0.8);
     s.tough = clamp(s.half.x * s.half.y * s.half.z * 8 * 900, 40, 170) * (s.crown ? 0.55 : 1);
     mesh.setMatrixAt(s.id, m4.compose(s.p, s.q, s.size)); const k = 0.86 + shade() * 0.3, warm = (shade() - 0.5) * 0.1; mesh.setColorAt(s.id, tint.setRGB(k * (1 + warm), k, k * (1 - warm))); s.tint = tint.clone();

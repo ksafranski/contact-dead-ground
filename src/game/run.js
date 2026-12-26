@@ -5,8 +5,10 @@ import { createFlag } from '../assets/flag.js';
 import { createGlint } from '../assets/glint.js';
 import { createScore } from './score.js';
 import { createBattery } from './battery.js';
+import { createConvoy } from './convoy.js';
 
 const WINK = [0.55, 0.3]; // a sharpshooter's scope catches the light once, from this long before he shoots until this long before, s
+const LABEL = { mortar: 'Mortar', machinegun: 'Machine gun' }; // the heavy weapons he is shown the way to while nobody is at them
 const HOLD = 4.5, NEAR = 2.8; // s it takes to change the flag, and how close he has to stay to the pole, m
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /**
@@ -20,11 +22,13 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
   /** Ways in that he can't see somebody appear at, best first. */
   const eye = new THREE.Vector3(), at = new THREE.Vector3(), look = new THREE.Vector3();
   function unseen(list) { camera.getWorldDirection(look); return [...list].map((way) => { const [x, z] = way[0]; at.set(x, field.groundAt(x, z) + 1.4, z); eye.copy(camera.position); const d = at.distanceTo(eye), ahead = at.clone().sub(eye).normalize().dot(look), open = fight.combat.clear(eye, at); return { way, bad: (open && ahead > 0.35 ? (d < 90 ? 100 : 20) : 0) + (d < 26 ? 60 : 0) + plan.r() * 8 }; }).sort((a, b) => a.bad - b.bad).map(({ way }) => way); }
-  /** Sends some of them in along one of the ways. Those there is no body free for wait, and are tried again. */
-  const coming = []; function send(list, ways) { list.forEach((m, i) => { const way = ways[i % ways.length], off = (i % 3) - 1; coming.push({ ...m, way, off, wait: i * 0.7 }); }); }
+  /** Sends some of them in, each along a way of his own if he has one (way, and how long he hangs back, late), or in file along one of the ways. Those there is no body free for wait, and are tried again. */
+  const coming = []; function send(list, ways) { list.forEach((m, i) => { const way = m.way ?? ways[i % ways.length], off = m.way ? 0 : (i % 3) - 1; coming.push({ ...m, way, off, wait: m.late ?? i * 0.7 }); }); }
   function arrive(dt) { for (let i = coming.length - 1; i >= 0; i--) { const c = coming[i]; if ((c.wait -= dt) > 0) continue; const [[x, z], ...rest] = c.way; if (squad.deploy(c.post ? { ...c, at: [x, z], beat: c.post, route: [c.post[0]] } : { weapon: c.weapon, tag: c.tag, flee: c.flee, at: [x + c.off * 1.6, z + c.off], route: rest.map(([u, v]) => [u + c.off * 1.4, v]), hold: c.hold, temper: c.temper, skin: c.skin })) coming.splice(i, 1); else c.wait = 0.8; } }
-  /** Fills up some of what he has emptied. */
-  function restock() { const all = field.ammo.list.filter((b) => !b.out && b.left < b.most); all.sort(() => plan.r() - 0.5).slice(0, 3).forEach((b) => field.ammo.refill(b)); }
+  /** Fills up some of what he has emptied, and always the rockets. */
+  function restock() { const all = field.ammo.list.filter((b) => !b.out && b.left < b.most); all.sort(() => plan.r() - 0.5).filter((b) => b.kind !== 'rocket').slice(0, 3).concat(all.filter((b) => b.kind === 'rocket')).forEach((b) => field.ammo.refill(b)); }
+  /** Mortars he could go to: with shells left, and nobody near them to say otherwise. far: how far off he is told of them, m. */
+  const idle = (far, sign = true) => (fight.crew.on ? [] : field.heavy.list.filter((h) => LABEL[h.kind] && !h.broken && h.shells && away(h.p.x, h.p.z) < far && !up().some((m) => m.inst.object.position.distanceTo(h.p) < 12)).map((h) => ({ x: h.p.x, z: h.p.z, up: 1.7, near: 3, sign, plot: true, label: LABEL[h.kind] })));
   /** Whether a landmark has come down: most of what stood of it, or its upper part. */
   const { landmark } = place, tall = landmark ? field.ruins.stones.filter((s) => { const [x, z] = place.toCamp(s.p0.x, s.p0.z); return s.part !== 'litter' && s.part !== 'loose' && Math.hypot(x - landmark.x, z - landmark.z) < landmark.r && s.p0.y - field.ruins.base > (landmark.above ?? 1); }) : [];
   const ruined = () => tall.length > 0 && tall.filter((s) => s.fallen).length > tall.length * 0.55;
@@ -67,7 +71,7 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
         last: () => last() && !quiet && !coming.length && up().length === 0,
         task() {
           const left = up().length + coming.length, camp = { x: cx, z: cz, up: 6, near: 22, sign: away(cx, cz) > 30, plot: false };
-          return quiet ? { title: 'Hold the crossing', line: n < 0 ? 'They will come over the river' : `Next in ${Math.max(1, Math.ceil(lull))}`, left: 0, most: 0, marks: [camp] } : { title: `Wave ${n + 1} of ${waves.length}`, line: 'Hold the crossing', left, most, marks: [camp] };
+          return quiet ? { title: 'Hold the crossing', line: n < 0 ? 'They will come over the river' : `Next in ${Math.max(1, Math.ceil(lull))}`, left: 0, most: 0, marks: [camp, ...idle(60)] } : { title: `Wave ${n + 1} of ${waves.length}`, line: 'Hold the crossing', left, most, marks: [camp, ...idle(60, false)] };
         },
         dispose() {},
       };
@@ -107,19 +111,42 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
         dispose() {},
       };
     },
-    /** Knock out their howitzers, with the mortar or otherwise. They shoot back at its smoke. */
+    /**
+     * Put their howitzers out of action, by breaking them or by leaving nobody to work them. They shell him as soon as they know where he is: from the smoke of a mortar or a rocket, from his shooting for long from one place, or because one of them has him in view.
+     * Other men take over a gun whose crew is down, as long as there are any.
+     */
     guns() {
-      const { crew } = fight, all = field.heavy.list.filter((h) => h.kind === 'howitzer'), tube = field.heavy.list.find((h) => h.kind === 'mortar'), out = new Set(), enemy = shellers(all), mine = new Set(); let shot = null, fell = -9, sent = 0; // mine: his rounds in the air. fell: when one last came down
+      const { crew } = fight, all = field.heavy.list.filter((h) => h.kind === 'howitzer'), tubes = field.heavy.list.filter((h) => h.kind === 'mortar'), out = new Set(), enemy = shellers(all), mine = new Set(), { relief } = plan, wait = relief.pairs ? place.battery.relief.after : null, empty = new Map(), hurt = new Map(), shells = () => tubes.reduce((n, h) => n + h.shells, 0), full = shells();
+      let shot = null, fell = -9, sent = 0, spent = fight.spent, loud = 0, view = 0, look = 2, pairs = relief.pairs; // mine: his rounds in the air. fell: when one last came down. empty: guns with nobody left, and since when. loud: how much he has given himself away by shooting. view: how many looks in a row one of them has had him in sight
+      const LOUD = { rocket: 1, sniper: 0.55, launcher: 0.5, rifle: 0.1, shotgun: 0.2, handgun: 0.12 }, tagged = (h) => up().some((m) => m.tag === `crew${h.index}`) || coming.some((c) => c.tag === `crew${h.index}`), manned = () => all.some((h) => !h.broken && enemy.crew(h).length), spot = (why) => { if (!enemy.known && manned()) say(why, 5); enemy.spot(him()); };
+      const silence = (h, how) => {
+        out.add(h); score.goal('gun'); if (h.broken && t - fell > 0.9 && away(h.p.x, h.p.z) < 16) done.add('byhand'); const left = all.length - out.size; if (!left) { if (full - shells() <= 8) done.add('thrift'); slow(); return finish(true, 'The valley is quiet'); }
+        hear('clear', null); const more = sent++ < 2; say(`${how}${left > 1 ? (more ? '. They are sending men across' : `. ${left} to go`) : '. One left'}`, 7); if (more) { const ways = unseen(place.entries); send(plan.extra, [ways[0]]); }
+      };
       return {
         update(dt) {
-          if (crew.out.shot && crew.out.shot !== shot) { shot = crew.out.shot; mine.add(shot); if (!enemy.known && all.some((h) => !h.broken && enemy.crew(h).length)) say('They have seen your smoke', 5); enemy.spot(him()); } for (const g of mine) if (!fight.combat.grenades.includes(g)) { mine.delete(g); fell = t; }
-          enemy.update(dt); for (const h of all) if (h.broken && !out.has(h)) {
-            out.add(h); score.goal('gun'); if (t - fell > 0.9) done.add('byhand'); const left = all.length - out.size; if (!left) { if (tube.most - tube.shells <= 8) done.add('thrift'); slow(); return finish(true, 'The valley is quiet'); }
-            hear('clear', null); say(left > 1 ? 'That is one of them. They are sending men across' : 'One left', 7); if (sent++ < 2) { const ways = unseen(place.entries); send(plan.extra, [ways[0]]); }
+          // What tells them where he is
+          if (crew.out.shot && crew.out.shot !== shot) { shot = crew.out.shot; mine.add(shot); spot('They have seen your smoke'); } for (const g of mine) if (!fight.combat.grenades.includes(g)) { mine.delete(g); fell = t; }
+          loud = Math.max(0, loud - dt / 16); if (fight.spent > spent) { loud += (fight.spent - spent) * (LOUD[player.inst.weapon] ?? 0.1); spent = fight.spent; if (loud >= 1) { loud = 0.4; spot('They have seen where you are shooting from'); } }
+          if ((look -= dt) < 0) { look = 2; view = up().some((m) => m.alert && m.sight && (enemy.known || !m.serves) && m.inst.object.position.distanceTo(him()) < 95) ? view + 1 : 0; if (view > 1) spot('One of them has you in sight, and is calling it in'); }
+          enemy.update(dt);
+          for (const h of all) {
+            if (out.has(h)) continue; if (h.broken) { silence(h, 'That is one of them'); if (out.size === all.length) return; continue; }
+            if (h.hurt > (hurt.get(h) ?? 0) + 0.3) { hurt.set(h, h.hurt); say('That hit it. Once more', 4); }
+            if (tagged(h)) { empty.delete(h); continue; }
+            // Nobody left at it: somebody else has to take over, if there is anybody
+            if (!empty.has(h)) { empty.set(h, wait && pairs > 0 ? wait[0] + plan.r() * (wait[1] - wait[0]) : 0); if (empty.get(h)) { pairs--; say('Nobody left at that gun. It won\'t be for long', 6); } }
+            if (!empty.get(h)) { silence(h, 'Nobody left to work that one'); if (out.size === all.length) return; continue; }
+            const left = empty.get(h) - dt; if (left > 0) { empty.set(h, left); continue; }
+            empty.delete(h); const back = [h.p.x + Math.sin(h.yaw + Math.PI) * 24, h.p.z + Math.cos(h.yaw + Math.PI) * 24]; send(relief.pairOf(h.index, 3).map((m) => ({ ...m, post: m.beat })), [[back]]); say('New men are running to a howitzer', 5);
           }
         },
         last: () => false,
-        task() { const left = all.filter((h) => !h.broken); return { title: 'Destroy the howitzers', line: crew.on ? 'Lay the ring on a howitzer' : enemy.flying.length ? 'Shells coming in. Get clear' : tube.shells ? 'Use the mortar in the paddock' : 'Out of shells. Finish it on foot', left: left.length, most: all.length, marks: [...left.map((h) => ({ x: h.p.x, z: h.p.z, up: 2.4, near: 7, sign: true, plot: true, label: 'Howitzer' })), ...(tube.shells && !crew.on ? [{ x: tube.p.x, z: tube.p.z, up: 1.7, near: 3, sign: true, plot: true, label: 'Mortar' }] : [])] }; },
+        task() {
+          const left = all.filter((h) => !out.has(h)), bare = left.find((h) => !h.broken && !enemy.crew(h).length), some = shells(), near = tubes.filter((h) => h.shells).sort((a, b) => away(a.p.x, a.p.z) - away(b.p.x, b.p.z));
+          return { title: 'Silence the howitzers', line: crew.on ? 'Lay the ring on a howitzer' : enemy.flying.length ? 'Shells coming in. Move' : bare ? 'One of them has nobody at it' : some ? enemy.known ? 'They know where you are. Move' : 'Mortars on this side, or a rifle' : 'No mortar shells left. Shoot their crews', left: left.length, most: all.length, marks: [
+            ...left.map((h) => ({ x: h.p.x, z: h.p.z, up: 2.4, near: 7, sign: true, plot: true, label: enemy.crew(h).length ? 'Howitzer' : 'No crew' })), ...(crew.on ? [] : near.map((h, i) => ({ x: h.p.x, z: h.p.z, up: 1.7, near: 3, sign: i < 2, plot: true, label: 'Mortar' })))] };
+        },
         dispose() {},
       };
     },
@@ -160,7 +187,7 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
         last: () => false,
         task() {
           const s = stops[n] ?? stops.at(-1), men = of(Math.min(n, stops.length - 1)), d = away(...s.at), shell = tubes[n]?.flying.length, line = shell ? 'Mortar shell coming in. Keep moving' : d > 34 && !men.some((m) => m.alert) ? s.line : men.length ? (men.some((m) => m.alert) ? 'Clear them out' : 'They have not seen you') : 'Clear. Get to the marker';
-          return { title: `Waypoint ${Math.min(n + 1, stops.length)} of ${stops.length}`, line, left: d < 46 || men.some((m) => m.alert) ? men.length : 0, most: had, marks: [{ x: s.at[0], z: s.at[1], up: 2.7, near: 5, sign: true, plot: true, label: s.name }, ...(tubes[n]?.known && men.length ? [{ x: tubes[n].h.p.x, z: tubes[n].h.p.z, up: 1.6, near: 5, sign: false, plot: true }] : [])] };
+          return { title: `Waypoint ${Math.min(n + 1, stops.length)} of ${stops.length}`, line, left: d < 46 || men.some((m) => m.alert) ? men.length : 0, most: had, marks: [{ x: s.at[0], z: s.at[1], up: 2.7, near: 5, sign: true, plot: true, label: s.name }, ...(tubes[n]?.known && men.length ? [{ x: tubes[n].h.p.x, z: tubes[n].h.p.z, up: 1.6, near: 5, sign: false, plot: true }] : []), ...idle(32)] };
         },
         dispose() {},
       };
@@ -172,6 +199,32 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
         update() { if (more > 0 && up().length + coming.length < most) { const n = Math.min(more, 2), ways = unseen(place.entries); more -= n; send(Array.from({ length: n }, () => ({ weapon: k++ % 7 === 5 ? 'launcher' : k % 2 ? 'shotgun' : 'handgun', hold: 9 + (k % 3) * 3, temper: k % 3 ? 'bold' : 'steady' })), ways.slice(0, 2)); if (k % 8 === 2) hear('horn', new THREE.Vector3(ways[0][0][0], him().y, ways[0][0][1])); } if (!left()) finish(true, 'Nobody left to shoot'); },
         last: () => left() === 0,
         task() { const n = left(); return { title: 'Leave nobody standing', line: `${n} to go`, left: 0, most: 0, bar: Math.max(0.001, 1 - n / total), marks: [] }; },
+        dispose() {},
+      };
+    },
+    /** Four vehicles come along the road, and don't stop until one of them has to. If the first gets past, it is lost. Then burn them all, and see to those who were in them. See convoy.js. */
+    convoy() {
+      const WARN = 90; // how far from getting away, m, before it says so
+      const { after, past } = place.convoy, { vehicles } = field, exit = vehicles.along(past), con = createConvoy({ plan, fight, squad, field, hear }), { cars } = con; let step = 'set', gone = 0, told = false, least = plan.convoy.men.length; const standing = () => cars.filter((v) => !v.wreck), room = () => past - cars[0].s, low = (v) => v.name.toLowerCase(), left = () => up().length + con.waiting, STATE = (v) => (v.fire ? 'on fire' : v.hurt > 0.3 ? 'crippled' : 'to go');
+      return {
+        update(dt) {
+          con.update(dt); if (cars.length && con.gunner && !con.gunner.alive && !con.fired) done.add('gunner');
+          if (step === 'set') { if (t < after) return; step = 'come'; vehicles.roll(); say('Engines, to the west. Stop one, and they all stop', 6); return; }
+          if (step === 'come') { const { stood } = con;
+            if (stood) { step = 'fight'; score.goal('halt'); hear('clear', null); say(stood.how === 'driver' ? `The ${low(stood.v)} is off the road. They are stopping` : `The ${low(stood.v)} is ${stood.v.wreck ? 'gone' : 'finished'}. They are stopping`, 5); }
+            else if (room() < 0 || cars[0].gone) return finish(false, 'The convoy got past you'); else if (!told && con.alarmed) { told = true; if (room() > WARN) say('They know, and they are not stopping', 3); } return;
+          }
+          const now = cars.length - standing().length; if (now > gone) { score.goal('vehicle', now - gone); gone = now; const last = standing(); if (last.length) say(last.length === 1 ? `Only the ${low(last[0])} left` : `${last.length} vehicles to go`, 4); else if (left()) say('That is all four. Now the rest of them', 5); }
+          if (left() < least) least = left(); if (!standing().length && !left()) finish(true, 'Nothing got through');
+        },
+        last: () => step === 'fight' && !standing().length && !left(),
+        task() {
+          const rest = standing(), men = left();
+          const out = { x: exit.x, z: exit.z, y: field.groundAt(exit.x, exit.z), up: 2.4, near: 4, sign: true, plot: true, label: 'They get away' }; if (step === 'set') return { title: 'Lie in wait', line: `Convoy in ${clock(Math.max(0, after - t) + 0.99)}`, left: 0, most: 0, marks: [out] };
+          const marks = rest.filter((v) => v.here).map((v) => ({ x: v.p.x, z: v.p.z, y: v.p.y, up: v.kind === 'jeep' ? 2.7 : 3.5, near: 5, sign: step === 'fight' || v.i === 0, plot: true, label: step === 'fight' ? v.name : 'Convoy' }));
+          if (step === 'come') return { title: 'Stop the convoy', line: room() < WARN ? `${Math.max(0, Math.ceil(room()))} m and they are past you` : 'Shoot a driver, or blow one up', left: 0, most: 0, marks: [...marks, out] };
+          return { title: rest.length ? 'Destroy the convoy' : 'Finish them', line: rest.length ? rest.length > 2 ? `${rest.length} vehicles to go` : rest.map((v) => `${v.name} ${STATE(v)}`).join('. ') : `${men} to go`, left: men, most: plan.convoy.men.length, marks };
+        },
         dispose() {},
       };
     },

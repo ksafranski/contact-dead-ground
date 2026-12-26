@@ -11,8 +11,8 @@ function lineOf(stream) {
   return p.map((v, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(n, i + 1)], d = Math.hypot(b.x - a.x, b.z - a.z); return { x: v.x, z: v.z, w: v.y, tx: (b.x - a.x) / d, tz: (b.z - a.z) / d, s: i * (c.getLength() / n) }; });
 }
 
-/** natural(x, z): the land before the water cut into it (same heights as pool.level). place: the map, for its stream, deep, ford and pool. Returns how it changes the ground, and where the water stands. */
-export function createCourse(natural, { stream, deep: DEEP, ford, pool }) {
+/** natural(x, z): the land before the water cut into it (same heights as pool.level). place: the map, for its stream, deep, ford, isles and pool. Returns how it changes the ground, and where the water stands. */
+export function createCourse(natural, { stream, deep: DEEP, ford, isles = [], pool }) {
   const LINE = lineOf(stream), fords = [ford ?? []].flat(), BOX = LINE.reduce((b, p) => [Math.min(b[0], p.x), Math.min(b[1], p.z), Math.max(b[2], p.x), Math.max(b[3], p.z)], [1e9, 1e9, -1e9, -1e9]), WIDE = Math.max(...LINE.map((p) => p.w)), FAR = Math.max(6, WIDE + 3.6), LEAST = pool?.level ?? -Infinity;
   // The surface drops all the way, and never stands above the land beside it
   let top = Infinity; const n = LINE.length;
@@ -38,6 +38,8 @@ export function createCourse(natural, { stream, deep: DEEP, ford, pool }) {
     let best = far * far, k = -1; for (let i = 0; i < n; i += 4) { const dx = x - LINE[i].x, dz = z - LINE[i].z, d = dx * dx + dz * dz; if (d < best + 8 * Math.sqrt(best) * 0.2 + 1) { for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { const ex = x - LINE[j].x, ez = z - LINE[j].z, e = ex * ex + ez * ez; if (e < best) { best = e; k = j; } } } }
     if (k < 0) return null; near.p = LINE[k]; near.d = Math.sqrt(best); return near;
   }
+  /** Bars of gravel out in the water: how far from the middle of one a point is, 1 at its edge. */
+  const onIsle = (o, x, z) => Math.hypot((x - o.x) / o.rx, (z - o.z) / o.rz) + (fbm2(x * 0.22 + 7, z * 0.22, 3) - 0.5) * 0.7;
   const inPool = (x, z) => (pool ? Math.hypot((x - pool.x) / pool.rx, (z - pool.z) / pool.rz) : 9);
   return {
     line: LINE, closest, falls, pool, ford, level: (s) => Math.max(LEAST, level(s)),
@@ -47,6 +49,7 @@ export function createCourse(natural, { stream, deep: DEEP, ford, pool }) {
         const { p } = q, rag = (fbm2(x * 0.9 + 4, z * 0.9, 2) - 0.5) * 0.7, d = Math.max(0, q.d + rag), w = p.w, deep = DEEP * lerp(0.75, 1.1, smooth(0.7, 1.4, w)) * fords.reduce((k, f) => Math.min(k, lerp(f.deep ?? 0.4, 1, smooth(...(f.reach ?? [1.7, 3.6]), Math.hypot(x - f.x, z - f.z)))), 1), last = smooth(LINE[n - 1].s, LINE[n - 1].s - 4, p.s);
         const bed = p.y - deep * (1 - smooth(0.1, w, d) * 0.85), side = p.y + (d - w) * 0.62 + 0.02; h = Math.min(h, d < w ? bed : Math.max(bed, side));
         if (d > w * 0.9 && d < w + 1.8 && last > 0) h = lerp(h, Math.max(h, p.y + 0.1 - (d - w) * 0.12), last * (1 - smooth(w + 0.9, w + 1.8, d))); // a lip where the land falls away beside it
+        for (const o of isles) { const k = onIsle(o, x, z); if (k < 1.7) h = Math.max(h, lerp(p.y + o.high, p.y - deep, smooth(0.15, 1.6, k))); }
       }
       const o = inPool(x, z); if (o < 1.5) h = Math.min(h, lerp(pool.level - 0.95, h, smooth(0.15, 1.15, o + (fbm2(x * 0.5, z * 0.5, 2) - 0.5) * 0.35)));
       return h;
@@ -54,7 +57,7 @@ export function createCourse(natural, { stream, deep: DEEP, ford, pool }) {
     /** 0 dry land to 1 stream bed. */
     bedAt(x, z, h) { const q = closest(x, z, FAR - 2), a = q ? 1 - smooth(q.p.w * 0.85, q.p.w + 0.75, q.d + (fbm2(x * 1.3, z * 1.3, 2) - 0.5) * 0.9) : 0, o = inPool(x, z); return Math.max(a, o < 1.6 ? 1 - smooth(pool.level + 0.02, pool.level + 0.3, h + (fbm2(x * 1.3, z * 1.3, 2) - 0.5) * 0.25) : 0); },
     /** How damp the ground is: 1 at the water's edge, fading over a few metres. */
-    dampAt(x, z, h) { const q = closest(x, z), a = q ? 1 - smooth(q.p.w, q.p.w + 4, q.d) : 0, o = inPool(x, z); return Math.max(a, o < 2 ? 1 - smooth(pool.level, pool.level + 1.1, h) : 0); },
+    dampAt(x, z, h) { const q = closest(x, z), a = q ? (1 - smooth(q.p.w, q.p.w + 4, q.d)) * (isles.length && q.d < q.p.w ? 1 - smooth(0.12, 0.45, h - q.p.y) : 1) : 0, o = inPool(x, z); return Math.max(a, o < 2 ? 1 - smooth(pool.level, pool.level + 1.1, h) : 0); },
     /** The height of the water's surface at a point, or -Infinity where there is none. */
     waterAt(x, z) { const o = inPool(x, z), q = closest(x, z, FAR - 2); return Math.max(o < 1.45 ? pool.level : -Infinity, q && q.d < q.p.w + 0.6 ? q.p.y : -Infinity); },
   };

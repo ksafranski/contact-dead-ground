@@ -41,7 +41,7 @@ const fight = createFight({
   sight: () => (state.at === 'home' ? null : { from: camera.position, dir: chase.look, start: chase.lead, held: chase.held, first: !!state.inst?.view, scope: sights.scope }), field, squad: () => state.squad,
 });
 const chase = createChase({ camera, canvas: renderer.domElement, groundAt, onSteady: (on) => sights.steady(on), onFire: (on) => fight.trigger(on && listens()), reach: (from, dir, far) => fight.combat.trace(from, dir, far, { bodies: false }).t });
-const sights = createSights({ camera, chase, inst: () => state.inst, may: () => state.at !== 'home', first: () => state.first, alive: () => fight.player.alive, relax: () => gamepad.relax(), manning: () => !!fight.crew.on });
+const sights = createSights({ camera, chase, inst: () => state.inst, may: () => state.at !== 'home', first: () => state.first, alive: () => fight.player.alive, relax: () => gamepad.relax(), manning: () => !!fight.crew.on && !fight.crew.on.gun.auto });
 const hud = createHud({ box: $('hud'), helmet: $('helmet'), scope: $('scope'), camera, fight, squad: () => state.squad, field, task: () => state.run.task() });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), hold = (id) => state.inst.set('weapon', id), steering = { push: (right, up) => fight.crew.push(right, up), jump: () => fight.crew.leave() }; // at a heavy weapon, what would move him lays it
 /** Next or previous gun (n is 1 or -1), or, with exact, the nth he carries. With one on the ground at his feet, changing guns means taking that. */
@@ -142,7 +142,7 @@ function advance(raw) {
   // The last blow is seen slowly, and time picks up again of itself
   drag = Math.max(0, drag - raw / 1.7); const dt = raw * (1 - 0.78 * THREE.MathUtils.smoothstep(drag, 0, 0.45)); time += dt;
   if (fight.crew.on !== manned) { manned = fight.crew.on; if (manned && Math.abs(wrap(chase.yaw - manned.yaw)) > manned.gun.wide * 0.9) chase.face(manned.yaw + manned.bearing); } // stepping up to a gun with his back to where it points
-  pad.divert = manned ? steering : null; sights.update(dt); chase.eyes = sights.settle(); state.inst.update(dt, time); state.squad.update(dt, time, camera); fight.update(dt, picture.height); state.run?.update(dt); pad.update(); look(dt);
+  pad.divert = manned ? steering : null; sights.update(dt); chase.eyes = sights.settle(); state.field.vehicles.update(dt, camera.position); state.inst.update(dt, time); state.squad.update(dt, time, camera); fight.update(dt, picture.height); state.run?.update(dt); pad.update(); look(dt);
   const shake = fight.combat.shake(camera.position); if (shake) { camera.rotateX(shake[0]); camera.rotateY(shake[1]); camera.rotateZ(shake[2]); camera.updateMatrixWorld(); }
   draw(dt); if ((tail -= raw) < 0) finished();
 }
