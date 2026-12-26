@@ -155,13 +155,18 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
 
   /** What he needs to lay a heavy weapon: which way it points and how far off it will come down, and in the view, where that is. For the mortar a ring lying on the ground there, as wide as what it does, with the distance beside it to hold against the one over what he is after. */
   function drawLay(sticks, marks) {
-    const { crew } = fight, h = crew.on; laid.hidden = !h || !!h.gun.auto; if (h?.gun.auto && crew.since < 5) { take.hidden = false; text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, `Leave it.  Hold ${sticks ? sticks.r2 : 'the left button'} to keep firing`); } if (!h || !crew.known) return void (aim.hidden = true); const high = h.gun.high, [way, far] = laid.children;
+    const { crew } = fight, h = crew.on; laid.className = ''; laid.hidden = !h || !!h.gun.auto; if (h?.gun.auto && crew.since < 5) { take.hidden = false; text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, `Leave it.  Hold ${sticks ? sticks.r2 : 'the left button'} to keep firing`); } if (!h || !crew.known) return void (aim.hidden = true); const high = h.gun.high, [way, far] = laid.children;
     if (crew.since < 7) { take.hidden = false; text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, high ? `Leave it.  ${sticks ? 'Left stick turns it and sets the range' : 'A and D turn it, W and S set the range, Shift is quicker'}` : 'Leave it.  It turns to where you look'); }
     text(way, `Bearing ${String(Math.round(crew.way) % 360).padStart(3, '0')}`); text(far, high ? `Range ${Math.round(crew.range)} m` : `${crew.cool > 0 ? 'Loading' : 'Ready'}`);
     const [ring, there] = aim.children; gate.copy(crew.land); spot.copy(gate).applyMatrix4(camera.matrixWorldInverse); const ahead = spot.z < -1; spot.copy(gate).project(camera); aim.hidden = !ahead || Math.abs(spot.x) > 0.95 || Math.abs(spot.y) > 0.95; aim.className = high ? `high${crew.steady && marks.some((m) => m.plot && Math.hypot(m.x - crew.land.x, m.z - crew.land.z) < h.gun.radius * 0.45) ? ' on' : ''}` : crew.steady ? 'on' : '';
     if (high && !aim.hidden) { const away = Math.max(4, gate.distanceTo(camera.position)), px = (innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / away) * h.gun.radius * 0.8, flat = clamp((camera.position.y - gate.y) / away, 0.13, 1); ring.style.width = `${(px * 2).toFixed(1)}px`; ring.style.height = `${(px * 2 * flat).toFixed(1)}px`; there.style.top = `${(px * flat + 8).toFixed(1)}px`; text(there, `${Math.round(crew.range)} m`); }
     laid.hidden = high && !aim.hidden; /* the ring says it all, while it is in view */
     if (!aim.hidden) aim.style.transform = `translate(${((spot.x + 1) / 2) * innerWidth}px, ${((1 - spot.y) / 2) * innerHeight}px)`;
+  }
+  /** At the wheel: how fast he goes, and what is left of the jeep. */
+  function drawDrive(sticks) {
+    const { drive } = fight, v = drive.on, [fast, state] = laid.children, worn = v.hurt / v.made.stout; laid.hidden = false; laid.className = 'drive'; text(fast, `${Math.round(Math.abs(v.v) * 3.6)} km/h`); text(state, v.over ? 'Rolled over' : v.fire ? 'On fire' : v.dead ? 'Broken down' : worn > 0.28 ? 'Smoking' : v.v < -0.3 ? 'Reverse' : 'Running');
+    const say = v.dead ? 'Get out' : drive.since < 8 ? `Get out.  ${sticks ? `${sticks.r2} drives, ${sticks.l2} brakes, left stick steers` : 'W drives, S brakes, A and D steer'}` : ''; if (say) { take.hidden = false; text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, say); }
   }
   const chart = (ground) => { if (ground && ground !== landOf) { land = survey(ground); landOf = ground; } };
   return {
@@ -180,8 +185,8 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
         // The glass comes up to his eye, and slides about a little against it as he turns
         scope.style.opacity = clamp(through * 1.6).toFixed(3); scope.style.transform = `translate(-50%, -50%) translate(${(turn * 7).toFixed(2)}px, ${(lift * 7 + inst.jarred * 16).toFixed(2)}px) scale(${(0.62 + 0.38 * through).toFixed(4)})`; scope.classList.toggle('foe', fight.good); text(distance, fight.range === null ? '' : `${Math.round(fight.range)} m`);
       }
-      const { offer } = fight; take.hidden = !offer; if (offer) { text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, offer.heavy ? `Man the ${NAMES[offer.heavy.kind].toLowerCase()}` : `Pick up the ${NAMES[offer.id].toLowerCase()}`); }
-      drawLay(sticks, marks);
+      const { offer } = fight; take.hidden = !offer; if (offer) { text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, offer.over ? `Push the ${offer.over.name.toLowerCase()} back over` : offer.car ? `Drive the ${offer.car.name.toLowerCase()}` : offer.heavy ? `Man the ${NAMES[offer.heavy.kind].toLowerCase()}` : `Pick up the ${NAMES[offer.id].toLowerCase()}`); }
+      drawLay(sticks, marks); if (fight.drive.on) drawDrive(sticks);
       chart(ground);
       const nearest = men.reduce((d, m) => (m.alive ? Math.min(d, Math.hypot(m.inst.object.position.x - me.x, m.inst.object.position.z - me.z)) : d), Infinity), to = clamp((nearest < Infinity ? nearest : marks.length ? Math.min(...marks.map((m) => Math.hypot(m.x - me.x, m.z - me.z))) : 40) * 1.7, 17, 78); const { crew } = fight, reach = crew.on && !crew.on.gun.auto ? Math.max(to, clamp(crew.land.distanceTo(me) * 1.18, 30, 122)) : to;
       range = lerp(range, reach, 1 - Math.exp(-dt * 1.2));
@@ -207,7 +212,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
         const up = Math.round(s.y - top); if (up !== s.up) s.far.style.marginBottom = `${(s.up = up)}px`;
       });
       // Something he could climb: shown once he has stood at it a moment
-      able = inst.gait.ledge && !inst.gait.climb && !through && !fight.crew.on && !fight.offer && player.alive ? able + dt : 0; const { dry } = fight, spent = dry.gun < 1.2 ? `${NAMES[fight.crew.on?.kind ?? inst.weapon] ?? 'Gun'} empty` : dry.bombs < 1.2 ? 'No grenades left' : ''; hint.hidden = !spent && able < 0.25; if (!hint.hidden) text(hint, spent || 'Jump to climb');
+      able = inst.gait.ledge && !inst.gait.climb && !through && !fight.crew.on && !fight.player.car && !fight.offer && player.alive ? able + dt : 0; const { dry } = fight, spent = dry.gun < 1.2 ? `${NAMES[fight.crew.on?.kind ?? inst.weapon] ?? 'Gun'} empty` : dry.bombs < 1.2 ? 'No grenades left' : ''; hint.hidden = !spent && able < 0.25; if (!hint.hidden) text(hint, spent || 'Jump to climb');
       const { from, age } = fight.blow; struck.style.opacity = age < 1.1 ? (1 - age / 1.1).toFixed(2) : 0; if (age < 1.1) struck.style.transform = `rotate(${yaw - from}rad)`;
       // A live grenade of theirs near enough to hurt him: which way it is
       let live = null, close = DANGER; for (const g of fight.combat.grenades) { if (!g.fuse || g.by.side === 'player') continue; const d = Math.hypot(g.p.x - me.x, g.p.z - me.z); if (d < g.gun.radius + close) { live = g; close = d - g.gun.radius; } }

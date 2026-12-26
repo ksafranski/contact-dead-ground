@@ -11,7 +11,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), wrap = (a) => Mat
 
 /** plan.convoy.men: see plan.js. hear(name, at): makes a sound. */
 export function createConvoy({ plan, fight, squad, field, hear }) {
-  const { vehicles } = field, cars = vehicles.list, crew = plan.convoy.men, own = V(), p = V(), aim = V(), him = () => fight.player; let alarmed = false, stood = null, aboard = 0, hot = 0, fired = 0, gunner = null;
+  const { vehicles } = field, cars = vehicles.list.filter((v) => !v.his), crew = plan.convoy.men, own = V(), p = V(), aim = V(), him = () => fight.player; let alarmed = false, stood = null, aboard = 0, hot = 0, fired = 0, gunner = null;
   const local = (v, at, to = own) => v.object.worldToLocal(to.copy(at)), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), supply = cars.find((v) => v.kind === 'supply'), sheltered = (v) => (local(v, him().inst.object.position).x > 0 ? -1 : 1); // the side away from him
 
   // ── Aboard ──────────────────────────────────────────────────────────────

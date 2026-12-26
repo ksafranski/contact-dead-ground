@@ -1,6 +1,6 @@
 // Shots in flight and what they do: bullets, pellets, grenades, damage, and the flash, dust and smoke they make.
 import * as THREE from 'three';
-import { clamp, rng, smooth } from '../kit/noise.js';
+import { clamp, lerp, rng, smooth } from '../kit/noise.js';
 import { LAYER } from '../kit/textures.js';
 import { air } from './air.js';
 import { bruise, createChips } from './debris.js';
@@ -9,6 +9,8 @@ import { rockGeometry, rockMaterial, rockUniforms } from './field.js';
 import { FRAG, fragMesh } from './frag.js';
 import { pieceGeometry } from './rubble.js';
 import { shellMesh, shellPaint, shellShape } from './shells.js';
+import { createSpills } from './spills.js';
+import { wearControls, weathered } from '../kit/materials.js';
 
 /**
  * every: seconds between shots. spread: radians. pellets, damage (each), range (m).
@@ -67,6 +69,15 @@ function sodShape(seed) {
   const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); out.computeVertexNormals(); return out;
 }
 
+/** A scrap of sacking, one along: limp, in folds, frayed all round with threads hanging out of it. It is painted as the bags are, weave and dirt and all. */
+function ragShape(seed) {
+  const r = rng(seed), N = 9, pos = [], idx = [], wide = 0.5 + r() * 0.35, a = r() * 6.3, b = a + 1.2 + r(), f = 7 + r() * 5, tear = Array.from({ length: 40 }, () => r()), eat = (t, k) => 0.5 - 0.17 * tear[(k * 10 + Math.floor(t * 4.99)) % 40] - 0.07 * tear[(k * 10 + 7 + Math.floor(t * 13)) % 40]; // how far it reaches at each place along each of its sides
+  const fold = (x, z) => 0.045 * Math.sin((x * Math.cos(a) + z * Math.sin(a)) * f + 2 * z) + 0.03 * Math.sin((x * Math.cos(b) + z * Math.sin(b)) * f * 1.9 + 5 * x) + 0.05;
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const u = i / N, v = j / N, x = (u - 0.5) * 2 * (u < 0.5 ? eat(v, 0) : eat(v, 1)), z = (v - 0.5) * 2 * (v < 0.5 ? eat(u, 2) : eat(u, 3)) * wide; pos.push(x, fold(x, z), z); if (i < N && j < N) { const k = j * (N + 1) + i; idx.push(k, k + N + 1, k + 1, k + 1, k + N + 1, k + N + 2); } }
+  for (let n = 0; n < 26; n++) { const s = Math.floor(r() * 4), t = Math.floor(r() * N), k = s === 0 ? t * (N + 1) : s === 1 ? t * (N + 1) + N : s === 2 ? t : N * (N + 1) + t, x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2], l = 0.06 + r() * 0.12, q = Math.atan2(z, x) + (r() - 0.5) * 1.4, i = pos.length / 3; pos.push(x - Math.sin(q) * 0.006, y, z + Math.cos(q) * 0.006, x + Math.sin(q) * 0.006, y, z - Math.cos(q) * 0.006, x + Math.cos(q) * l, y * 0.4, z + Math.sin(q) * l); idx.push(i, i + 1, i + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.setAttribute('aRest', new THREE.Float32BufferAttribute(pos.map((v, i) => v * 0.25 + (i % 3 === 1 ? seed * 0.7 : 0)), 3)); g.setAttribute('aBake', new THREE.Float32BufferAttribute(Array.from({ length: (pos.length / 3) * 2 }, (_, i) => (i % 2 ? clamp(0.35 + pos[((i - 1) / 2) * 3 + 1] * 6) : 0)), 2)); return g;
+}
+
 /** A splinter of wood, one along: split square, tapering, pale where it tore and dark on the bark side. */
 function sliverShape(seed) {
   const r = rng(seed), g = new THREE.CylinderGeometry(0.03 + r() * 0.03, 0.09 + r() * 0.06, 2, 4, 3).rotateZ(1.57).toNonIndexed(), p = g.attributes.position, c = new Float32Array(p.count * 3), bend = (r() - 0.5) * 0.25;
@@ -103,8 +114,10 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
   const lumps = (seeds, o) => seeds.map((n) => { const g = rockGeometry(n, o), p = g.attributes.position, r = rng(n), wide = [0.75 + r() * 0.6, 0.65 + r() * 0.4, 0.7 + r() * 0.6]; for (let i = 0; i < p.count; i++) { const k = 0.8 + r() * 0.36; p.setXYZ(i, p.getX(i) * wide[0] * k, p.getY(i) * wide[1] * k, p.getZ(i) * wide[2] * k); } const flat = g.toNonIndexed(); flat.computeVertexNormals(); return flat; }), dirt = rockMaterial(earthy), soft = { world: land, bounce: 0.06, slide: 0.42 }, dug = {
     stones: createChips({ ...soft, geometries: lumps([41, 42, 43], { detail: 1, cuts: 10 }), material: rockMaterial(stony), each: 220, bounce: 0.2, slide: 0.55, bite }), clods: createChips({ ...soft, geometries: lumps([51, 52, 53], { detail: 1, cuts: 6, flat: 0.8 }), material: dirt, each: 260 }),
     crumbs: createChips({ ...soft, geometries: lumps([61, 62], { detail: 0, cuts: 5, flat: 0.8 }), material: dirt, each: 800 }), sods: createChips({ ...soft, geometries: [71, 72].map(sodShape), material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), each: 70 }),
-  }, slivers = createChips({ ...soft, geometries: [91, 92, 93].map(sliverShape), material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), each: 90, bounce: 0.12, bite }), loose = [chips, grit, slivers, ...cases, ...Object.values(dug)];
-  object.add(chips.object, grit.object, slivers.object, ...cases.map((c) => c.object), ...Object.values(dug).map((c) => c.object));
+  }, slivers = createChips({ ...soft, geometries: [91, 92, 93].map(sliverShape), material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), each: 90, bounce: 0.12, bite }),
+    // What a sandbag leaves: a scrap of it here and there, and its sand, in crumbs and lying on the ground
+    rags = createChips({ ...soft, geometries: [101, 102, 103].map(ragShape), material: weathered(wearControls(0.3, 0.75), { color: 0x857a62, roughness: 0.97, underMetal: 0, under: 0x6d5f44, chips: 0, fabric: 1, scale: 0.7, side: THREE.DoubleSide }), each: 16, slide: 0.3, drag: 1.8, low: 0.02, lies: true }), sandy = rockUniforms(), spills = createSpills({ ground: (x, z) => groundAt(x, z), dry: (x, z) => !((field()?.waterAt(x, z) ?? -Infinity) > groundAt(x, z)) }), sand = createChips({ ...soft, geometries: lumps([63, 64], { detail: 0, cuts: 5, flat: 0.7 }), material: rockMaterial(Object.assign(sandy, { uLayer: { value: LAYER.dirt }, uTile: { value: 2.4 }, uMossy: { value: 0 }, uTone: { value: new THREE.Color().setRGB(1.7, 1.42, 1.05) } })), each: 1100, slide: 0.3, low: 0.2 }), loose = [chips, grit, slivers, rags, sand, ...cases, ...Object.values(dug)];
+  object.add(chips.object, grit.object, slivers.object, rags.object, sand.object, spills.mesh, ...cases.map((c) => c.object), ...Object.values(dug).map((c) => c.object));
   const grenades = [], rolled = new THREE.Quaternion(), Z = V(0, 0, 1), jolt = { size: 0, t: 0 };
   const rnd = (a = 1) => (random() * 2 - 1) * a, puff = (n) => V(rnd(), rnd(), rnd()).multiplyScalar(n);
   const flashAt = (p, power, rate) => { if (power < glow) return; lamp.position.copy(p); glow = power; fade = rate; };
@@ -114,7 +127,12 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
   let leak = 0; const leakAt = V(), left = []; // left: places something heavy has just gone from, and whatever small lay on it is to drop
   /** What stone, wood and walls do as they come apart. */
   const breaking = {
-    dust: (p, size, kind) => fx.dust(p, size, kind === 'wood' ? [0.36, 0.29, 0.2] : undefined), chips: (p, v, n, kind) => (kind === 'stone' ? scatterChips(p, v, n, 0.06) : scatterChips(p, v, n, 0.085, grit)), gone: (solid) => { fx.marks.drop(solid.stone ?? solid); const { p, half } = solid; left.push(p ? [p.clone(), half.length() + 0.1] : [V(solid.x, (solid.low + solid.top) / 2, solid.z), Math.hypot(solid.reach, (solid.top - solid.low) / 2) + 0.1]); },
+    dust: (p, size, kind) => fx.dust(p, size, kind === 'wood' ? [0.36, 0.29, 0.2] : kind === 'sand' ? [0.4, 0.33, 0.23] : undefined), chips: (p, v, n, kind) => (kind === 'stone' ? scatterChips(p, v, n, 0.06) : scatterChips(p, v, n, 0.085, grit)), gone: (solid) => { fx.marks.drop(solid.stone ?? solid); const { p, half } = solid; left.push(p ? [p.clone(), half.length() + 0.1] : [V(solid.x, (solid.low + solid.top) / 2, solid.z), Math.hypot(solid.reach, (solid.top - solid.low) / 2) + 0.1]); },
+    // Out of a sandbag, burst or leaking. size: how far across it lies on the ground, m, or 0 for no more than crumbs. rag: how likely a scrap of the bag is
+    spill: (p, v, { crumbs = 0, size = 0, rag = 0 }) => {
+      for (let i = 0; i < crumbs; i++) sand.add(p.clone().add(puff(0.1)), v.clone().multiplyScalar(0.3 + random() * 0.8).add(puff(1)), 0.007 + random() ** 3 * 0.034); if (random() < rag) rags.add(p.clone().add(puff(0.14)), v.clone().multiplyScalar(0.5 + random() * 0.9).add(puff(1.2)).add(V(0, 1, 0)), 0.2 + random() * 0.16);
+      if (size) { const far = 0.12 + random() * 0.3, x = p.x + v.x * far + rnd(0.12), z = p.z + v.z * far + rnd(0.12); spills.add(x, z, size, { dx: v.x, dz: v.z, thick: 0.05 * size, wait: 0.15 + far * 0.6 + Math.max(0, p.y - groundAt(x, z)) * 0.25 }); }
+    },
     splinters: (p, v, n) => { for (let i = 0; i < n; i++) slivers.add(p.clone().add(puff(0.12)), v.clone().multiplyScalar(0.5 + random() * 0.8).add(puff(2.4)), 0.03 + random() ** 2 * 0.13); },
     land: (p, soft, k, kind) => { if (soft) fx.leaves(p, 4 + 8 * k, kind); else fx.dust(p.clone().setY(p.y + 0.08), 0.35 + 0.6 * k, [0.24, 0.19, 0.13]); },
     crack: (p, size) => hear('stone-break', p, { vol: clamp(0.35 + 0.6 * size, 0.35, 1.1), delay: 0.03 }), // A stone landing: a thump on earth, a knock on other stone, deeper the bigger it is. The slightest are left out: a heap settling would only tick
@@ -133,9 +151,9 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
   };
 
   /** First thing along a ray: ground, boulder or person. dir is a unit vector. through: the thin stuff of a roof doesn't count. */
-  function trace(from, dir, far, { skip = null, side = null, extra = 0, bodies = true, through = false } = {}) {
+  function trace(from, dir, far, { skip = null, side = null, extra = 0, bodies = true, through = false, but = skip?.car ?? null } = {}) {
     let t = far, what = null, who = null, part = null, deep = null, solid = null; const normal = V(0, 1, 0);
-    const w = world()?.ray(from, dir, t, through); if (w) { t = w.t; what = 'rock'; solid = w.s; normal.set(w.nx, w.ny, w.nz); }
+    const w = world()?.ray(from, dir, t, through, but); if (w) { t = w.t; what = 'rock'; solid = w.s; normal.set(w.nx, w.ny, w.nz); }
     if (bodies) for (const m of people()) {
       if (m === skip || !m.alive || m.side === side) continue;
       const h = m.inst.hit(from, dir, t, extra); if (h) { t = h.t; what = 'body'; who = m; part = h.part; deep = h.deep; solid = null; normal.copy(dir).negate(); }
@@ -166,9 +184,15 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     fx.strike(kind, point, normal, dir, { solid: stone ?? solid ?? null, thin, flesh: !!who && !(who.shield > 0), head: part === 'head', far: man?.inst.core().distanceTo(point) ?? 0 });
     if (kind === 'water') field().water.ring(point.x, point.z, 0.35 + 0.35 * thin);
     if (kind === 'stone' || kind === 'rock') scatterChips(point.clone().addScaledVector(normal, 0.03), normal.clone().multiplyScalar(2.6).sub(dir), thin < 0.8 ? 1 : 3, 0.022, kind === 'rock' ? grit : chips);
-    if (car) return field().vehicles.pierce(car, solid.what, point, normal, damage, man); if (stone) field().ruins.chip(stone, point, dir, damage); else if (solid?.board) field().boards.chip(solid.board, point, dir, damage); else if (kind === 'wood') field().timber.chop(solid, point, dir, damage);
+    if (car) return field().vehicles.pierce(car, solid.what, point, normal, damage, man); if (stone) field().ruins.chip(stone, point, dir, damage); else if (solid?.sack) field().heavy.chip(solid, point, dir, damage); else if (solid?.board) field().boards.chip(solid.board, point, dir, damage); else if (kind === 'wood') field().timber.chop(solid, point, dir, damage);
   }
 
+  /** The old jeep: three recordings of its engine, each at its own speed (`RPM`), of which the two nearest are heard, and over them everything that rattles. It never runs quite evenly. */
+  const RPM = [['jeep-idle', 820], ['jeep-pull', 1550], ['jeep-rev', 2650]]; let limp = 0;
+  function motor({ at, old: { revs, work, shakes } }) {
+    limp += (Math.random() - 0.5) * 0.02 - limp * 0.06; const rpm = lerp(760, 2850, revs) * (1 + limp), k = rpm < RPM[1][1] ? clamp((rpm - RPM[0][1]) / (RPM[1][1] - RPM[0][1])) : 1 + clamp((rpm - RPM[1][1]) / (RPM[2][1] - RPM[1][1])), loud = 0.55 + 0.3 * work + 0.2 * revs;
+    RPM.forEach(([name, own], i) => sound.hum(name, loud * Math.sqrt(clamp(1 - Math.abs(k - i))), at, rpm / own)); sound.hum('jeep-rattle', shakes, at, 0.94 + 0.12 * shakes);
+  }
   const HIT = { stone: 'hit-stone', rock: 'hit-stone', metal: 'hit-metal', wood: 'hit-wood', water: 'hit-water', body: 'hit-body' }, SHOT = { handgun: 'pistol', rifle: 'rifle', sniper: 'sniper', shotgun: 'shotgun', launcher: 'launcher', rocket: 'rocket' };
   /**
    * Fires whatever `man` is holding at a point. shaky: extra spread (radians). weak: damage multiplier.
@@ -242,7 +266,7 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
   /** A grenade going off on open ground at p, high above it: the hole, what comes out of it, and what is left lying and smoking. v: how it was flying. wide: how much bigger than a grenade's. */
   function crater(f, p, high, v, wide = 1) {
     const k = 1 - smooth(0.2, 1.1, high), r = (0.82 + random() * 0.3) * (0.75 + 0.25 * k) * wide, run = Math.hypot(v.x, v.z) || 1, turfy = 1 - f.dirtAt(p.x, p.z), at = (a, d) => V(p.x + Math.cos(a) * d, 0, p.z + Math.sin(a) * d), any = () => random() * 6.283, R = (a, b) => a + (b - a) * random();
-    for (const c of loose) c.stir(p, r * 1.1); fx.marks.lift(p, r * 1.7);
+    for (const c of loose) c.stir(p, r * 1.1); fx.marks.lift(p, r * 1.7); spills.lift(p, r);
     const { print, dug: hole, stones } = f.crater(p.x, p.z, { r, deep: k > 0.15 ? Math.min(0.5, (0.27 + random() * 0.09) * wide) * k : 0, heading: [v.x / run, v.z / run] }), down = (q, up = 0) => q.setY(groundAt(q.x, q.z) + up);
     const fling = (what, n, size, hard) => { for (let i = 0; i < n; i++) { const a = any(), out = R(0.5, 3.6) * hard; what.add(down(at(a, r * R(0.1, 0.7)), 0.12), V(Math.cos(a) * out, R(2.2, 5.6) * Math.sqrt(hard), Math.sin(a) * out), size()); } };
     for (const s of stones) { const x = s.at.x - p.x, z = s.at.z - p.z, d = Math.hypot(x, z) || 1; for (let i = 0; i < 3; i++) dug.stones.add(s.at.clone().add(V(rnd(0.1), 0.15, rnd(0.1))), V((x / d) * R(1, 4), R(2.5, 5), (z / d) * R(1, 4)), s.size * R(0.3, 0.6)); }
@@ -305,7 +329,7 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     // People first: whatever they are behind takes it for them, even if it is the last thing it does
     for (const m of people()) {
       if (!m.alive) m.inst.shove?.(p, k); else if (by && !fuel && m.side === by.side && m !== by) continue;
-      const c = m.inst.core(), d = c.distanceTo(p), near = 1 - d / radius; if (near < 0 || (!m.ride && !clear(p.clone().setY(Math.max(p.y, floor + 0.3)), c, null, true))) continue; // (a truck's boards are no shelter)
+      const c = m.inst.core(), d = c.distanceTo(p), near = 1 - d / radius; if (near < 0 || (!m.ride && !m.car && !clear(p.clone().setY(Math.max(p.y, floor + 0.3)), c, null, true))) continue; // (a truck's boards are no shelter)
       if (m.alive) m.hurt(harm * (m === by ? 0.5 : 1) * (1 - smooth(0.8, radius, d)), c.sub(p).normalize(), by, near, { by: fuel ? 'fuel' : 'blast' }); wreck(m, near, p, k, fuel);
     }
     if (wet && low) { for (let i = 0; i < 4; i++) f.water.ring(p.x + rnd(0.5), p.z + rnd(0.5), 1.5); for (let i = 0; i < 7; i++) { const a = random() * 6.283, d = 0.5 + random() * 2.2; drips.push({ t: 0.7 + random() * 1.3, x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d }); } }
@@ -393,7 +417,7 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     get lit() { const f = field(); return !f ? [] : f.vehicles.lit.length ? [...f.barrels.lit, ...f.vehicles.lit] : f.barrels.lit; }, mounted,
     /** A grenade to draw once ahead of time, so the first one fired doesn't stall the game. */
     sample,
-    reset() { for (const g of grenades) object.remove(g.mesh); grenades.length = thrown.length = fires.length = torches.length = drips.length = later.length = 0; barrels.clear(); left.length = 0; fx.clear(); for (const c of loose) c.clear(); glow = lamp.intensity = jolt.size = ember = leak = 0; },
+    reset() { for (const g of grenades) object.remove(g.mesh); grenades.length = thrown.length = fires.length = torches.length = drips.length = later.length = 0; barrels.clear(); left.length = 0; fx.clear(); for (const c of loose) c.clear(); spills.clear(); glow = lamp.intensity = jolt.size = ember = leak = 0; },
     /** A knock at p, much smaller than an explosion (k, 0 to 1), that the view should feel. */
     rock(p, k) { if (k > jolt.size) { jolt.size = k; jolt.at = p.clone(); jolt.t = 0; } },
     /** How hard an explosion is shaking the view from here, as small turns: up and down, side to side, over. */
@@ -408,8 +432,8 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
       jolt.t += dt; jolt.size *= Math.exp(-dt * 3.4);
       for (let i = thrown.length - 1; i >= 0; i--) if ((thrown[i].wait -= dt) < 0) { const { p, v, kind, size } = thrown[i]; cases[kind].add(p, v, size); thrown.splice(i, 1); }
       for (let i = later.length - 1; i >= 0; i--) if ((later[i].t -= dt) <= 0) later.splice(i, 1)[0].f();
-      smolder(dt); cool(dt, camera.position); if (sound && f?.vehicles.rolling) { const run = f.vehicles.engine(camera.position); sound.hum('engine', run?.level ?? 0, run?.at ?? null); } for (const m of people()) if (m.load > 0) m.load -= 45 * dt;
-      burn(dt, camera.position); tread(camera.position); if (sound) { handle(); leak -= dt; sound.hum('leak', leak > 0 ? 1 : 0, leakAt); } for (let i = 0; i < 10 && left.length; i++) { const [p, r] = left.shift(); for (const c of loose) c.unsettle(p, r); } for (const c of loose) c.update(dt);
+      smolder(dt); cool(dt, camera.position); if (sound && (f?.vehicles.rolling || f?.vehicles.driven)) { const run = f.vehicles.engine(camera.position); if (run?.old) motor(run); else sound.hum('engine', run?.level ?? 0, run?.at ?? null); } for (const m of people()) if (m.load > 0) m.load -= 45 * dt;
+      burn(dt, camera.position); tread(camera.position); if (sound) { handle(); leak -= dt; sound.hum('leak', leak > 0 ? 1 : 0, leakAt); } for (let i = 0; i < 10 && left.length; i++) { const [p, r] = left.shift(); for (const c of loose) c.unsettle(p, r); } for (const c of loose) c.update(dt); spills.update(dt);
       for (let i = grenades.length - 1; i >= 0; i--) {
         const g = grenades[i], was = g.p.clone(); g.t += dt;
         if (g.gun.fuse) { // thrown by hand

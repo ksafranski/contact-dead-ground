@@ -187,10 +187,10 @@ function task() {
   const men = state.squad?.object.visible ? state.squad.men : [], left = men.filter((m) => m.alive).length, { site } = state.place;
   return { title: !men.length ? state.place.name : left ? 'Clear the ruins' : 'Ruins cleared', left, most: men.length, fades: men.length > 0 && left > 0,
     line: !men.length ? (state.enemies && !state.squad ? 'The raiders are still loading' : 'Enemies are switched off') : !left ? 'Return to start brings the raiders back' : state.squad.roused ? 'They are after you' : "They won't fight until you attack",
-    marks: [{ x: site.x, z: site.z, up: 7.4, near: 17, sign: left > 0 }] };
+    marks: [{ x: site.x, z: site.z, up: 7.4, near: 17, sign: left > 0 }, ...(state.field?.vehicles.his ?? []).filter((v) => !v.wreck && !v.dead && !v.driver).map((v) => ({ x: v.p.x, z: v.p.z, up: 2.1, near: 5, sign: true, plot: true, label: 'Jeep' }))] };
 }
 const hud = createHud({ box: $('hud'), helmet: $('helmet'), scope: $('scope'), camera, fight, squad: () => (state.squad?.object.visible ? state.squad : null), field: () => (state.mode === 'field' ? state.field : null), task });
-const chase = createChase({ onSteady: (on) => sights.steady(on), camera, canvas: renderer.domElement, groundAt, onFire: (on) => fight.trigger(on), reach: (from, dir, far) => fight.combat.trace(from, dir, far, { bodies: false }).t });
+const chase = createChase({ onSteady: (on) => sights.steady(on), camera, canvas: renderer.domElement, groundAt, onFire: (on) => fight.trigger(on), reach: (from, dir, far) => fight.combat.trace(from, dir, far, { bodies: false, but: fight.player.car }).t });
 const sights = createSights({ camera, chase, inst: () => state.inst, may: playable, first: () => state.first, alive: () => fight.player.alive, relax: () => gamepad.relax() });
 function follows(on) { chase.set(on); controls.enabled = !on; fly = null; resize(); if (on) chase.behind(state.inst?.gait?.heading ?? Math.PI); drawToolbar(); refine(); }
 
@@ -203,9 +203,10 @@ const playing = () => state.asset?.category === 'Characters' && !!state.inst?.ga
 function hold(id) { const p = state.asset.params.find((x) => x.key === 'weapon'); if (!p || id === settingsFor(state.asset.id).weapon) return; change(p, id); drawInspector(); stats(); }
 /** Next or previous gun (n is 1 or -1), or, with exact, the nth he carries. With one on the ground at his feet, changing guns means taking that. */
 function weapon(n, exact = false) {
-  if (!playing()) return; if (!exact && playable() && fight.take()) return;
+  if (!playing()) return; if ((!exact || fight.crew.on || fight.drive.on) && playable() && fight.take()) return;
   const { kit } = state.inst, i = kit.indexOf(settingsFor(state.asset.id).weapon), to = exact ? kit[n] : kit[i < 0 ? 0 : (i + n + kit.length) % kit.length]; if (to) hold(to);
 }
+const steering = { push: (right, up) => fight.crew.push(right, up), jump: () => fight.crew.leave() }; // at a heavy weapon, what would move him lays it
 const gamepad = createGamepad({
   slow: () => (fight.onFoe ? 0.6 : 1) * (1 - 0.6 * sights.scope), // eases off as the sight crosses someone
   on: {
@@ -213,7 +214,7 @@ const gamepad = createGamepad({
     look: (yaw, pitch) => { if (playing()) chase.turn(yaw, pitch); },
     take: () => { if (playing()) { chase.take(); setMenu(false); } }, view: switchView,
     steady: (on) => sights.steady(on),
-    fire: (on) => { if (!playing()) return; if (on && !chase.on) follows(true); fight.trigger(on); },
+    fire: (on) => { if (!playing()) return; if (on && !chase.on) follows(true); fight.trigger(on); }, pedals: (gas, brake) => fight.drive.pedals(playing() ? gas : 0, playing() ? brake : 0),
     jump: () => playing() && pad.jump(),
     check: () => playing() && fight.check(), grenade: () => { if (!playing()) return; if (!chase.on) follows(true); fight.grenade(); },
     weapon,
@@ -379,10 +380,10 @@ function advance(dt, t) {
     const k = 1 - Math.exp(-dt * 6); camera.position.lerp(fly.p, k); controls.target.lerp(fly.t, k);
     if (camera.position.distanceTo(fly.p) < 0.002) fly = null;
   }
-  gamepad.update(dt); sights.update(dt); settle();
+  gamepad.update(dt); pad.divert = fight.crew.on ? steering : fight.drive.on ? fight.drive : null; sights.update(dt); settle(); if (outside()) fight.ride(dt);
   state.inst?.update?.(dt, t); state.squad?.update(dt, t, camera); fight.update(dt, picture.height); follow(dt); pad.update();
-  const { inst } = state;
-  if (inst?.view) chase.see(dt, inst.eyes(), inst.jarred, 0);
+  const { inst } = state, { drive } = fight; if (drive.on) chase.trail(dt, drive.on.yaw, drive.turned, Math.abs(drive.on.v));
+  if (inst?.view) chase.see(dt, inst.eyes(), inst.jarred, fight.tilt(chase.yaw));
   else if (chase.on) chase.update(dt, state.inst?.object.position ?? followed, state.asset.length, state.inst?.gait ?? { speed: 0, heading: 0 });
   else { controls.autoRotate = state.spin; controls.autoRotateSpeed = 2.2; controls.update(dt); }
   const shake = chase.on && fight.combat.shake(camera.position); if (shake) { camera.rotateX(shake[0]); camera.rotateY(shake[1]); camera.rotateZ(shake[2]); camera.updateMatrixWorld(); }

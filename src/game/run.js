@@ -29,6 +29,8 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
   function restock() { const all = field.ammo.list.filter((b) => !b.out && b.left < b.most); all.sort(() => plan.r() - 0.5).filter((b) => b.kind !== 'rocket').slice(0, 3).concat(all.filter((b) => b.kind === 'rocket')).forEach((b) => field.ammo.refill(b)); }
   /** Mortars he could go to: with shells left, and nobody near them to say otherwise. far: how far off he is told of them, m. */
   const idle = (far, sign = true) => (fight.crew.on ? [] : field.heavy.list.filter((h) => LABEL[h.kind] && !h.broken && h.shells && away(h.p.x, h.p.z) < far && !up().some((m) => m.inst.object.position.distanceTo(h.p) < 12)).map((h) => ({ x: h.p.x, z: h.p.z, up: 1.7, near: 3, sign, plot: true, label: LABEL[h.kind] })));
+  /** Jeeps he could take, and are near enough to be told of. */
+  const parked = (far) => (fight.player.car ? [] : (field.vehicles?.his ?? []).filter((v) => !v.wreck && !v.dead && away(v.p.x, v.p.z) < far).map((v) => ({ x: v.p.x, z: v.p.z, up: 2.1, near: 5, sign: true, plot: true, label: v.name })));
   /** Whether a landmark has come down: most of what stood of it, or its upper part. */
   const { landmark } = place, tall = landmark ? field.ruins.stones.filter((s) => { const [x, z] = place.toCamp(s.p0.x, s.p0.z); return s.part !== 'litter' && s.part !== 'loose' && Math.hypot(x - landmark.x, z - landmark.z) < landmark.r && s.p0.y - field.ruins.base > (landmark.above ?? 1); }) : [];
   const ruined = () => tall.length > 0 && tall.filter((s) => s.fallen).length > tall.length * 0.55;
@@ -187,7 +189,7 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
         last: () => false,
         task() {
           const s = stops[n] ?? stops.at(-1), men = of(Math.min(n, stops.length - 1)), d = away(...s.at), shell = tubes[n]?.flying.length, line = shell ? 'Mortar shell coming in. Keep moving' : d > 34 && !men.some((m) => m.alert) ? s.line : men.length ? (men.some((m) => m.alert) ? 'Clear them out' : 'They have not seen you') : 'Clear. Get to the marker';
-          return { title: `Waypoint ${Math.min(n + 1, stops.length)} of ${stops.length}`, line, left: d < 46 || men.some((m) => m.alert) ? men.length : 0, most: had, marks: [{ x: s.at[0], z: s.at[1], up: 2.7, near: 5, sign: true, plot: true, label: s.name }, ...(tubes[n]?.known && men.length ? [{ x: tubes[n].h.p.x, z: tubes[n].h.p.z, up: 1.6, near: 5, sign: false, plot: true }] : []), ...idle(32)] };
+          return { title: `Waypoint ${Math.min(n + 1, stops.length)} of ${stops.length}`, line, left: d < 46 || men.some((m) => m.alert) ? men.length : 0, most: had, marks: [{ x: s.at[0], z: s.at[1], up: 2.7, near: 5, sign: true, plot: true, label: s.name }, ...(tubes[n]?.known && men.length ? [{ x: tubes[n].h.p.x, z: tubes[n].h.p.z, up: 1.6, near: 5, sign: false, plot: true }] : []), ...idle(32), ...parked(45)] };
         },
         dispose() {},
       };

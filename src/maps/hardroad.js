@@ -17,6 +17,7 @@ export const hardroad = makePlace({
   id: 'hardroad', name: 'The Hard Road', sort: 'Advance', goal: 'road', mast: null,
   about: 'Five raider posts along one road. Clear each one and keep moving.', brief: 'Raiders hold five posts along the old road to the pass. Clear a post, help yourself to its guns and ammunition, and get on to the next. Some of them have a mortar with the road in its sights, so don’t stand about in the open. Take one, and you can turn it on the post ahead. The ones in the wood and at the farm have nobody at them.',
   dares: [['Hit them with their own mortar', 'tube'], ['Reach the pass within four minutes', 'brisk'], ['Never lose any health', 'unhurt']], brisk: 240, landmark: null, twists: [null, 'keg', 'sharp', 'dry'],
+  cars: [{ kind: 'jeep', at: [-77.4, 52.9], yaw: 1.19 }],
   road: ROAD, mid: [0, 0], grain: { cell: 0.42, dense: 234 }, span: 200, walk: [0, 0], cells: 322, afoot: 46, plan: 194,
   heavy: [{ kind: 'mortar', at: [45, 66], yaw: -2.2, shells: 10 }, { kind: 'mortar', at: [-50, -1], yaw: 2.05, shells: 10 }, { kind: 'mortar', at: [-5, -69.5], yaw: -1.31, shells: 10 },
     // Two with nobody at them, for him: at the wood, laid on the ford, and at the farm, laid on the moor

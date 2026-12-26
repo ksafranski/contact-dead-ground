@@ -34,6 +34,7 @@ export const SOUNDS = {
 /** Sounds that go on: they run round and round. every: seconds before each repeats, just as it was made. */
 export const LOOPS = {
   wind: { vol: 0.04, every: 18 }, stream: { vol: 0.2, near: 2.6, every: 6.9 }, falls: { vol: 0.34, near: 3, every: 7.3 }, fire: { vol: 0.4, near: 2.4, every: 4.3 }, leak: { vol: 0.16, near: 1.8, every: 1.7 }, engine: { vol: 0.3, near: 7, every: 6.2 },
+  'jeep-idle': { vol: 0.52, near: 6, every: 4.0976 }, 'jeep-pull': { vol: 0.52, near: 6, every: 4.1806 }, 'jeep-rev': { vol: 0.5, near: 6, every: 4.166 }, 'jeep-rattle': { vol: 0.55, near: 4, every: 5.3 }, // made by scripts/engine.mjs, which says how long each is
 };
 const VOICES = 40, FAINT = 0.0035, SPEED = 343; // most at once; quieter than this isn't worth playing; how fast sound travels, m/s
 
@@ -89,8 +90,8 @@ export function createSound({ folder = `${import.meta.env?.BASE_URL ?? '/'}sound
     hush(v) { if (v && !v.over) hush(v, 0.07); },
     /** Cuts short all of one kind. */
     stop(name) { if (ctx) for (const v of voices) if (v.name === name) hush(v, 0.12); },
-    /** Keeps one of the LOOPS going, for as long as this is called every frame. level: 0 to 1. at: where it is, or null for all around. */
-    hum(name, level, at = null) { const h = (hums[name] ??= { want: 0, at: null, src: null, still: 0 }); h.want = level; h.at = at ? (h.at ?? new THREE.Vector3()).copy(at) : null; },
+    /** Keeps one of the LOOPS going, for as long as this is called every frame. level: 0 to 1. at: where it is, or null for all around. rate: how fast it is played, for an engine. */
+    hum(name, level, at = null, rate = 1) { const h = (hums[name] ??= { want: 0, at: null, src: null, still: 0 }); h.want = level; h.rate = rate; h.at = at ? (h.at ?? new THREE.Vector3()).copy(at) : null; },
     get volume() { return volume; },
     set volume(v) { volume = clamp(v); if (!ctx) return; out.gain.setTargetAtTime(volume, ctx.currentTime, 0.03); if (!volume) for (const o of voices) hush(o); },
     /** Everything the game plays, before the volume control, and how many are sounding: for measuring. */
@@ -109,7 +110,7 @@ export function createSound({ folder = `${import.meta.env?.BASE_URL ?? '/'}sound
           h.src = new AudioBufferSourceNode(ctx, { buffer: store.get(n), loop: true, loopStart: 0.1, loopEnd: 0.1 + l.every }); h.gain = new GainNode(ctx, { gain: 0 }); h.pan = new StereoPannerNode(ctx, { pan: side(h.at) }); h.src.connect(h.gain).connect(h.pan).connect(bus); h.src.start(now, 0.1 + Math.random() * l.every);
         }
         h.still = level < FAINT ? h.still + dt : 0; if (h.still > 2) { h.src.stop(); h.pan.disconnect(); h.src = null; h.still = 0; continue; }
-        if (turn) { h.gain.gain.setTargetAtTime(level, now, 0.12); if (h.at) h.pan.pan.setTargetAtTime(side(h.at), now, 0.06); }
+        if (turn) { h.src.playbackRate.setTargetAtTime(h.rate ?? 1, now, 0.07); h.gain.gain.setTargetAtTime(level, now, 0.12); if (h.at) h.pan.pan.setTargetAtTime(side(h.at), now, 0.06); }
       }
     },
   };

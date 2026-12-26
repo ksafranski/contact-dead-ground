@@ -264,6 +264,7 @@ The mortar, the howitzer and the heavy machine gun stay where they are. Stand be
 - Mortar: the movement keys or the left stick lay it, sideways to turn it and forward or back for the range; Shift is quicker. A ring on the ground shows where the bomb will come down, with how far off that is; it lights up when somebody is inside it.
 - Howitzer: it turns to where you look, as fast as its wheels can be cranked. If you take it with your back to where it points, the view swings round to it.
 - Machine gun: it follows your eyes, all the way round, and fires for as long as you hold the trigger. The longer the burst, the wider it goes. How many rounds it has is `shells` where the map puts it down (`heavy`).
+- The sandbags round them come apart. A grenade against them makes a gap, and farther off only takes the top ones (`blast` in `heavy.js`); what lay on a bag comes down after it. Those hit hard burst (`tear`), as stones do. What is left is mostly their sand, spilled over the ground (`spills.js`: patches that follow the ground, and grow when more runs into them), with a torn sack or a scrap here and there. Shots wear a bag down (`chip`): it leaks, and after about seven from the rifle it bursts (`TOUGH`). A jeep goes through them, at any speed, and knocks over a mortar or a machine gun that stands in its way, but not the howitzer (`ram`).
 - `src/assets/heavy.js`: how they look, turn, and what is left when one is hit. `shells.js`: what they fire. `HEAVY` in `combat.js`: speed, reach, spread, wait and force.
 - `src/play/crew.js`: stepping up, laying, firing, leaving. How fast they turn is `CRANK` and `PACE` at the top.
 
@@ -277,6 +278,22 @@ The four of the convoy. `src/assets/trucks.js` has how they look, `vehicles.js` 
 - The fuel truck goes up at once if a grenade hits the tank. Hit anywhere else, its cab catches fire, and the fire works its way back to the tank. About a dozen bullets in the tank set it alight too. What stands next to it is damaged as well.
 - Men on board are hurt with it. The gunner on the jeep stays at his gun until it burns under him. The rest get down as soon as it stands still, and keep away from anything on fire.
 - A wreck stays where it is and burns for the better part of a minute.
+
+### A jeep to drive
+
+`cars: [{ kind: 'jeep', at: [x, z], yaw }]` in a map's file stands one there that the player can take. The Hard Road has one just past the start. Stand beside it and press the button that changes weapon to get in, and again (or jump) to get out: it brakes first.
+
+- Keys: W drives, S brakes and then reverses, A and D steer. Controller: R2 drives, L2 brakes and reverses, the left stick steers and drives as well. The view turns with it, and back to the front when you haven't looked about for a moment.
+- He can't shoot while he drives. At the tail he climbs up to the gun instead, which is worked like any other heavy machine gun and has 240 rounds.
+- It is old and slow: about 35 km/h on the road and 25 off it, and it takes its time, with a pause at each change of gear (`HIS` and `GEARS` in `vehicles.js`: speed, pull, brakes, lock, grip). Water slows it. Walls, boulders and thick trees stop it, thin trees, drums and sandbags give way, and off a ledge it flies.
+- It climbs, slowly: off the road about 17 km/h up 15 degrees, 11 up 30, and 7 up 45 (`climb`). Steeper than about 46 degrees its tires lose hold (`clings`) and it is a matter of luck: at 50 it seldom gets up, and at 53 it slews round and goes over. A bank it can't get its nose up stops it dead (`steep`).
+- It turns over (`topple`): along a slope of about 33 degrees, on a gentler one if he turns on it, too fast round a bend on uneven ground, off a jump, or from an explosion. It rolls from side to side for as long as the hill lets it. He is thrown out and a little hurt. Beside it, the button that changes weapon pushes it up again. How easily it goes is `MIDDLE`, how high its weight sits.
+- An explosion throws it about (`toss`, `TOSS`): a grenade close beside it puts it on its side, one in front sends its nose up, and farther off it only jumps.
+- Raiders hear it from far off and get out of the way. Those who don't are run down. They shoot at it, and at him in it.
+- Damaged, it smokes and goes slower; then it catches fire, and there are some seconds left to get out before it blows up. If he is still in it, he lands beside it, hurt.
+- Its engine is three recordings at different speeds, mixed by how fast it turns and how hard it pulls, with a fourth of everything on it rattling, louder on rough ground (`motor` in `combat.js`). `node scripts/engine.mjs` makes them. The rattle is all short bursts of noise: knocks that ring at a pitch of their own sound like a xylophone.
+- `src/play/drive.js`: getting in and out (`createSeat`, which the gun uses too), the wheel and pedals, and running people down (`RAM`). `trail` in `chase.js` is the view.
+- `npm run check` drives it along the map's road and into a wall both ways, sets off grenades by it and pushes it up again, and says if it gets stuck, turns over on the road or ends up inside something. It also drives it up made-up hills and through sandbags.
 
 ## Explosions
 
@@ -325,7 +342,7 @@ To swap one, replace its file in `public/sounds/`, keeping the name. To add a ve
 The recordings were made with ElevenLabs, in the flows "Game sound effects", "Game sound effects, part 2" (horn, flag, tick) and "Raider voices", which have more takes of each.
 The `ru-` files are the raiders' lines, numbered by voice; `raider-cry` goes by voice too, and `CRIES` in `voices.js` says how many each has.
 The `rifle` shots were made for the assault rifle.
-The `rocket`, `shell`, `mortar`, `incoming`, `breech` and `crank` files, for the heavy weapons, are from "Game sound effects", and so are `mounted`, `brakes`, `hiss`, `tank-blast` and `engine`, for the convoy.
+The `rocket`, `shell`, `mortar`, `incoming`, `breech` and `crank` files, for the heavy weapons, are from "Game sound effects", and so are `mounted`, `brakes`, `hiss`, `tank-blast` and `engine`, for the convoy. The four `jeep-` files are not recordings: `scripts/engine.mjs` works them out.
 The `pin` was made for the thrown grenade. `swing`, `punch`, `check`, `frag-knock`, `frag-soft`, `sniper`, `bolt` and `empty` were cut from recordings that were already there.
 The `stone-thud`, `stone-knock`, `stone-crumble`, `rubble` and `collapse` files were cut from its `stone-fall`, `stone-break` and `debris`. `stone-fall` and `debris` are kept for that, and never played.
 

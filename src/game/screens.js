@@ -6,7 +6,7 @@ import { labels } from '../play/gamepad.js';
 
 const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k in n) n[k] = v; else n.setAttribute(k, v); n.append(...kids.filter((k) => k !== null && k !== undefined && k !== false)); return n; };
 const count = (n) => Math.round(n).toLocaleString('en-US'), clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const KEYS = [['Mouse', 'Aim, fire'], ['Right button', 'Steady aim, or the scope'], ['Arrows or WASD', 'Move'], ['Shift', 'Run'], ['Space', 'Jump, climb'], ['E', 'Hit with your gun'], ['G', 'Grenade'], ['Q', 'Change guns, pick one up, or man a big one'], ['1 to 3', 'Pick a gun'], ['V', 'First or third person'], ['M', 'Sound'], ['Esc', 'Pause']];
+const KEYS = [['Mouse', 'Aim, fire'], ['Right button', 'Steady aim, or the scope'], ['Arrows or WASD', 'Move'], ['Shift', 'Run'], ['Space', 'Jump, climb'], ['E', 'Hit with your gun'], ['G', 'Grenade'], ['Q', 'Change guns, pick one up, man a big one, or get into a jeep'], ['1 to 3', 'Pick a gun'], ['V', 'First or third person'], ['M', 'Sound'], ['Esc', 'Pause']];
 
 /** on: { play(order), start(), resume(), home(), again(same), look() }. games: the maps there are. */
 export function createScreens({ box, games, records, sound, on }) {

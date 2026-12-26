@@ -28,7 +28,7 @@ const HAT = ['up', 'up', 'right', 'down', 'down', 'down', 'left', 'left']; // ei
 function stick(x, y, curve = 1) { const n = Math.hypot(x, y); if (n < REST) return [0, 0]; const k = clamp((n - REST) / (0.95 - REST)) ** curve / n; return [x * k, y * k]; }
 
 /**
- * on: { move(right, up, hurry), look(yaw, pitch), take(), steady(on), fire(on), check(), grenade(), jump(), weapon(+1/-1, or which of the guns he carries, true), start(), select(), view(), connected(names, id), gone() }
+ * on: { move(right, up, hurry), look(yaw, pitch), take(), steady(on), fire(on), pedals(right, left: how far the triggers are pulled, 0 to 1), check(), grenade(), jump(), weapon(+1/-1, or which of the guns he carries, true), start(), select(), view(), connected(names, id), gone() }
  * slow(): share of full aiming speed, for easing off on a target. names: what this make calls its buttons, for the screen: see MAKES and labels().
  * menu(): is there a menu up? Then the left stick and the D-pad move about it, A picks and B goes back: on.nav(right, down), on.pick(), on.back(). Start is on.start() there too.
  */
@@ -44,7 +44,7 @@ export function createGamepad({ on, slow = () => 1, menu = () => false }) {
     const known = p.mapping === 'standard', value = (k) => p.buttons[map[k]]?.value ?? 0, down = {};
     for (const k in map) down[k] = value(k) > PULL || !!p.buttons[map[k]]?.pressed;
     if (!known && p.axes.length > 9 && Math.abs(p.axes[9]) <= 1.01) down[HAT[Math.round(((p.axes[9] + 1) * 7) / 2) % 8]] = true;
-    return { down, move: stick(axis(0), axis(1)), look: known || p.axes.length < 6 ? stick(axis(2), axis(3), 1.8) : stick(axis(2), axis(5), 1.8) };
+    return { down, pull: [value('r2') || +down.r2, value('l2') || +down.l2], move: stick(axis(0), axis(1)), look: known || p.axes.length < 6 ? stick(axis(2), axis(3), 1.8) : stick(axis(2), axis(5), 1.8) };
   }
 
   return {
@@ -57,7 +57,7 @@ export function createGamepad({ on, slow = () => 1, menu = () => false }) {
       const all = list(), p = all.find((q) => `${q.index}${q.id}` === id) ?? all[0]; current = p ?? null;
       if (!p) { if (id !== null) { id = null; quiet(); on.gone(); } return; }
       if (`${p.index}${p.id}` !== id) { id = `${p.index}${p.id}`; make = makeOf(p.id); map = layout(p, make); quiet(); settled = new Set(); on.connected(make, p.id); was = read(p).down; } // the press that woke it isn't an order
-      const { down, move: [mx, my], look: [lx, ly] } = read(p), hit = (k) => down[k] && !was[k];
+      const { down, pull: pulled, move: [mx, my], look: [lx, ly] } = read(p), hit = (k) => down[k] && !was[k];
       if (menu()) {
         if (!within) { within = true; quiet(); calm = CALM; pushed = Infinity; } calm -= dt; // the stick does nothing until it has been let go of
         const wide = Math.abs(mx) > Math.abs(my), x = wide && Math.abs(mx) > 0.55 ? Math.sign(mx) : down.right - down.left, y = x ? 0 : !wide && Math.abs(my) > 0.55 ? Math.sign(my) : down.down - down.up;
@@ -74,7 +74,7 @@ export function createGamepad({ on, slow = () => 1, menu = () => false }) {
       if (lx || ly || m || down.r2 || down.l2 || down.hit || down.r3) on.take();
       if (Math.abs(vx) + Math.abs(vy) > 0.002) on.look(-vx * dt, -vy * dt);
       const pull = !!down.r2; if (pull !== firing) on.fire(firing = pull);
-      if (hit('jump')) on.jump(); if (hit('hit')) on.check(); if (hit('l2')) on.grenade();
+      on.pedals?.(...pulled); if (hit('jump')) on.jump(); if (hit('hit')) on.check(); if (hit('l2')) on.grenade();
       if (hit('r1') || hit('swap')) on.weapon(1); if (hit('l1')) on.weapon(-1);
       if (hit('left')) on.weapon(0, true); if (hit('right')) on.weapon(1, true); if (hit('up')) on.weapon(2, true);
       if (hit('start')) on.start(); if (hit('select')) on.select(); if (hit('down')) on.view();
@@ -86,5 +86,5 @@ export function createGamepad({ on, slow = () => 1, menu = () => false }) {
 /** What each control does, for the screen, in the words of the make: `n` is what connected() was given. start, select: what those two do here. pad: what the D-pad does. */
 export const labels = (n, { start, select, pad = 'Pick a gun' }) => [
   ['Right stick', 'Aim'], [n.r2, 'Fire'], ['Click right stick', 'Steady aim, or the scope'], ['Left stick', 'Move'], ['Click left stick', `Run. Or hold ${n.west}`], [n[n.jump], 'Jump, climb'], [n[n.hit], 'Hit with your gun'], [n.l2, 'Grenade'],
-  [`${n.l1} and ${n.r1}`, 'Change guns, pick one up, or man a big one'], ['D-pad', pad], [n.select, select], [n.start, start],
+  [`${n.l1} and ${n.r1}`, 'Change guns, pick one up, man a big one, or get into a jeep'], ['D-pad', pad], [n.select, select], [n.start, start],
 ];

@@ -40,18 +40,18 @@ const fight = createFight({
   renderer, scene, camera, groundAt, faces, sound, say() {}, onTake: (id) => hold(id), makeGun: (id) => byId[id].create(settingsFor(id)).object, onDown: () => finished(), hurrying: () => pad.hurrying(), feel: (strength, ms) => gamepad.buzz(strength, ms), over: () => !!state.run?.over && fight.player.alive,
   sight: () => (state.at === 'home' ? null : { from: camera.position, dir: chase.look, start: chase.lead, held: chase.held, first: !!state.inst?.view, scope: sights.scope }), field, squad: () => state.squad,
 });
-const chase = createChase({ camera, canvas: renderer.domElement, groundAt, onSteady: (on) => sights.steady(on), onFire: (on) => fight.trigger(on && listens()), reach: (from, dir, far) => fight.combat.trace(from, dir, far, { bodies: false }).t });
+const chase = createChase({ camera, canvas: renderer.domElement, groundAt, onSteady: (on) => sights.steady(on), onFire: (on) => fight.trigger(on && listens()), reach: (from, dir, far) => fight.combat.trace(from, dir, far, { bodies: false, but: fight.player.car }).t });
 const sights = createSights({ camera, chase, inst: () => state.inst, may: () => state.at !== 'home', first: () => state.first, alive: () => fight.player.alive, relax: () => gamepad.relax(), manning: () => !!fight.crew.on && !fight.crew.on.gun.auto });
 const hud = createHud({ box: $('hud'), helmet: $('helmet'), scope: $('scope'), camera, fight, squad: () => state.squad, field, task: () => state.run.task() });
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), hold = (id) => state.inst.set('weapon', id), steering = { push: (right, up) => fight.crew.push(right, up), jump: () => fight.crew.leave() }; // at a heavy weapon, what would move him lays it
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), hold = (id) => state.inst.set('weapon', id), steering = { push: (right, up) => fight.crew.push(right, up), jump: () => fight.crew.leave() }; // at a heavy weapon, what would move him lays it, and in a jeep it drives that
 /** Next or previous gun (n is 1 or -1), or, with exact, the nth he carries. With one on the ground at his feet, changing guns means taking that. */
 function weapon(n, exact = false) {
-  if (!listens() || !fight.player.alive || ((!exact || fight.crew.on) && fight.take())) return; const { inst } = state, { kit } = inst, i = kit.indexOf(inst.wanted ?? inst.weapon), to = exact ? kit[n] : kit[(Math.max(0, i) + n + kit.length) % kit.length]; if (to) hold(to);
+  if (!listens() || !fight.player.alive || ((!exact || fight.crew.on || fight.drive.on) && fight.take())) return; const { inst } = state, { kit } = inst, i = kit.indexOf(inst.wanted ?? inst.weapon), to = exact ? kit[n] : kit[(Math.max(0, i) + n + kit.length) % kit.length]; if (to) hold(to);
 }
 const gamepad = createGamepad({
   slow: () => (fight.onFoe ? 0.6 : 1) * (1 - 0.6 * sights.scope), menu: () => state.at !== 'play',
   on: {
-    move: (right, up) => listens() && pad.push(right, up), look: (yaw, pitch) => playing() && chase.turn(yaw, pitch), take: () => playing() && chase.take(), steady: (on) => sights.steady(on), fire: (on) => fight.trigger(on && listens()),
+    move: (right, up) => listens() && pad.push(right, up), look: (yaw, pitch) => playing() && chase.turn(yaw, pitch), take: () => playing() && chase.take(), steady: (on) => sights.steady(on), fire: (on) => fight.trigger(on && listens()), pedals: (gas, brake) => fight.drive.pedals(listens() ? gas : 0, listens() ? brake : 0),
     jump: () => listens() && pad.jump(), check: () => listens() && fight.check(), grenade: () => listens() && fight.grenade(), weapon, view: () => { state.first = !state.first; }, select: () => { state.first = !state.first; }, start: () => (state.at === 'play' ? pause() : screens.start()),
     nav: (x, y) => screens.move(x, y), pick: () => screens.pick(), back: () => screens.back(), connected(names) { pad.sticks = names; screens.sticks(names); }, gone() { pad.sticks = false; screens.sticks(false); chase.release(); pause(); },
   },
@@ -142,11 +142,11 @@ function advance(raw) {
   // The last blow is seen slowly, and time picks up again of itself
   drag = Math.max(0, drag - raw / 1.7); const dt = raw * (1 - 0.78 * THREE.MathUtils.smoothstep(drag, 0, 0.45)); time += dt;
   if (fight.crew.on !== manned) { manned = fight.crew.on; if (manned && Math.abs(wrap(chase.yaw - manned.yaw)) > manned.gun.wide * 0.9) chase.face(manned.yaw + manned.bearing); } // stepping up to a gun with his back to where it points
-  pad.divert = manned ? steering : null; sights.update(dt); chase.eyes = sights.settle(); state.field.vehicles.update(dt, camera.position); state.inst.update(dt, time); state.squad.update(dt, time, camera); fight.update(dt, picture.height); state.run?.update(dt); pad.update(); look(dt);
+  pad.divert = manned ? steering : fight.drive.on ? fight.drive : null; sights.update(dt); chase.eyes = sights.settle(); fight.ride(dt); state.inst.update(dt, time); state.squad.update(dt, time, camera); fight.update(dt, picture.height); state.run?.update(dt); pad.update(); look(dt);
   const shake = fight.combat.shake(camera.position); if (shake) { camera.rotateX(shake[0]); camera.rotateY(shake[1]); camera.rotateZ(shake[2]); camera.updateMatrixWorld(); }
   draw(dt); if ((tail -= raw) < 0) finished();
 }
-const look = (dt) => { const { inst } = state; if (inst.view) chase.see(dt, inst.eyes(), inst.jarred, 0); else chase.update(dt, inst.object.position, 1.9, inst.gait); };
+const look = (dt) => { const { inst } = state, { drive } = fight; if (drive.on) chase.trail(dt, drive.on.yaw, drive.turned, Math.abs(drive.on.v)); if (inst.view) chase.see(dt, inst.eyes(), inst.jarred, fight.tilt(chase.yaw)); else chase.update(dt, inst.object.position, 1.9, inst.gait); };
 function draw(dt) {
   const { field: f, inst } = state; camera.updateMatrixWorld(); f.update(dt, time, stage.sunDir, camera); focus.copy(inst.object.position); focus.y += 0.9; stage.focus(focus, 1.9); stage.update(time, camera);
   hud.update(dt, { on: state.at === 'play', first: !!inst.view, yaw: chase.yaw, pitch: chase.pitch, through: sights.scope, sticks: pad.sticks }); camera.updateMatrixWorld(); if (state.at !== 'pause') surroundings(sound, f.course, dt); sound.update(dt, camera);

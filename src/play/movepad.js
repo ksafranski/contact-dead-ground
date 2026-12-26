@@ -49,7 +49,7 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
   const jump = () => (divert ? divert.jump() : gait?.jump());
   const keys = () => {
     const step = fast ? 1 : 0.42, x = held.has('ArrowRight') - held.has('ArrowLeft'), y = held.has('ArrowUp') - held.has('ArrowDown'), n = Math.hypot(x, y);
-    if (n) steer((x / n) * step, (y / n) * step); else if (!keep) stop();
+    if (divert?.keys && (n || !keep)) { dir.set(0, 0); return divert.keys(x, y); } if (n) steer((x / n) * step, (y / n) * step); else if (!keep) stop();
   };
   const release = () => { onFire(false); if (held.size) { held.clear(); if (!keep) stop(); } fast = false; };
   // Leave keys alone while a field is being edited, or a button was reached with Tab
@@ -72,7 +72,7 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
   return {
     attach(g) { held.clear(); stop(); gait = g ?? null; box.hidden = !g; if (g) { g.facing = face; walk.style.setProperty('--r', DEAD + (1 - DEAD) * (2.2 / g.max)); } },
     stop, jump,
-    /** While there is something else to steer, { push(right, up), jump() }, that gets it all and he stands still. null: he walks again. */
+    /** While there is something else to steer, { push(right, up), jump() }, that gets it all and he stands still. With keys(right, up) as well, each -1, 0 or 1, it gets the keys as they are. null: he walks again. */
     set divert(d) { if (d === divert) return; divert?.push(0, 0); divert = d; dir.set(0, 0); if (gait) gait.go(0, 0); if (held.size) keys(); }, get divert() { return divert; },
     /** A controller's stick: right and up, length 0 to 1. Zero lets go. */
     push(right, up) { if (right || up) { stick = [right, up]; steer(right, up); } else if (stick) { stick = null; if (!keep) stop(); } },

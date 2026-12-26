@@ -204,12 +204,12 @@ export function createWorld({ ground, edge = 150 }) {
       res.t = lo; res.s = s; res.nx = nx / n; res.ny = (2 * e) / n; res.nz = nz / n; return;
     }
   }
-  /** The first solid along a ray (unit direction): { t, s, nx, ny, nz }, or null. Doesn't look at the bare ground. through: as if the planks and poles overhead weren't there. */
-  function ray(o, d, far, through = false) {
+  /** The first solid along a ray (unit direction): { t, s, nx, ny, nz }, or null. Doesn't look at the bare ground. through: as if the planks and poles overhead weren't there. but: nor this vehicle, for one who rides in it. */
+  function ray(o, d, far, through = false, but = null) {
     const res = { t: far, s: null, nx: 0, ny: 1, nz: 0 }; stamp++;
     let i = Math.floor(o.x / CELL), j = Math.floor(o.z / CELL); const si = d.x > 0 ? 1 : -1, sj = d.z > 0 ? 1 : -1, tx = Math.abs(d.x) > 1e-9 ? CELL / Math.abs(d.x) : Infinity, tz = Math.abs(d.z) > 1e-9 ? CELL / Math.abs(d.z) : Infinity;
     let nx = tx === Infinity ? Infinity : ((i + (si > 0 ? 1 : 0)) * CELL - o.x) / d.x, nz = tz === Infinity ? Infinity : ((j + (sj > 0 ? 1 : 0)) * CELL - o.z) / d.z, t = 0;
-    while (t <= res.t) { const k = key(i, j), c = cells.get(k), up = through ? null : high.get(k); if (c) for (const s of c) if (s.seen !== stamp && !s.soft) { s.seen = stamp; strike(s, o, d, far, res); } if (up) for (const s of up) if (s.seen !== stamp) { s.seen = stamp; strike(s, o, d, far, res); } if (nx < nz) { t = nx; nx += tx; i += si; } else { t = nz; nz += tz; j += sj; } if (t === Infinity) break; }
+    while (t <= res.t) { const k = key(i, j), c = cells.get(k), up = through ? null : high.get(k); if (c) for (const s of c) if (s.seen !== stamp && !s.soft && !(but && s.car === but)) { s.seen = stamp; strike(s, o, d, far, res); } if (up) for (const s of up) if (s.seen !== stamp) { s.seen = stamp; strike(s, o, d, far, res); } if (nx < nz) { t = nx; nx += tx; i += si; } else { t = nz; nz += tz; j += sj; } if (t === Infinity) break; }
     return res.s ? res : null;
   }
 

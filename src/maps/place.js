@@ -15,10 +15,11 @@ export function layRoad(points) {
 }
 /** Fills in what a map leaves out, and adds the ways between its own coordinates and the world's. */
 export function makePlace(recipe) {
-  const p = { boulders: [], columns: [], drums: [], litter: [], stores: [], boxes: [], left: [], barrels: [], posts: [], gate: null, pool: null, ford: null, mast: null, heavy: [], loot: ['launcher'], twists: null, cells: 70, haze: 1, road: null, grounds: [], ...recipe }, { site, paths } = p, cs = Math.cos(site.yaw), sn = Math.sin(site.yaw);
+  const p = { boulders: [], columns: [], drums: [], litter: [], stores: [], boxes: [], left: [], barrels: [], posts: [], gate: null, pool: null, ford: null, mast: null, heavy: [], loot: ['launcher'], twists: null, cells: 70, haze: 1, road: null, cars: [], grounds: [], ...recipe }, { site, paths } = p, cs = Math.cos(site.yaw), sn = Math.sin(site.yaw);
   if (Array.isArray(p.road)) p.road = layRoad(p.road);
   // Nothing grows and no stones lie where a heavy weapon is dug in
   if (p.heavy.length) { const own = p.bare; p.bare = (x, z) => p.heavy.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 4.6) || !!own?.(x, z); }
+  if (p.cars.length) { const own = p.bare; p.bare = (x, z) => p.cars.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 3.4) || !!own?.(x, z); }
   // A map laid out afresh for each run still has something to show when it is only looked at
   if (p.shelves && !recipe.stores) p.stores = p.shelves.slice(0, p.supplies.length).map(([x, z, yaw], i) => [p.supplies[i], x, z, yaw]);
   if (p.lots && !recipe.barrels) p.barrels = [...(p.always ?? []), ...p.lots.slice(0, p.drumLots[0])].flat();

@@ -72,6 +72,53 @@ function column({ plan, fight, squad, field, say, ...rest }) {
   go(12); if (close < 0.3) say('convoy', `two of them come within ${close.toFixed(1)} m of each other`); if (deep > 0.25) say('convoy', `${both} end up ${deep.toFixed(1)} m inside each other`); run.dispose(); field.reset();
 }
 
+/** A jeep he can take: it stands clear and level, goes all the way along the road at a fair pace, backs up, stops at a wall whichever way it goes, and never ends up inside anything. */
+/** The sandbags round a heavy gun: a grenade against them makes a gap, a jeep gets through them, however slowly, and it is all put back afterwards. */
+function sandbags({ field, say }) {
+  const { heavy, vehicles, world } = field, v = vehicles.his[0], eye = new Vector3(), dt = 1 / 60, home = v && { ...v.his }, sun = new Vector3(0, 1, 0), camera = new PerspectiveCamera(), there = (h) => h.wall.filter((c) => c.solid.there).length, tall = (h) => h.wall.reduce((n, c) => n + (c.solid.there ? c.solid.top : c.foot), 0), told = [];
+  for (const [i, h] of heavy.list.entries()) {
+    const name = `heavy[${i}]`, all = there(h), high = tall(h), shape = h.heap.mesh.geometry.attributes.position.array, was = shape.slice(), c = h.wall[h.wall.length >> 1].solid, out = new Vector3(c.x - h.p.x, 0, c.z - h.p.z).normalize();
+    field.blast(new Vector3(c.x + out.x * 0.35, c.top - 0.6, c.z + out.z * 0.35)); const left = there(h); for (let n = 0; n < 400; n++) field.update(dt, n * dt, sun, camera); if (left > all - 2 || left < all * 0.4) say(name, `a grenade against its sandbags leaves ${left} of ${all} standing`); if (h.heap.flying) say(name, `${h.heap.flying} of its sandbags never come to rest`);
+    const deep = Math.max(...h.heap.loose.filter((b) => !b.gone).map((b) => field.groundAt(b.p.x, b.p.z) - b.p.y)); if (h.heap.loose.some((b) => !b.gone && b.p.distanceTo(h.p) > 14)) say(name, 'its sandbags land far away'); if (deep > 0.1) say(name, `a sandbag lies ${deep.toFixed(2)} m in the ground`); if (shape.some(Number.isNaN)) say(name, 'its sandbags are drawn nowhere');
+    field.reset(); const front = new Vector3(c.x, c.top - 0.1, c.z), standing = () => h.heap.bags.filter((b) => !b.down).length, full = standing(); let shots = 0; while (standing() === full && shots < 60) { heavy.chip(c, front, out.clone().negate(), 17); shots++; } if (shots < 4 || shots > 20) say(name, `a sandbag bursts after ${shots} rifle shots`);
+    field.reset(); if (there(h) !== all || Math.abs(tall(h) - high) > 1e-6 || shape.some((x, k) => x !== was[k])) say(name, 'its sandbags are not put back as they were');
+    if (!v || h.kind === 'howitzer') continue; const went = []; for (const run of [0.2, 2.2]) { // from a standing start against them, and with a run at them
+      field.reset(); const a = Math.atan2(-out.x, -out.z), far = PIT_OUT[h.kind] + v.nose + run; if ([0, 0.5, 1, 1.5, 2, 2.5, 3].some((d) => d < run + v.nose + 1 && world.around(h.p.x + out.x * (PIT_OUT[h.kind] + d), h.p.z + out.z * (PIT_OUT[h.kind] + d), 0.9).some((k) => !k.sack && !k.soft && !k.car && k.top > h.p.y + 0.4))) { went.push('no room'); continue; } Object.assign(v.his, { at: [h.p.x + out.x * far, h.p.z + out.z * far], yaw: a }); vehicles.reset(); vehicles.man(v, {}); let t = 0; const from = v.p.clone(); for (; t < 14 && v.p.distanceTo(from) < far + 1 && !v.over; t += dt) { Object.assign(v.wheel, { gas: 1, turn: 0 }); field.update(dt, t, sun, camera); vehicles.update(dt, eye); } went.push(v.over ? 'over' : t < 14 ? t.toFixed(1) : `stuck ${v.p.distanceTo(from).toFixed(1)} m on`); if (t >= 14) say(name, `the jeep does not get through its sandbags from ${run} m off`); }
+    told.push(`${left}/${all}, jeep ${went.join(' and ')} s`); Object.assign(v.his, home); field.reset();
+  }
+  if (told.length) console.log(`  sandbags after a grenade: ${told.join('; ')}`);
+}
+/** The jeep on made-up hills: up 45 degrees at 5 to 8 km/h, never up 58, and over on its side along one of 36. Chance has a hand in it above 46 degrees, so nothing is asked in between. */
+async function hills() {
+  const { buildVehicles } = await import('../src/assets/vehicles.js'), { createWorld } = await import('../src/kit/world.js'), eye = new Vector3(), dt = 1 / 60, told = [];
+  const drive = (deg, across) => { const g = (x, z) => Math.max(0, z - 14) * Math.tan((deg * Math.PI) / 180) + 0.03 * Math.sin(x * 2.1) * Math.sin(z * 1.7), world = createWorld({ ground: g, edge: 400 }), cars = buildVehicles({ place: { cars: [{ kind: 'jeep', at: across ? [0, 60] : [0, 0], yaw: across ? Math.PI / 2 : 0 }] }, groundAt: g, world, stir() {}, ram: () => 0 }), v = cars.his[0]; cars.reset(); cars.man(v, {}); let slow = 99; for (let t = 0; t < 25 && v.p.z < (across ? 1e3 : 34) && !v.over; t += dt) { Object.assign(v.wheel, { gas: 1, turn: across ? 0 : Math.max(-1, Math.min(1, -v.yaw * 2)) }); cars.update(dt, eye); if (v.p.z > 18) slow = Math.min(slow, v.v * 3.6); } return { up: v.p.z >= 34, over: v.over, slow }; };
+  const say = (what) => { faults++; console.log(`  hills: ${what}`); }; for (const deg of [15, 30, 45]) { const r = drive(deg); told.push(`${deg}° at ${r.slow.toFixed(1)} km/h`); if (!r.up) say(`it does not get up ${deg} degrees`); if (deg === 45 && (r.slow < 5 || r.slow > 8)) say(`up 45 degrees it goes ${r.slow.toFixed(1)} km/h`); }
+  if (drive(58).up) say('it gets up 58 degrees'); if (!drive(36, true).over) say('it stays up along a slope of 36 degrees'); console.log(`  the jeep uphill: ${told.join(', ')}`);
+}
+const PIT_OUT = { mortar: 2.4, machinegun: 1.9 }; // how far out their sandbags stand, m
+function jeeps({ field, place, say }) {
+  const { vehicles, world } = field, eye = new Vector3(), dt = 1 / 60, at = (v, x, z) => v.object.localToWorld(new Vector3(x, 0.7, z)), step = (v, gas, turn) => { Object.assign(v.wheel, { gas, turn }); vehicles.update(dt, eye); };
+  /** How far any of its outline is in something, m. */
+  const sunk = (v) => { let most = 0; for (const x of [-0.7, 0, 0.7]) for (const z of [-v.tail, -0.5, 0.6, v.nose]) { const p = at(v, x, z); for (const k of world.around(p.x, p.z, 0)) if (k.car !== v && !k.soft && k.top > p.y && k.low < p.y) most = Math.max(most, -world.gap(k, p.x, p.z, p.y)); } return most; };
+  for (const [i, v] of vehicles.his.entries()) {
+    const name = `cars[${i}]`; field.reset(); step(v, 0, 0); if (sunk(v) > 0.02) say(name, `stands ${sunk(v).toFixed(2)} m inside something`); if (Math.max(Math.abs(v.pitch), Math.abs(v.roll)) > 0.2) say(name, 'stands on a slope'); if (field.waterAt(v.p.x, v.p.z) > v.p.y) say(name, 'stands in water');
+    const was = v.p.clone(); for (let n = 0; n < 120; n++) step(v, 1, 1); if (v.p.distanceTo(was) > 0.02) say(name, 'drives off with nobody in it'); vehicles.man(v, {});
+    if (place.road) {
+      const { line } = place.road, near = () => line.reduce((b, p, k) => (Math.hypot(p.x - v.p.x, p.z - v.p.z) < Math.hypot(line[b].x - v.p.x, line[b].z - v.p.z) ? k : b), 0), last = line.length - 12; let k = near(), t = 0, fast = 0, deep = 0, off = 0, air = 0; const from = k;
+      while (k < last && t < 150) { const ahead = line[Math.min(line.length - 1, k + 7 + Math.round(Math.abs(v.v) * 0.9))], a = Math.atan2(ahead.x - v.p.x, ahead.z - v.p.z) - v.yaw, turn = Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 2.4)); step(v, v.v > 11 && Math.abs(turn) > 0.7 ? -0.3 : 1, turn); t += dt; fast = Math.max(fast, v.v); deep = Math.max(deep, sunk(v)); off = Math.max(off, place.road.off(v.p.x, v.p.z)?.d ?? 99); if (v.up) air += dt; if (v.over) { say(name, `turns over on the road at ${v.p.x.toFixed(0)}, ${v.p.z.toFixed(0)}`); break; } while (k < last && Math.hypot(line[k + 1].x - v.p.x, line[k + 1].z - v.p.z) <= Math.hypot(line[k].x - v.p.x, line[k].z - v.p.z)) k++; }
+      console.log(`  a jeep: ${Math.round((k - from) * 0.8)} m of road in ${t.toFixed(0)} s, ${fast.toFixed(1)} m/s at most, ${off.toFixed(1)} m off the middle of it, ${air.toFixed(1)} s in the air, ${Math.round((v.hurt / v.made.stout) * 100)}% worn`); if (k < last) say(name, `gets stuck on the road at ${v.p.x.toFixed(0)}, ${v.p.z.toFixed(0)}`); if (deep > 0.3) say(name, `goes ${deep.toFixed(1)} m into something on the way`);
+    }
+    for (const way of [1, -1]) { // at a wall, forward and in reverse
+      field.reset(); vehicles.man(v, {}); step(v, 0, 0); const p = at(v, 0, way > 0 ? v.nose + 3 : -v.tail - 3), wall = world.add(block(p.x, p.z, v.yaw, 9, 1.5, -20, 60)); for (let n = 0; n < 240; n++) step(v, way, 0); if (v.p.distanceTo(was) < 0.5) say(name, `does not go ${way > 0 ? 'forward' : 'back'}`); if (sunk(v) > 0.1) say(name, `goes ${sunk(v).toFixed(2)} m into a wall ${way > 0 ? 'forward' : 'in reverse'}`); world.remove(wall);
+    }
+    // It goes over when something goes off close beside it, can be pushed up again, and only jumps when that is farther away or in front
+    const boom = (x, z, y = 0.3) => { field.reset(); vehicles.man(v, null); step(v, 0, 0); vehicles.blast(at(v, x, z).setY(v.p.y + y), { power: 1 }); let most = 0, high = 0; const y0 = v.p.y; for (let n = 0; n < 300; n++) { step(v, 0, 0); most = Math.max(most, Math.abs(v.phi)); high = Math.max(high, v.p.y - y0); } return { most, high }; };
+    const near = boom(1.1, 0); if (!v.over || !v.stopped) say(name, `does not end up on its side from a grenade right beside it (${near.most.toFixed(2)})`); else { vehicles.right(v); for (let n = 0; n < 150; n++) step(v, 0, 0); if (v.over || v.face !== 0) say(name, 'cannot be pushed up again'); }
+    const off = boom(2.9, 0); if (v.over || off.high < 0.05) say(name, `should jump, and stay up, with a grenade 2 m off (${off.most.toFixed(2)}, ${off.high.toFixed(2)} m)`); console.log(`  a grenade beside it: ${near.most.toFixed(1)} radians over, ${near.high.toFixed(1)} m up; 2 m off: ${off.most.toFixed(2)}, ${off.high.toFixed(2)} m`);
+    field.reset(); if (v.p.distanceTo(was) > 0.05 || v.hurt || v.driver) say(name, 'is not put back as it was');
+  }
+}
+
 const awards = new Set([...read('src/game/run.js').matchAll(/done\.add\('(\w+)'\)/g)].map((m) => m[1])), listed = new Set(Object.keys(PLACES));
 for (const f of readdirSync(new URL('src/maps', root))) { const id = f.replace('.js', ''); if (!['index', 'place', 'homes', 'woodwork', 'steelwork'].includes(id) && !listed.has(id)) say(f, 'is not in maps/index.js'); }
 const values = Object.fromEntries(FIELD.params.map((p) => [p.key, p.default]));
@@ -123,6 +170,8 @@ for (const place of Object.values(PLACES)) {
     if (most > 30) say('raiders', `${most} bodies have to be made for it; 26 is the most any map has needed so far`);
     console.log(`  ${most} bodies at most`);
   }
+  if (field.heavy.list.length) sandbags({ field, say }); if (field.vehicles.his.length) jeeps({ field, place, say });
   field.dispose(); console.log(`  ${faults - before ? `${faults - before} faults` : 'all well'}, ${field.ruins.stones.length} stones, ${Math.round(performance.now() - t0)} ms`);
 }
+if (!only.length || wantedId('hardroad')) { console.log('hills'); await hills(); }
 process.exit(faults ? 1 : 0);

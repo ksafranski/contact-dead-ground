@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Assembly, assemble, box, prism, rod, stroke, turned } from '../kit/hardsurface.js';
 import { wearControls, weathered } from '../kit/materials.js';
-import { clamp, rng, smooth } from '../kit/noise.js';
+import { clamp, lerp, rng, smooth } from '../kit/noise.js';
 import { block, post } from '../kit/world.js';
 import { HEAVY } from './combat.js';
 import { shellPaint, shellShape } from './shells.js';
@@ -115,25 +115,38 @@ function machinegun(base, top, cradle, barrel) {
 }
 
 // ── Sandbags ──────────────────────────────────────────────────────────────
+/** One, sewn together from two halves that meet at a ragged seam: whole, nothing shows of it, and torn apart each half has its own open end with sand in it. The points of one half come first, then those of the other: `half` of them each. */
 function bag(seed) {
   const g = new THREE.SphereGeometry(1, 12, 7), p = g.attributes.position, r = rng(seed), P = (v, k) => Math.sign(v) * Math.abs(v) ** k, sag = (r() - 0.5) * 0.03, w = 0.9 + r() * 0.2;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), u = P(x, 0.55), pinch = 1 - 0.3 * Math.abs(u) ** 10; p.setXYZ(i, u * 0.302, P(y, 0.56) * 0.093 * pinch + sag * u * u + 0.006 * Math.sin(u * 7 + seed), P(z, 0.6) * 0.165 * w * (1 - 0.2 * Math.abs(u) ** 7)); }
-  g.deleteAttribute('uv'); return g;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), u = P(x, 0.55), pinch = 1 - 0.3 * Math.abs(u) ** 10, seam = Math.abs(x) < 1e-4; p.setXYZ(i, seam ? 0.035 * Math.sin(y * 9.7 + z * 14.3 + seed) : u * 0.302, P(y, 0.56) * 0.093 * pinch + sag * u * u + 0.006 * Math.sin(u * 7 + seed), P(z, 0.6) * 0.165 * w * (1 - 0.2 * Math.abs(u) ** 7)); }
+  const n = g.attributes.normal, unit = new THREE.SphereGeometry(1, 12, 7).attributes.position, pos = [], nor = [], col = [], idx = []; let half = 0;
+  for (const s of [1, -1]) {
+    const at = new Map(), rim = new Map(), first = pos.length / 3, put = (i) => { if (!at.has(i)) { at.set(i, pos.length / 3); pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(1, 1, 1); } return at.get(i); };
+    for (let t = 0; t < g.index.count; t += 3) { const v = [0, 1, 2].map((k) => g.index.getX(t + k)), x = v.map((i) => unit.getX(i) * s); if (Math.min(...x) < -1e-4 || Math.max(...x) < 1e-4) continue; idx.push(...v.map(put)); for (const i of v) if (Math.abs(unit.getX(i)) < 1e-4) rim.set(`${unit.getY(i).toFixed(3)} ${unit.getZ(i).toFixed(3)}`, i); }
+    const round = [...rim.values()].sort((i, j) => Math.atan2(unit.getY(i), unit.getZ(i)) - Math.atan2(unit.getY(j), unit.getZ(j))), mid = pos.length / 3; pos.push(0.05 * s, -0.012, 0); nor.push(-s, 0.3, 0); col.push(0.7, 0.52, 0.32); // the hollow the sand has run out of
+    for (const i of round) { pos.push(p.getX(i), p.getY(i) * 0.97, p.getZ(i) * 0.97); nor.push(-s, 0, 0); col.push(1.25, 0.98, 0.62); } for (let i = 0; i < round.length; i++) { const e = mid + 1 + i, f = mid + 1 + ((i + 1) % round.length); idx.push(...(s > 0 ? [mid, e, f] : [mid, f, e])); }
+    half ||= pos.length / 3 - first;
+  }
+  const out = new THREE.BufferGeometry(); for (const [k, v] of [['position', pos], ['normal', nor], ['color', col]]) out.setAttribute(k, new THREE.Float32BufferAttribute(v, 3)); out.setIndex(idx); out.userData.half = half; return out;
 }
 const TALL = 0.146; let sacks = null;
-/** A ring of them round a pit. from, to: which part of the way round, radians from straight ahead. feet: [left, forward, turned how] of one more here and there inside it. Returns the shape, in the pit's own space, and where each of the lowest lies. */
+/** A ring of them round a pit. from, to: which part of the way round, radians from straight ahead. feet: [left, forward, turned how] of one more here and there inside it. Returns the shape, in the pit's own space, where each of the lowest lies, and every bag there is: { k (how high up, from 0; -1 for those that hold nothing up), at (its middle), turned, a (how far round), start (its first point in the shape), n (how many it has), on (those it lies on) }. */
 function ring({ r, from, to, courses, feet = [], groundAt, x, z, yaw, seed = 1 }) {
-  sacks ??= Array.from({ length: 5 }, (_, i) => bag(i * 13 + 5)); const list = [], low = [], any = rng(seed), q = new THREE.Quaternion(), e = new THREE.Euler(), m = new THREE.Matrix4(), y0 = groundAt(x, z), c = Math.cos(yaw), s = Math.sin(yaw);
+  sacks ??= Array.from({ length: 5 }, (_, i) => bag(i * 13 + 5)); const list = [], low = [], any = rng(seed), q = new THREE.Quaternion(), e = new THREE.Euler(), m = new THREE.Matrix4(), y0 = groundAt(x, z), c = Math.cos(yaw), s = Math.sin(yaw), bags = []; let points = 0;
+  const laid = (b, k, a, at) => { const n = b.attributes.position.count, half = b.userData.half, turned = q.clone(); list.push(b); bags.push({ k, at, turned, a, start: points, n, on: [], halves: [1, -1].map((s) => ({ side: s, at: V(s * 0.15, 0, 0).applyQuaternion(turned).add(at), turned, start: points + (s > 0 ? 0 : half), n: s > 0 ? half : n - half })) }); points += n; };
   for (let k = 0; k < courses; k++) {
     const R = r - k * 0.03, n = Math.floor(((to - from) * R) / 0.545), step = (to - from) / n; for (let i = 0; i < n - (k % 2); i++) {
       if (k === courses - 1 && any() < 0.24) continue; const a = from + step * (i + 0.5 + (k % 2) / 2), u = Math.sin(a) * R + (any() - 0.5) * 0.04, v = Math.cos(a) * R + (any() - 0.5) * 0.04, g = groundAt(x + c * u + s * v, z - s * u + c * v) - y0;
-      m.compose(V(u, g + 0.062 + k * TALL, v), q.setFromEuler(e.set((any() - 0.5) * 0.12, a + (any() - 0.5) * 0.16, (any() - 0.5) * 0.1, 'YXZ')), V(1 + any() * 0.05, 1, 1)); const b = sacks[Math.floor(any() * 5)].clone().applyMatrix4(m), n2 = b.attributes.position.count, bake = new Float32Array(n2 * 2); for (let j = 0; j < n2; j++) bake.set([0, clamp(0.32 + (b.attributes.position.getY(j) - g - k * TALL) * 4.6)], j * 2); b.setAttribute('aBake', new THREE.BufferAttribute(bake, 2)); list.push(b); if (!k) low.push([u, v, a, g]);
+      m.compose(V(u, g + 0.062 + k * TALL, v), q.setFromEuler(e.set((any() - 0.5) * 0.12, a + (any() - 0.5) * 0.16, (any() - 0.5) * 0.1, 'YXZ')), V(1 + any() * 0.05, 1, 1)); const b = sacks[Math.floor(any() * 5)].clone().applyMatrix4(m), n2 = b.attributes.position.count, bake = new Float32Array(n2 * 2); for (let j = 0; j < n2; j++) bake.set([0, clamp(0.32 + (b.attributes.position.getY(j) - g - k * TALL) * 4.6)], j * 2); b.setAttribute('aBake', new THREE.BufferAttribute(bake, 2)); laid(b, k, a, V(u, g + 0.062 + k * TALL, v)); if (!k) low.push([u, v, a, g]);
     }
   }
   // One laid over each foot of what stands in it
-  for (const [u, v, a] of feet) { m.compose(V(u, groundAt(x + c * u + s * v, z - s * u + c * v) - y0 + 0.085, v), q.setFromEuler(e.set((any() - 0.5) * 0.2, a + (any() - 0.5) * 0.3, 0, 'YXZ')), V(0.8, 0.9, 0.85)); const b = sacks[Math.floor(any() * 5)].clone().applyMatrix4(m), bake = new Float32Array(b.attributes.position.count * 2).fill(0.8); for (let j = 0; j < bake.length; j += 2) bake[j] = 0; b.setAttribute('aBake', new THREE.BufferAttribute(bake, 2)); list.push(b); }
-  const shape = mergeGeometries(list); shape.setAttribute('aRest', shape.attributes.position.clone()); return { shape, low, tall: courses * TALL };
+  for (const [u, v, a] of feet) { m.compose(V(u, groundAt(x + c * u + s * v, z - s * u + c * v) - y0 + 0.085, v), q.setFromEuler(e.set((any() - 0.5) * 0.2, a + (any() - 0.5) * 0.3, 0, 'YXZ')), V(0.8, 0.9, 0.85)); const b = sacks[Math.floor(any() * 5)].clone().applyMatrix4(m), bake = new Float32Array(b.attributes.position.count * 2).fill(0.8); for (let j = 0; j < bake.length; j += 2) bake[j] = 0; b.setAttribute('aBake', new THREE.BufferAttribute(bake, 2)); laid(b, -1, a, V().setFromMatrixPosition(m)); }
+  for (const b of bags) if (b.k > 0) b.on = bags.filter((o) => o.k === b.k - 1 && Math.abs(o.a - b.a) * r < 0.42);
+  const shape = mergeGeometries(list); shape.userData = {}; shape.setAttribute('aRest', shape.attributes.position.clone()); return { shape, low, bags, tall: courses * TALL };
 }
+
+const FRESH = { down: false, gone: false, body: null, flat: 1, worn: 0 }; // a bag nothing has happened to
 
 // ── One of them ───────────────────────────────────────────────────────────
 const SETS = { howitzer: ['base', 'top', 'cradle', 'barrel'], mortar: ['base', 'top', 'cradle', 'barrel', 'leg'], machinegun: ['base', 'top', 'cradle', 'barrel'] }, BUILD = { howitzer, mortar, machinegun }, SHAPES = {};
@@ -145,14 +158,15 @@ const PIT = { howitzer: { r: 2.7, from: -1.72, to: 1.72, courses: 5 }, mortar: {
 
 /**
  * place: the map, for its `heavy`: [{ kind, at: [x, z] and yaw (the way it points) in the world, shells (how many rounds there are for it), tough (it can't be destroyed), stout (how much it stands, 1 unless given) }].
- * Returns { object, list, update, blast, reset }. Set `fx` to { flame, smoulder, boom(p) }.
+ * debris: what comes loose falls through it. moved(at): something here has gone, or has come to rest: at says where the ways round it have changed, if they have.
+ * Returns { object, list, update, blast, ram, chip, unsettle, reset }. Set `fx` to what `breaking` is in combat.js.
  */
-export function buildHeavy({ place, groundAt, world }) {
+export function buildHeavy({ place, groundAt, world, debris, moved = () => {} }) {
   const object = new THREE.Group(), list = (place.heavy ?? []).map(make); object.name = 'heavy'; for (const h of list) object.add(h.object); let fx = null, clock = 0;
   function make({ kind, at: [x, z], yaw = 0, shells = 12, tough = false, stout = 1 }, index) {
     const controls = wearControls(0.62, 0.62, 0.25), sacks = wearControls(0.62, 0.62, 0.25), w = (o) => weathered(controls, { scale: 0.8, ...o }), mats = {
       paint: w({ color: 0x575a38, roughness: 0.7, under: 0x7b5a40 }), trim: w({ color: 0xa88a4a, roughness: 0.65 }), metal: w({ color: 0x3f403c, roughness: 0.55, metalness: 0.5, under: 0x8d8a84 }), steel: w({ color: 0x76736c, roughness: 0.42, metalness: 0.9, under: 0xaaa69d, chips: 0.5 }),
-      rubber: w({ color: 0x24231f, roughness: 0.93, underMetal: 0, under: 0x35332f, chips: 0.4 }), wood: w({ color: 0x6b4d2e, roughness: 0.8, underMetal: 0, under: 0x9a7a52, chips: 0.6 }), bore: new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 }), cloth: weathered(sacks, { color: 0x857a62, roughness: 0.95, underMetal: 0, under: 0x6d5f44, chips: 0.3, fabric: 1, scale: 0.7 }),
+      rubber: w({ color: 0x24231f, roughness: 0.93, underMetal: 0, under: 0x35332f, chips: 0.4 }), wood: w({ color: 0x6b4d2e, roughness: 0.8, underMetal: 0, under: 0x9a7a52, chips: 0.6 }), bore: new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 }), cloth: weathered(sacks, { color: 0x857a62, roughness: 0.95, underMetal: 0, under: 0x6d5f44, chips: 0.3, fabric: 1, scale: 0.7, vertexColors: true }),
     };
     const all = new THREE.Group(), body = new THREE.Group(), parts = Object.fromEntries(SETS[kind].map((n, i) => [n, assemble(shapes(kind)[i], mats)])), y = groundAt(x, z), gun = HEAVY[kind], field = kind === 'howitzer', nest = kind === 'machinegun'; all.position.set(x, y, z); all.rotation.y = yaw; all.add(body);
     // base stands still; top turns; swing tips up and down on it, and carries the cradle and the barrel, which kicks back
@@ -168,12 +182,12 @@ export function buildHeavy({ place, groundAt, world }) {
     // The belt. shown: how far it has run
     const belt = nest ? new THREE.InstancedMesh(shellShape('cartridge'), shellPaint(), Math.floor(BELT.getLength() / LINK)) : null; let shown = -1; if (belt) { belt.castShadow = true; belt.frustumCulled = false; belt.name = 'belt'; swing.add(belt); }
     // What can be walked into and shot at. trail: the leg next to the gunner
-    const trail = [], c = Math.cos(yaw), s = Math.sin(yaw), out = (u, v) => [x + c * u + s * v, z - s * u + c * v], solids = pit.low.map(([u, v, a, g]) => { const [px, pz] = out(u, v); return block(px, pz, yaw + a, 0.29, 0.16, y + g - 0.3, y + g + pit.tall - 0.05, { soil: true }); });
+    const trail = [], c = Math.cos(yaw), s = Math.sin(yaw), out = (u, v) => [x + c * u + s * v, z - s * u + c * v], solids = pit.low.map(([u, v, a, g]) => { const [px, pz] = out(u, v); return block(px, pz, yaw + a, 0.29, 0.16, y + g - 0.3, y + g + pit.tall - 0.05, { soil: true }); }), wall = pit.low.map(([, , a, g], i) => { const s = solids[i]; return Object.assign(s, { sack: { solid: s, foot: y + g, full: s.top, lean: 0, bags: pit.bags.filter((b) => b.k >= 0 && Math.abs(b.a - a) * PIT[kind].r < 0.42) } }).sack; });
     if (field) { for (const d of [-1, 1]) { const [px, pz] = out(d * TRACK, 0); solids.push(block(px, pz, yaw, 0.11, 0.54, y - 0.2, y + 1.08, { metal: true, heavy: true })); for (const u of [0.22, 0.5, 0.78]) { const [a, b] = out(d * (0.27 + 0.85 * u), -0.12 - 2.8 * u); solids.push(block(a, b, yaw - d * 0.29, 0.08, 0.42, y - 0.2, y + 0.68 - 0.42 * u, { metal: true, heavy: true })); if (d > 0) trail.push(solids.at(-1)); } } const [px, pz] = out(0, 0.32); solids.push(block(px, pz, yaw, 0.76, 0.1, y + 0.3, y + 1.44, { metal: true, heavy: true })); const [ax, az] = out(0, -0.35); solids.push(block(ax, az, yaw, 0.26, 0.6, y + 0.3, y + 1.15, { metal: true, heavy: true })); } else if (nest) solids.push(post(x, z, 0.16, y - 0.2, y + PIN - 0.18, { metal: true, heavy: true })); else { const [px, pz] = out(0, 0.12); solids.push(post(px, pz, 0.28, y - 0.2, y + 0.9, { metal: true, heavy: true })); }
     if (!nest) { const [px, pz] = out(sx, sz); solids.push(block(px, pz, yaw, field ? 0.6 : 0.27, field ? 0.42 : 0.2, y + lie - 0.2, y + lie + 0.3, { wood: true })); }
-    for (const o of solids) world.add(o);
+    const arm = field ? null : solids.find((o) => o.metal); for (const o of solids) { world.add(o); if (o.sack) o.sack.h = index; }
     for (const o of [parts.base, bags, kept]) o.traverse((k) => { if (k.castShadow) k.layers.enable(1); });
-    const pt = { kind, index, gun, tough, stout, object: all, p: all.position, yaw, most: shells, hub: HUB[kind], bore: nest ? BORE : 0, bearing: 0, lift: LIES[kind], shells, hurt: 0, broken: false, kick: 9, drop: null, owner: null, solids, smoke: 0,
+    const pt = { kind, index, gun, tough, stout, object: all, p: all.position, yaw, most: shells, hub: HUB[kind], bore: nest ? BORE : 0, bearing: 0, lift: LIES[kind], shells, hurt: 0, broken: false, kick: 9, drop: null, owner: null, solids, smoke: 0, arm, stands: arm?.top, wall, heap: heap(pit, bags, all, yaw),
       /** Points it: bearing from the way it was set up, + to the left, and how far up, radians. */
       lay(bearing, lift) {
         pt.bearing = nest ? Math.atan2(Math.sin(bearing), Math.cos(bearing)) : clamp(bearing, -gun.wide, gun.wide); pt.lift = lift; turning.rotation.y = pt.bearing; swing.rotation.x = -lift;
@@ -197,6 +211,44 @@ export function buildHeavy({ place, groundAt, world }) {
     };
     pt.lay(0, pt.lift); if (nest) pt.feed(0); return pt;
   }
+  // ── Sandbags that come apart ────────────────────────────────────────────
+  // They wear down and burst as stones do. They stay one shape, or every bag would cost as much to draw as a whole pit: one that moves has its points in that shape moved
+  const HALF = V(0.29, 0.085, 0.16), TOUGH = 110, FALLS = 4, R = (a, b) => a + (b - a) * Math.random(), rnd = (a) => (Math.random() * 2 - 1) * a, u = V(), turn = new THREE.Quaternion();
+  // TOUGH: how much harm from shots one takes. FALLS: from what speed one may burst as it lands, m/s
+  function heap(pit, mesh, all, yaw) { const { position, normal, aBake } = pit.shape.attributes; for (const b of pit.bags) for (const o of [b, ...b.halves]) Object.assign(o, FRESH, { p: V(), q: new THREE.Quaternion() }); return { bags: pit.bags, loose: [], mesh, at: all.position, back: new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -yaw), out: new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw), home: [position, normal, aBake].map((a) => a.array.slice()), flying: 0, touched: false }; }
+  const where = (h, b) => V().copy(b.at).applyQuaternion(h.heap.out).add(h.heap.at);
+  /** Draws one, or half of one, where it has got to, or not at all. */
+  function lay(h, b) {
+    const { mesh, home, back, at } = h.heap, { position, normal, aBake } = mesh.geometry.attributes, own = b.halves ? null : b.turned.clone().invert(), to = V().copy(b.p).sub(at).applyQuaternion(back); turn.copy(back).multiply(b.q).multiply(b.turned.clone().invert());
+    for (let i = b.start; i < b.start + b.n; i++) {
+      if (b.gone) { position.setXYZ(i, to.x, to.y, to.z); continue; }
+      u.fromArray(home[0], i * 3).sub(b.at); if (own) { // half of one: an empty sack, fallen in towards its open end, which is frayed
+        u.applyQuaternion(own); const t = clamp((u.x * b.side + 0.15) / 0.28), k = 1 - t, z = u.z * 45 + b.start; u.x -= b.side * k * k * (0.02 + 0.05 * Math.sin(z)); u.y = u.y * b.flat * (0.3 + 0.7 * t) + k * 0.014 * Math.sin(z * 1.7) + t * 0.008 * Math.sin(u.x * 60 + z * 0.6); u.z *= 1 + 0.22 * k; u.applyQuaternion(b.turned);
+      } else u.y *= b.flat; u.applyQuaternion(turn).add(to); position.setXYZ(i, u.x, u.y, u.z); u.fromArray(home[1], i * 3).applyQuaternion(turn); normal.setXYZ(i, u.x, u.y, u.z); aBake.setY(i, 0.85);
+    }
+    for (const a of [position, normal, aBake]) { a.addUpdateRange(b.start * a.itemSize, b.n * a.itemSize); a.needsUpdate = true; }
+  }
+  /** Lets one, or half of one, go. */
+  function loosen(h, o, v, w = null) {
+    const whole = !!o.halves, hard = v.length(), size = V(whole ? HALF.x : 0.145, HALF.y * o.flat, HALF.z), skip = whole ? new Set(h.wall.filter((c) => c.bags.includes(o)).map((c) => c.solid)) : null; if (!h.heap.loose.includes(o)) h.heap.loose.push(o);
+    o.body = debris.add({ p: o.p, q: o.q, half: size, bounce: 0.02, skip, v, w: w ?? V(rnd(hard), rnd(hard * 0.6), rnd(hard)), move: (p, q) => { o.p.copy(p); o.q.copy(q); lay(h, o); }, land: (speed, p, soft, b) => { fx?.knock(p, clamp(speed / 9), true, whole ? 0.8 : 0.4); if (whole && speed > FALLS && Math.random() < 0.6) { debris.remove(b); o.body = null; h.heap.flying--; tear(h, o, b.v.clone().multiplyScalar(0.4), 0.35); } else if (speed > 3) fx?.dust(p, 0.3, 'sand'); }, rest: () => { o.body = null; if (!--h.heap.flying) moved(); } });
+    if (o.body) { h.heap.flying++; if (hard < 2) o.body.hurt = true; /* it only slides off, and does nobody harm */ } else o.gone = true; /* too much is flying about already */ lay(h, o);
+  }
+  /** Bursts one. Its sand goes everywhere, and that is most of what is left: now and then an empty half of it, or a scrap. force: 0 to 1. */
+  function tear(h, b, v, force) {
+    const i = h.heap.loose.indexOf(b), few = debris.crowded, along = V(1, 0, 0).applyQuaternion(b.q), left = b.halves.filter(() => Math.random() > 0.8 + 0.12 * force); if (i >= 0) h.heap.loose.splice(i, 1); b.gone = true; // the whole of it is no more
+    fx?.dust(b.p, 0.5 + 0.5 * force, 'sand'); fx?.spill(b.p, v, { crumbs: Math.round((few ? 8 : 20) + 8 * force), size: R(0.38, 0.62) + 0.2 * force, rag: 0.22 }); for (const o of b.halves) { o.down = true; o.flat = R(0.25, 0.4); o.q.copy(b.q); o.p.copy(b.p).addScaledVector(along, o.side * 0.15); if (left.includes(o)) loosen(h, o, V().copy(v).multiplyScalar(R(0.7, 1.1)).addScaledVector(along, o.side * (0.8 + 2 * force)).add(V(rnd(0.5), R(0, 1), rnd(0.5))), V(rnd(3), rnd(3), rnd(3)).multiplyScalar(0.6 + 1.6 * force)); else { o.gone = true; lay(h, o); } }
+  }
+  /** Takes bags out of a heap, and those that lay on them come down after them. hit(b, p): how one at p is thrown, as { v, force }, force being how hard it is burst (0: not at all), or nothing if it stays. */
+  function burst(h, hit) {
+    const loose = []; for (const b of h.heap.bags) { if (b.down) continue; const p = where(h, b), how = hit(b, p.clone()); if (how) { b.down = true; b.p.copy(p); b.q.copy(h.heap.out).multiply(b.turned); loose.push([b, how]); } } if (!loose.length) return false;
+    for (let more = true; more;) { more = false; for (const b of h.heap.bags) if (!b.down && b.on.some((o) => o.down)) { more = b.down = true; b.p.copy(where(h, b)); b.q.copy(h.heap.out).multiply(b.turned); loose.push([b, { v: V(rnd(0.7), R(0, 0.5), rnd(0.7)), force: 0 }]); } }
+    h.heap.touched = true; h.heap.mesh.frustumCulled = false; let at = null;
+    for (const c of h.wall) { const { solid } = c; if (!solid.there) continue; const high = c.bags.reduce((n, b) => (b.down ? n : Math.max(n, b.k + 1)), 0), top = Math.min(c.full, c.foot + high * TALL - 0.03); if (high && top >= solid.top) continue; fx?.gone(solid); if (high) solid.top = top; else world.remove(solid); at = V(solid.x, c.foot, solid.z); moved(at); }
+    for (const [b, { v, force }] of loose) if (force) tear(h, b, v, force); else loosen(h, b, v); if (loose.some(([, o]) => o.force)) fx?.crumble(loose[0][0].p, clamp(0.25 + loose.length / 40)); if (!at) moved(); return true;
+  }
+  /** Knocked over by something that drove into it. */
+  function flatten(h, dir) { const smoke = h.smoke; wreck(h); h.smoke = smoke; h.controls.uChar.value = h.sacks.uChar.value = 0; h.lay(0, 0.35); h.body.rotation.set(0, 0, dir.clone().applyQuaternion(h.heap.back).x > 0 ? -1.42 : 1.42); h.body.position.y = 0.2; /* onto its side: tipped along its barrel it would only point somewhere else */ h.arm.top = h.p.y + 0.3; }
   function wreck(h) {
     h.broken = true; h.shells = 0; h.controls.uChar.value = 1; h.sacks.uChar.value = 0.3; h.lay(h.bearing + 0.12, h.kind === 'howitzer' ? -0.13 : 0.5); h.body.rotation.set(0.05, 0, h.index % 2 ? 0.13 : -0.13); h.body.position.y = -0.06; h.ready.count = 0; h.smoke = 14;
   }
@@ -204,9 +256,33 @@ export function buildHeavy({ place, groundAt, world }) {
     object, list, get fx() { return fx; }, set fx(f) { fx = f; },
     /** An explosion, who set it off, and how much more it does to steel than to anything else. Says which of them it has put out of action. */
     blast(p, power = 1, by = null, steel = 1) {
-      const gone = []; for (const h of list) {
+      const gone = [], k = Math.cbrt(power), near = 1.5 * k, far = 2.9 * k; for (const h of list) {
+        // The bags round it: right beside it they all go, and farther off only the top ones
+        if (h.p.distanceTo(p) < far + 3.5) { const most = PIT[h.kind].courses - 1; burst(h, (b, at) => { const d = at.distanceTo(p); if (d > lerp(near, far, Math.max(0, b.k) / most)) return null; const hard = (1 - d / (far + 0.8)) * Math.sqrt(k); return { v: at.sub(p).setY(at.y * 0.4).normalize().multiplyScalar(hard * R(4, 8)).add(V(rnd(0.8), hard * R(2.5, 5), rnd(0.8))), force: Math.random() < 0.55 + hard ? clamp(hard * 1.1, 0.15, 1) : 0 }; }); }
         if (h.broken || h.tough) continue; const d = Math.max(0, h.p.clone().setY(h.p.y + 0.7).distanceTo(p) - 0.9), reach = 1.6 + 1.9 * Math.cbrt(power); if (d > reach) continue; h.hurt += power * steel * (1 - d / reach) * 1.25; if (h.hurt < h.stout) { if (h.stout > 1 && h.hurt > h.stout * 0.3) h.smoke = Math.max(h.smoke, 7); continue; } h.cook = h.shells ? 0.35 : 0; h.by = by; wreck(h); gone.push(h);
       } return gone;
+    },
+    /**
+     * Something has driven into one of these solids, at p, going dir at so many m/s. Bags fly if it comes at any speed, and give way in a moment if it only leans on them. What stands on legs goes over; the howitzer doesn't.
+     * Says what share of its speed that leaves it, or nothing if the solid is none of these.
+     */
+    ram(s, p, dir, speed) {
+      if (s.sack) {
+        const c = s.sack; if (speed < 1.2 && (c.lean += 0.05) < 1) return 0; const quick = Math.max(speed, 1.2);
+        burst(list[c.h], (b, at) => (c.bags.includes(b) ? { v: dir.clone().multiplyScalar(quick * R(0.5, 1.05)).add(V(rnd(0.12 * quick), quick * R(0.1, 0.38), rnd(0.12 * quick))), force: Math.random() < 0.08 * speed ? clamp(speed / 14, 0.1, 0.6) : 0 } : null)); fx?.dust(p, clamp(quick / 7) * 0.7, 'sand'); fx?.knock(p, clamp(0.3 + quick / 8), true, 0.9); return 0.96;
+      }
+      const h = list.find((o) => o.arm === s); if (!h) return null; if (speed < 2) return 0; fx?.clang(p, clamp(speed / 6)); flatten(h, dir); return 0.7;
+    },
+    /** A shot into one of these solids: it wears down the bag it went into, which leaks and sinks, and bursts in the end. */
+    chip(s, p, dir, damage) {
+      const h = list[s.sack.h]; let b = null, best = 9; for (const o of s.sack.bags) if (!o.down) { const d = u.copy(where(h, o)).sub(p); d.y *= 2; if (d.length() < best) { best = d.length(); b = o; } } if (!b) return; b.worn += damage; fx?.spill(p, dir.clone().multiplyScalar(-1.1), { crumbs: 2 + Math.round(damage / 12), size: Math.random() < damage / 60 ? R(0.16, 0.28) : 0 });
+      if (b.worn >= TOUGH) return void burst(h, (o, at) => (o === b ? { v: dir.clone().multiplyScalar(0.7).add(V(rnd(0.4), 0.4, rnd(0.4))), force: 0.3 } : null));
+      if (h.heap.bags.some((o) => !o.down && o.on.includes(b))) return; h.heap.touched = true; b.flat = 1 - 0.35 * (b.worn / TOUGH); b.p.copy(where(h, b)); b.p.y -= HALF.y * (1 - b.flat); b.q.copy(h.heap.out).multiply(b.turned); lay(h, b);
+    },
+    /** The ground there is no longer what it was. */
+    unsettle(p, r) {
+      for (const h of list) { if (h.p.distanceTo(p) > r + 9) continue; if (h.heap.touched) for (const b of [...h.heap.loose]) if (!b.gone && !b.body && b.p.distanceTo(p) < r + 0.3 && b.p.y > groundAt(b.p.x, b.p.z) + 0.16) loosen(h, b, V());
+        const out = h.wall.filter((c) => c.solid.there && Math.hypot(c.solid.x - p.x, c.solid.z - p.z) < r + 0.3 && groundAt(c.solid.x, c.solid.z) < c.foot - 0.12); if (out.length) burst(h, (b) => (b.k === 0 && out.some((c) => c.bags.includes(b)) ? { v: V(rnd(0.3), 0, rnd(0.3)), force: 0 } : null)); }
     },
     update(dt) {
       clock += dt; for (const h of list) {
@@ -216,6 +292,9 @@ export function buildHeavy({ place, groundAt, world }) {
         if (h.smoke > 0) { h.smoke -= dt; if (Math.floor(clock * 3) !== Math.floor((clock - dt) * 3)) fx?.smoulder?.(h.p.clone().add(V((Math.random() - 0.5) * 0.8, 0.8, (Math.random() - 0.5) * 0.8))); }
       }
     },
-    reset() { for (const h of list) { h.open(false); Object.assign(h, { broken: false, hurt: 0, shells: h.most, kick: 9, smoke: 0, cook: 0, owner: null }); h.controls.uChar.value = h.sacks.uChar.value = 0; h.body.rotation.set(0, 0, 0); h.body.position.y = 0; h.lay(0, LIES[h.kind]); } },
+    /** Puts them back as they were. Says whether any bags had to be laid again. */
+    reset() { let any = false; for (const h of list) {
+      const { heap } = h; if (h.arm) h.arm.top = h.stands; if (heap.touched) { any = true; heap.touched = false; heap.flying = 0; heap.mesh.frustumCulled = true; const { position, normal, aBake } = heap.mesh.geometry.attributes; [position, normal, aBake].forEach((a, i) => { a.array.set(heap.home[i]); a.clearUpdateRanges(); a.needsUpdate = true; }); heap.loose.length = 0; for (const b of heap.bags) for (const o of [b, ...b.halves]) Object.assign(o, FRESH); for (const c of h.wall) { c.solid.top = c.full; if (!c.solid.there) world.add(c.solid); } } for (const c of h.wall) c.lean = 0;
+      h.open(false); Object.assign(h, { broken: false, hurt: 0, shells: h.most, kick: 9, smoke: 0, cook: 0, owner: null }); h.controls.uChar.value = h.sacks.uChar.value = 0; h.body.rotation.set(0, 0, 0); h.body.position.y = 0; h.lay(0, LIES[h.kind]); } return any; },
   };
 }

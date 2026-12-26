@@ -498,7 +498,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
       return { x: p.x * (1 - near), z: p.z * (1 - m), yaw: turnout * (1 - 0.8 * m) * (1 - 0.6 * gait.ducked) };
     };
     gait.step(dt, { L: home('L', 0.12 + 0.05 * f), R: home('R', -0.12 - 0.42 * f) }, first);
-    if (view) twist = off();
+    if (view) twist = gait.seat ? clamp(off(), -0.7, 0.7) : off(); // from a seat he turns only his head
     const turned = twist * (view ? 1 : lerp(0.6, 1, a));
     const { stride, late, bounce, bob, jolt, settle, roll, sway } = gait.body(), m = gait.move, dip = gait.crouch, am = Math.max(m, gait.hop);
     const lean = (n) => new THREE.Quaternion().setFromAxisAngle(V(gait.dir.y, 0, -gait.dir.x), gait.lean * n);
