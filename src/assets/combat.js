@@ -176,7 +176,7 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
   /** A round arriving. */
   function strike({ what, point, normal, solid, who, part }, dir, damage, thin, man) {
     const stone = solid?.stone, drum = solid?.barrel, kind = what === 'rock' ? (stone ? 'stone' : drum || solid.metal ? 'metal' : solid.wood ? 'wood' : solid.soil ? 'ground' : 'rock') : what;
-    if ((stone && !stone.solid) || (drum && drum.solid !== solid)) return; // already gone from under it
+    if (solid && !solid.there) return; // already gone from under it
     const car = solid?.car;
     if (man) struck(point, dir, man, who ?? null);
     if (who?.side !== 'player') hear(HIT[kind] ?? 'hit-dirt', point, { vol: thin < 1 ? 0.75 : 1 }); // his own shield is heard instead

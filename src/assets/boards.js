@@ -4,6 +4,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, noise3, rng } from '../kit/noise.js';
 import { patch } from '../kit/materials.js';
 import { GLSL_SURF, SURF } from '../kit/textures.js';
+import { boxAt } from '../kit/contact.js';
 import { block, plank, rockSolid } from '../kit/world.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -67,6 +68,7 @@ export function buildBoards({ place, base, stones = [], groundAt, world, debris,
   function settle(b) {
     if (b.solid) world.remove(b.solid); b.solid = null; if (b.open && !b.fallen) return void (b.solid = world.add(plank(b.p, m4.makeRotationFromQuaternion(b.q).elements, b.half, { wood: true, board: b })));
     const up = a.set(0, 1, 0).applyQuaternion(back.copy(b.q).invert()), square = Math.max(Math.abs(up.x), Math.abs(up.y), Math.abs(up.z)) > 0.97; b.solid = world.add(square || !b.fallen ? solidOf(b.p, b.q, b.half, { wood: true, board: b }) : Object.assign(rockSolid(shapes[b.i], m4.compose(b.p, b.q, ONE), 14), { wood: true, board: b }));
+    if (!b.fallen) b.solid.tilt = boxAt(b.p, b.q, b.half); // a slanting one stops no more than it looks
     if (b.fallen) { b.solid.form = { p: b.p, q: b.q, half: b.half.clone().multiplyScalar(0.96) }; b.solid.wake = () => (b.moving || debris.full ? null : loosen(b, V(), V())); if (b.half.y < 0.06) b.solid.soft = true; } // a plank on the ground trips nobody
   }
   for (const b of list) { draw(b); settle(b); }

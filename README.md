@@ -230,6 +230,7 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
 - `src/assets/effects.js`: what it looks like. `muzzle`, `shot` (tracer and vapor), `wake` (grenade smoke), `strike` (one kind for each of stone,
   rock, wood, earth, water, armor and the man inside it: a pink mist, larger from further off so a hit can be told from a miss), `burst` (explosions),
   `spout` (a round into water) and `geyser` (an explosion in it). Puffs, lines and marks are each drawn in one go, however many there are.
+- A round is stopped by a fallen or leaning stone, plank or drum exactly where it lies (`strike` in `src/kit/world.js`), so one can shoot under what has come to rest on something. `check-maps.js` knocks walls about on every map and says so if a round is stopped by nothing one can see.
 - Bullet holes stick to the stone they hit and go with it. The newest 220 marks are kept.
 - `src/assets/ragdoll.js`: how a body falls: as dead weight, with no bounce. `DRAG` is how well it grips what it lies on (lower slides further down a
   hill), `LIMP` how soon the limbs stop swinging. `RECOIL` in `characters.js` sets the kick of each weapon.

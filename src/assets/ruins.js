@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, rng, noise3, smooth } from '../kit/noise.js';
+import { boxAt } from '../kit/contact.js';
 import { block, post, rockSolid } from '../kit/world.js';
 import { pieceGeometry, plain } from './rubble.js';
 import { FLAG, createCloth } from './flag.js';
@@ -189,6 +190,7 @@ export function buildRuins({ place, groundAt, waterAt = () => -Infinity, world, 
     if (s.solid) world.remove(s.solid); s.solid = null; if (s.part === 'litter' && s.scale[0] < 0.17) return; const up = at.set(0, 1, 0).applyQuaternion(q.copy(s.q).invert()), square = (s.kind < 5 || (s.bit && s.kind > 9 && s.kind < 17)) && Math.max(Math.abs(up.x), Math.abs(up.y), Math.abs(up.z)) > 0.995;
     s.solid = world.add(s.part === 'drum' && s.p.equals(s.p0) ? post(s.p.x, s.p.z, s.half.x, s.p.y - s.half.y, s.p.y + s.half.y, { stone: s }) : !s.fallen || square ? solidOf(s.p, s.q, s.half, { stone: s }) : Object.assign(rockSolid(kinds[s.kind], m4.compose(s.p, s.q, s.size), 14), { stone: s }));
     if (s.bit || s.fallen || s.part === 'loose' || s.part === 'litter') { s.solid.form = { p: s.p, q: s.q, half: s.half.clone().multiplyScalar(INSET) }; s.solid.wake = () => rouse(s); }
+    else if (!square && s.solid.kind === 'block') s.solid.tilt = boxAt(s.p, s.q, s.half); // of an arch, say: to a bullet it is no larger than it looks
     if (s.bit && s.half.y <= LUMP) s.solid.soft = true; // nothing jams on one, or trips over it
   }
   const at = V(), q = new THREE.Quaternion();

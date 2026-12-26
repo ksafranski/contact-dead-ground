@@ -162,15 +162,37 @@ export function createWorld({ ground, edge = 150 }) {
   }
 
   // ── Rays ────────────────────────────────────────────────────────────────
+  /** A rock's top, between t0 and t1 along a ray: walks in small steps until below it. Says false if it is below it from the start, and true if it has been dealt with, whether it was met or not. */
+  function surface(s, o, d, t0, t1, res) {
+    const below = (t) => o.y + d.y * t < rockTop(s, o.x + d.x * t, o.z + d.z * t), step = s.g * 0.8; if (below(t0)) return false;
+    for (let t = t0 + step, was = t0; was < t1; was = t, t += step) if (below(Math.min(t, t1))) {
+      let lo = was, hi = Math.min(t, t1); for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (below(m)) hi = m; else lo = m; } if (lo >= res.t) return true;
+      const x = o.x + d.x * lo, z = o.z + d.z * lo, e = s.g * 0.6, h = (a, b) => Math.max(rockTop(s, x + a, z + b), s.low), nx = h(-e, 0) - h(e, 0), nz = h(0, -e) - h(0, e), n = Math.hypot(nx, 2 * e, nz);
+      res.t = lo; res.s = s; res.nx = nx / n; res.ny = (2 * e) / n; res.nz = nz / n; return true;
+    }
+    return true;
+  }
+  /** Where a ray goes into a turned box and out of it again, in `cut`: from, to, and by which face, or -1 if it starts inside. */
+  const cut = { from: 0, to: 0, axis: -1, sign: 1 };
+  function pierce(b, o, d, far) {
+    const { a, h } = b, dx = o.x - b.x, dy = o.y - b.y, dz = o.z - b.z; cut.from = 0; cut.to = far; cut.axis = -1;
+    for (let i = 0; i < 3; i++) {
+      const k = i * 3, p = dx * a[k] + dy * a[k + 1] + dz * a[k + 2], v = d.x * a[k] + d.y * a[k + 1] + d.z * a[k + 2]; if (Math.abs(v) < 1e-9) { if (Math.abs(p) > h[i]) return false; continue; }
+      const n = (-Math.sign(v) * h[i] - p) / v, m = (Math.sign(v) * h[i] - p) / v; if (n > cut.from) { cut.from = n; cut.axis = k; cut.sign = v > 0 ? -1 : 1; } if (m < cut.to) cut.to = m; if (cut.from > cut.to) return false;
+    }
+    return true;
+  }
+  /**
+   * What lies as it fell, or leans, is met in its true box (`form`, or `tilt` for one that still stands). A rock's heights only say where its top is:
+   * without the box, one that has come to rest high up would stop everything below it as well, down to the ground.
+   */
   function strike(s, o, d, far, res) {
-    const dx = o.x - s.x, dz = o.z - s.z;
-    if (s.kind === 'plank') {
-      const { a, h } = s, dy = o.y - s.y; let t0 = 0, t1 = far, axis = -1, sign = 1;
-      for (let i = 0; i < 3; i++) {
-        const k = i * 3, p = dx * a[k] + dy * a[k + 1] + dz * a[k + 2], v = d.x * a[k] + d.y * a[k + 1] + d.z * a[k + 2]; if (Math.abs(v) < 1e-9) { if (Math.abs(p) > h[i]) return; continue; }
-        const n = (-Math.sign(v) * h[i] - p) / v, m = (Math.sign(v) * h[i] - p) / v; if (n > t0) { t0 = n; axis = k; sign = v > 0 ? -1 : 1; } if (m < t1) t1 = m; if (t0 > t1) return;
-      }
-      if (axis < 0 || t0 >= res.t) return; res.t = t0; res.s = s; res.nx = a[axis] * sign; res.ny = a[axis + 1] * sign; res.nz = a[axis + 2] * sign; return; // one he has his head or his gun in is no hindrance
+    const dx = o.x - s.x, dz = o.z - s.z, turned = s.kind === 'plank' ? s : s.form && s.kind !== 'post' ? boxOf(s) : s.tilt;
+    if (turned) {
+      if (!pierce(turned, o, d, far) || cut.from >= res.t) return; const { from: t0, axis, sign } = cut, { a } = turned;
+      if (s.kind === 'rock' && surface(s, o, d, t0, Math.min(cut.to, res.t), res)) return; // over the box's edge, but not yet down on the stone
+      if (axis < 0) { if (s.kind !== 'block') return; res.t = 0; res.s = s; res.nx = -d.x; res.ny = -d.y; res.nz = -d.z; return; } // a plank or a stone he has his head or his gun in is no hindrance
+      res.t = t0; res.s = s; res.nx = a[axis] * sign; res.ny = a[axis + 1] * sign; res.nz = a[axis + 2] * sign; return;
     }
     if (s.kind === 'block') {
       const px = s.c * dx - s.s * dz, pz = s.s * dx + s.c * dz, vx = s.c * d.x - s.s * d.z, vz = s.s * d.x + s.c * d.z; let t0 = 0, t1 = far, axis = -1, sign = 1;
@@ -195,14 +217,7 @@ export function createWorld({ ground, edge = 150 }) {
       else if (y >= s.top && d.y < 0) { const t = (s.top - o.y) / d.y; if (t < t1) { res.t = t; res.s = s; res.nx = res.nz = 0; res.ny = 1; } }
       return;
     }
-    // Rock: walk in small steps until below its surface
-    if (Math.min(o.y + d.y * t0, o.y + d.y * t1) > s.top) return;
-    const below = (t) => o.y + d.y * t < rockTop(s, o.x + d.x * t, o.z + d.z * t), step = s.g * 0.8; if (below(t0)) return;
-    for (let t = t0 + step, was = t0; was < t1; was = t, t += step) if (below(Math.min(t, t1))) {
-      let lo = was, hi = Math.min(t, t1); for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (below(m)) hi = m; else lo = m; } if (lo >= res.t) return;
-      const x = o.x + d.x * lo, z = o.z + d.z * lo, e = s.g * 0.6, h = (a, b) => Math.max(rockTop(s, x + a, z + b), s.low), nx = h(-e, 0) - h(e, 0), nz = h(0, -e) - h(0, e), n = Math.hypot(nx, 2 * e, nz);
-      res.t = lo; res.s = s; res.nx = nx / n; res.ny = (2 * e) / n; res.nz = nz / n; return;
-    }
+    if (Math.min(o.y + d.y * t0, o.y + d.y * t1) <= s.top) surface(s, o, d, t0, t1, res);
   }
   /** The first solid along a ray (unit direction): { t, s, nx, ny, nz }, or null. Doesn't look at the bare ground. through: as if the planks and poles overhead weren't there. but: nor this vehicle, for one who rides in it. */
   function ray(o, d, far, through = false, but = null) {

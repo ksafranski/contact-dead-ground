@@ -2,7 +2,7 @@
 // that one can walk to it all, and that a run at it can be made and started. Says what is wrong and where; exits with 1 if anything is.
 // node scripts/check-maps.js [guns] [id …]
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { Matrix4, Object3D, PerspectiveCamera, Scene, Triangle, Vector3 } from 'three';
 
 // Labels and leaves are painted on canvases, which nobody looks at here
 const pen = new Proxy({}, { get: (_, k) => { k = String(k); if (/ImageData$/.test(k) && k !== 'putImageData') return (...a) => { const [w, h] = a.slice(-2); return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; }; return /^create/.test(k) ? () => ({ addColorStop() {} }) : k === 'measureText' ? () => ({ width: 1 }) : () => {}; }, set: () => true });
@@ -97,6 +97,21 @@ function sandbags({ field, say }) {
   }
   if (told.length) console.log(`  sandbags after a grenade: ${told.join('; ')}`);
 }
+/** Knocks holes in the walls and shoots at what is left: every round that a stone or a plank stops has to be stopped where one can see it, and none may go through one that has come down. */
+function ghosts({ field, say }) {
+  const { world, ruins } = field, camera = new PerspectiveCamera(), sun = new Vector3(0.4, 0.8, 0.3), M = new Matrix4(), T = new Triangle(), c = new Vector3(), dt = 1 / 60, find = (name) => { let o = null; field.object.traverse((m) => { if (m.name === name) o = m; }); return o; }, stones = find('stones'), boards = find('boards');
+  const off = (m, id, p) => { if (!m.getVisibleAt(id)) return 99; const { index: I, attributes: { position: P } } = m.geometry, { start, count } = m.getGeometryRangeAt(m.getGeometryIdAt(id)); m.getMatrixAt(id, M); let d = 99; for (let i = start; i < start + count; i += 3) { [T.a, T.b, T.c].forEach((q, k) => q.fromBufferAttribute(P, I.getX(i + k)).applyMatrix4(M)); T.closestPointToPoint(p, c); d = Math.min(d, c.distanceTo(p)); } return d; };
+  const tall = ruins.stones.filter((s) => s.part !== 'litter' && s.part !== 'loose'); if (!tall.length) return; field.reset(); let t = 0, met = 0, bad = 0, most = 0, aimed = 0, missed = 0; const rnd = (n) => (Math.random() - 0.5) * n;
+  for (let k = 0; k < 3; k++) {
+    const p = tall[Math.floor(((k + Math.random()) / 3) * tall.length)].p.clone(); field.blast(p, { power: 1.4 }); for (let i = 0; i < 260; i++) field.update(dt, (t += dt), sun, camera);
+    for (let i = 0; i < 700; i++) {
+      const a = rnd(6.283), to = new Vector3(rnd(6), rnd(2.4) + 0.2, rnd(6)).add(p), from = new Vector3(Math.cos(a) * 14, Math.random() * 2, Math.sin(a) * 14).add(to), d = to.sub(from).normalize(), h = world.ray(from, d, 40), s = h?.s.stone, b = h?.s.board; if (!s && !b) continue;
+      const at = from.addScaledVector(d, h.t); if (field.groundAt(at.x, at.z) > at.y) continue; const gap = off(s ? stones : boards, (s ?? b).id, at); met++; most = Math.max(most, gap); if (gap > 0.35) bad++;
+    }
+    for (const s of [...ruins.stones, ...ruins.bits]) if (s.fallen && s.solid && !s.solid.soft && s.p.distanceTo(p) < 8) { const a = rnd(6.283), from = new Vector3(Math.cos(a) * 9, rnd(6) + 2, Math.sin(a) * 9).add(s.p), d = s.p.clone().sub(from), l = d.length(); aimed++; if (!world.ray(from, d.normalize(), l + 0.02)) missed++; }
+  }
+  if (bad) say('walls', `${bad} of ${met} rounds are stopped by nothing one can see, up to ${most.toFixed(1)} m from it`); if (missed) say('walls', `${missed} of ${aimed} rounds go through a stone that has come down`); console.log(`  walls knocked about: ${met} rounds stopped, at most ${most.toFixed(2)} m off what is seen`); field.reset();
+}
 /** The jeep on made-up hills: up 45 degrees at 5 to 8 km/h, never up 58, and over on its side along one of 36. Chance has a hand in it above 46 degrees, so nothing is asked in between. */
 async function hills() {
   const { buildVehicles } = await import('../src/assets/vehicles.js'), { createWorld } = await import('../src/kit/world.js'), eye = new Vector3(), dt = 1 / 60, told = [];
@@ -182,7 +197,7 @@ for (const place of Object.values(PLACES)) {
     if (most > 30) say('raiders', `${most} bodies have to be made for it; 26 is the most any map has needed so far`);
     console.log(`  ${most} bodies at most`);
   }
-  if (field.heavy.list.length) sandbags({ field, say }); if (field.vehicles.his.length) jeeps({ field, place, say });
+  ghosts({ field, say }); if (field.heavy.list.length) sandbags({ field, say }); if (field.vehicles.his.length) jeeps({ field, place, say });
   field.dispose(); console.log(`  ${faults - before ? `${faults - before} faults` : 'all well'}, ${field.ruins.stones.length} stones, ${Math.round(performance.now() - t0)} ms`);
 }
 if (!only.length || wantedId('hardroad')) { console.log('hills'); await hills(); }
