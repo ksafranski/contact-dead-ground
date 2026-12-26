@@ -4,14 +4,14 @@ import * as THREE from 'three';
 
 const NAMES = [[0.06, 'Standing'], [2.2, 'Walk'], [4, 'Jog'], [Infinity, 'Run']], DEAD = 0.1;
 
-export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {}, onGrenade = () => {}, onWeapon = () => {} }) {
+export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {}, onGrenade = () => {}, onWeapon = () => {}, onCrouch = () => {} }) {
   let divert = null, gait = null, dragging = false, keep = false, stick = null, sticks = false; // stick: a controller's, as [right, up]
   const dir = new THREE.Vector2(); // world-space input, length 0..1
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
   const knob = el('i', { className: 'knob' }), walk = el('i', { className: 'ring' }), needle = el('i', { className: 'facing' });
   const pad = el('div', { className: 'pad', tabIndex: 0 }, walk, needle, knob);
   pad.setAttribute('role', 'application');
-  pad.setAttribute('aria-label', 'Movement pad. Drag to steer; further from the centre is faster. Arrow keys or W, A, S and D also move, Shift runs, Space jumps, F fires, E hits with the gun, G throws a grenade, Q changes weapon or picks one up, 1 to 3 pick one he carries. Click the scene to aim with the mouse.');
+  pad.setAttribute('aria-label', 'Movement pad. Drag to steer; further from the centre is faster. Arrow keys or W, A, S and D also move, Shift runs, Space jumps, C crouches, F fires, E hits with the gun, G throws a grenade, Q changes weapon or picks one up, 1 to 3 pick one he carries. Click the scene to aim with the mouse.');
   const speed = el('output'), name = el('span');
   const toggle = (group, v) => [...group.children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v));
   const facing = el('div', { className: 'seg', role: 'group', ariaLabel: 'Facing' });
@@ -23,13 +23,13 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
   const hold = el('button', { textContent: 'Keep moving', title: 'Carry on after you let go, so you can move the camera', onclick: () => { keep = !keep; hold.setAttribute('aria-pressed', keep); if (!keep) stop(); } });
   hold.setAttribute('aria-pressed', false);
   const back = el('button', { textContent: 'Return to start', onclick: () => { stop(); onReturn(); } });
-  const leap = el('button', { className: 'jump', textContent: 'Jump', title: 'Space bar', onclick: () => jump() });
+  const leap = el('button', { className: 'jump', textContent: 'Jump', title: 'Space bar', onclick: () => jump() }), low = el('button', { className: 'jump', textContent: 'Crouch', title: 'C key', onclick: () => onCrouch() });
   const shoot = el('button', { className: 'jump', textContent: 'Fire', title: 'F key, or click the mouse while aiming' });
   shoot.onpointerdown = (e) => { if (!e.button) { shoot.setPointerCapture(e.pointerId); onFire(true); } };
   shoot.onpointerup = shoot.onpointercancel = shoot.onlostpointercapture = () => onFire(false);
   const check = el('button', { className: 'jump', textContent: 'Hit with gun', title: 'E key', onclick: () => onCheck() }), lob = el('button', { className: 'jump', textContent: 'Grenade', title: 'G key', onclick: () => onGrenade() });
   const note = el('p', { className: 'note' });
-  box.append(el('div', { className: 'movehead' }, name, speed), pad, note, el('div', { className: 'seg pair' }, leap, shoot), el('div', { className: 'seg pair' }, check, lob), facing, hold, back);
+  box.append(el('div', { className: 'movehead' }, name, speed), pad, note, el('div', { className: 'seg pair' }, leap, shoot), el('div', { className: 'seg pair' }, check, lob), el('div', { className: 'seg pair' }, low), facing, hold, back);
 
   const yaw = () => { const f = camera.getWorldDirection(new THREE.Vector3()); return Math.atan2(f.x, f.z); };
   const apply = () => { if (divert) return; const n = dir.length(); const k = n < DEAD ? 0 : (n - DEAD) / (1 - DEAD) / n; gait?.go(dir.x * k * gait.max, dir.y * k * gait.max); };
@@ -62,7 +62,7 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
     if (e.key === 'Shift' && held.size) keys();
     if (e.key.toLowerCase() === 'f' && !e.repeat) onFire(true);
     if (e.key.toLowerCase() === 'e' && !e.repeat) onCheck(); if (e.key.toLowerCase() === 'g' && !e.repeat) onGrenade();
-    if (e.key.toLowerCase() === 'q' && !e.repeat) onWeapon(1); if (/^[1-3]$/.test(e.key) && !e.repeat) onWeapon(e.key - 1, true);
+    if (e.key.toLowerCase() === 'c' && !e.repeat) onCrouch(); if (e.key.toLowerCase() === 'q' && !e.repeat) onWeapon(1); if (/^[1-3]$/.test(e.key) && !e.repeat) onWeapon(e.key - 1, true);
   });
   window.addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'f') onFire(false); fast = e.shiftKey; if (held.delete(way(e)) || (e.key === 'Shift' && held.size)) keys(); });
   window.addEventListener('blur', release);
@@ -86,7 +86,7 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
       const a = yaw(), s = Math.sin(a), c = Math.cos(a);
       knob.style.transform = `translate(calc(-50% + ${(s * dir.y - c * dir.x) * 56}px), calc(-50% - ${(s * dir.x + c * dir.y) * 56}px))`;
       needle.style.transform = `rotate(${a - gait.heading}rad)`;
-      speed.textContent = `${gait.speed.toFixed(1)} m/s`; const j = gait.lastJump; note.textContent = j ? `Last jump ${j.distance.toFixed(1)} m long, ${j.height.toFixed(1)} m high` : sticks ? `Left stick moves, right stick aims, ${sticks.r2} fires, ${sticks.l2} throws a grenade, ${sticks[sticks.hit]} hits with the gun, ${sticks.l1} and ${sticks.r1} change weapon` : 'Arrows or WASD move, Shift runs, Space jumps, click fires, E hits with the gun, G throws a grenade, Q changes weapon';
+      speed.textContent = `${gait.speed.toFixed(1)} m/s`; const j = gait.lastJump; note.textContent = j ? `Last jump ${j.distance.toFixed(1)} m long, ${j.height.toFixed(1)} m high` : sticks ? `Left stick moves, right stick aims, ${sticks.r2} fires, ${sticks.l2} throws a grenade, ${sticks[sticks.hit]} hits with the gun, ${sticks[sticks.duck]} crouches, ${sticks.l1} and ${sticks.r1} change weapon` : 'Arrows or WASD move, Shift runs, Space jumps, C crouches, click fires, E hits with the gun, G throws a grenade, Q changes weapon';
       name.textContent = gait.airborne ? 'Jump' : NAMES.find(([v]) => gait.speed < v)[1];
     },
   };

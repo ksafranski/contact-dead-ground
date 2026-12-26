@@ -99,7 +99,7 @@ and `of` is any surface. `src/maps/steelwork.js` has some ready made: a `shelter
 - `src/assets/characters.js`: the rig all characters share. Their bodies are in `trooper.parts.js`, `mech.parts.js`, `raider.parts.js` and `officer.parts.js`.
 - `src/assets/squad.js`: the enemy soldiers in the field. `tactics.js`: how they fight.
 - `src/assets/sound.js`: what is heard, and how loud. The recordings are in `public/sounds/`.
-- `src/assets/locomotion.js`: walk, run and jump. Arrow keys move, Shift runs, Space jumps, the mouse aims, a click fires, E hits with the gun and G throws a grenade. Top speed, acceleration, turn rate and jump strength per character are the `gait` values in `characters.js`.
+- `src/assets/locomotion.js`: walk, run and jump. Arrow keys move, Shift runs, Space jumps, C crouches, the mouse aims, a click fires, E hits with the gun and G throws a grenade. Top speed, acceleration, turn rate and jump strength per character are the `gait` values in `characters.js`.
 - `src/play/`: what the game and the workshop share: cameras, the fight, the helmet and its display, controller, lighting and picture.
 - `src/game/` and `src/maps/`: the game, as above.
 - `src/workshop/`: the panels of the workshop and GLB export.
@@ -273,6 +273,8 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
 Characters step up anything under 0.42 m (`STEP` in `src/kit/world.js`) and climb anything they can reach: walk up to it and jump. The hint
 "Jump to climb" shows when there is a hold. Jumping toward an edge grabs it. They can't walk through stone, trees or each other, and wading is slower.
 
+**Crouching**: C, or Y on a controller, puts him down on one knee, and again brings him up. On the move he stays bent low, at 2 m/s (`PROWL` in `locomotion.js`). Running, jumping, climbing, a jeep or a big gun stands him up. A wall that comes to his chest hides him then; those who don't know of him yet notice him from up to a third less far (`notice` in `squad.js`), and his aim is steadier, from the hip and through the scope. On a controller, holding X (or whichever of X and Y doesn't crouch) runs, as clicking the left stick does.
+
 ## Heavy weapons
 
 The rocket launcher is carried like any other gun (`rocket` in `GUNS`): one shot, then a slow reload, and what comes out of the back burns whoever stands there.
@@ -372,7 +374,7 @@ The `stone-thud`, `stone-knock`, `stone-crumble`, `rubble` and `collapse` files 
 `src/play/gamepad.js` reads any controller the browser can see. Stick speeds are at the top, then which button is where (`KNOWN`) and what each make calls them (`MAKES`): Nintendo
 (8BitDo pads mostly show up as one), PlayStation, and Xbox for the rest. The screens and the helmet display use those names; `labels` is the list of what does what.
 
-- A always hits with the gun and B always jumps, wherever the make has put them; on a PlayStation pad that is Circle and Cross. Everything else goes by position.
+- A always hits with the gun and B always jumps, wherever the make has put them; on a PlayStation pad that is Circle and Cross. Y always crouches (Triangle on a PlayStation pad), and the last of the four runs while it is held. Everything else goes by position.
 - R2 fires, L2 throws a grenade, L1 and R1 go round the guns he carries or take what is on the ground. Left, right and up on the D-pad go straight to a gun. On the keyboard that is Q, and 1 to 3.
 - Clicking the right stick steadies the aim, clicking the left one runs. Running ends the steady aim, and the other way about.
 - Start pauses, carries on, and starts whatever is waiting to be started. Select changes between first and third person, and so does down on the D-pad. At `/stage` Start goes back to the start and Select shows the list.

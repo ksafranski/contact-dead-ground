@@ -37,7 +37,7 @@ const ground = {
 const free = (o) => o.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.dispose?.(); } }), gone = []; // gone: maps that have been left, until the next one is up
 
 // ── Playing him ───────────────────────────────────────────────────────────
-const pad = createMovePad(document.createElement('div'), camera, { onReturn() {}, onFire: (on) => fight.trigger(on && listens()), onCheck: () => listens() && fight.check(), onGrenade: () => listens() && fight.grenade(), onWeapon: (n, exact) => weapon(n, exact) });
+const pad = createMovePad(document.createElement('div'), camera, { onReturn() {}, onFire: (on) => fight.trigger(on && listens()), onCheck: () => listens() && fight.check(), onGrenade: () => listens() && fight.grenade(), onWeapon: (n, exact) => weapon(n, exact), onCrouch: () => listens() && fight.crouch() });
 const fight = createFight({
   renderer, scene, camera, groundAt, faces, sound, say() {}, onTake: (id) => hold(id), makeGun: (id) => byId[id].create(settingsFor(id)).object, onDown: () => finished(), hurrying: () => pad.hurrying(), feel: (strength, ms) => gamepad.buzz(strength, ms), over: () => !!state.run?.over && fight.player.alive,
   sight: () => (state.at === 'home' ? null : { from: camera.position, dir: chase.look, start: chase.lead, held: chase.held, first: !!state.inst?.view, scope: sights.scope }), field, squad: () => state.squad,
@@ -54,7 +54,7 @@ const gamepad = createGamepad({
   slow: () => (fight.onFoe ? 0.6 : 1) * (1 - 0.6 * sights.scope), menu: () => state.at !== 'play',
   on: {
     move: (right, up) => listens() && pad.push(right, up), look: (yaw, pitch) => playing() && chase.turn(yaw, pitch), take: () => playing() && chase.take(), steady: (on) => sights.steady(on), fire: (on) => fight.trigger(on && listens()), pedals: (gas, brake) => fight.drive.pedals(listens() ? gas : 0, listens() ? brake : 0),
-    jump: () => listens() && pad.jump(), check: () => listens() && fight.check(), grenade: () => listens() && fight.grenade(), weapon, view: () => { state.first = !state.first; }, select: () => { state.first = !state.first; }, start: () => (state.at === 'play' ? pause() : screens.start()),
+    jump: () => listens() && pad.jump(), crouch: () => listens() && fight.crouch(), check: () => listens() && fight.check(), grenade: () => listens() && fight.grenade(), weapon, view: () => { state.first = !state.first; }, select: () => { state.first = !state.first; }, start: () => (state.at === 'play' ? pause() : screens.start()),
     nav: (x, y) => screens.move(x, y), pick: () => screens.pick(), back: () => screens.back(), connected(names) { pad.sticks = names; screens.sticks(names); }, gone() { pad.sticks = false; screens.sticks(false); chase.release(); pause(); },
   },
 });
@@ -158,7 +158,7 @@ function advance(raw) {
   const shake = fight.combat.shake(camera.position); if (shake) { camera.rotateX(shake[0]); camera.rotateY(shake[1]); camera.rotateZ(shake[2]); camera.updateMatrixWorld(); }
   draw(dt); if ((tail -= raw) < 0) finished();
 }
-const look = (dt) => { const { inst } = state, { drive } = fight; if (drive.on) chase.trail(dt, drive.on.yaw, drive.turned, Math.abs(drive.on.v)); if (inst.view) chase.see(dt, inst.eyes(), inst.jarred, fight.tilt(chase.yaw)); else chase.update(dt, inst.object.position, 1.9, inst.gait); };
+const look = (dt) => { const { inst } = state, { drive } = fight; if (drive.on) chase.trail(dt, drive.on.yaw, drive.turned, Math.abs(drive.on.v)); if (inst.view) chase.see(dt, inst.eyes(), inst.jarred, fight.tilt(chase.yaw)); else chase.update(dt, inst.object.position, 1.9 - (0.42 - 0.12 * inst.gait.move) * inst.gait.ducked, inst.gait); };
 function draw(dt) {
   const { field: f, inst } = state; camera.updateMatrixWorld(); f.update(dt, time, stage.sunDir, camera); focus.copy(inst.object.position); focus.y += 0.9; stage.focus(focus, 1.9); stage.update(time, camera);
   hud.update(dt, { on: state.at === 'play', first: !!inst.view, yaw: chase.yaw, pitch: chase.pitch, through: sights.scope, sticks: pad.sticks }); camera.updateMatrixWorld(); if (state.at !== 'pause') surroundings(sound, f.course, dt); sound.update(dt, camera);

@@ -143,10 +143,10 @@ export async function createSquad({ groundAt, faces, collide, ledge, headroom, w
     const p = m.inst.object.position, [x, z] = route[0], d = Math.hypot(x - p.x, z - p.z); if (d < 1.6) { route.shift(); return !route.length; }
     const [nx, nz] = beatTo((m.leg?.at === route[0] ? m.leg : (m.leg = { at: route[0], way: null }))).next(p.x, p.z), g = m.inst.gait; g.duck = 0.15; g.watch = null; m.inst.aimAt(null); walk(m, dt, nx - p.x, nz - p.z, pace * m.legs); return false;
   }
-  /** Whether he has noticed anything: you, sooner the nearer you are and the more in front of him; your running feet; or one of his own lying dead. */
+  /** Whether he has noticed anything: you, sooner the nearer you are and the more in front of him, and from less far off if you keep low; your running feet; or one of his own lying dead. */
   function notice(m, dt, foe, d) {
     const p = m.inst.object.position, t = foe.inst.object.position, g = foe.inst.gait; m.look -= dt; if (m.look < 0) {
-      m.look = 0.22; eye.copy(m.inst.core()); eye.y += 0.35; const a = Math.abs(Math.atan2(Math.sin(Math.atan2(t.x - p.x, t.z - p.z) - g0(m)), Math.cos(Math.atan2(t.x - p.x, t.z - p.z) - g0(m)))), far = (m.ride ? RIDING : 1) * sharp.sight * (a < 0.95 ? 1 : a < 1.7 ? 0.5 : 0.1) * (g.speed < 1.8 ? 0.75 : 1);
+      m.look = 0.22; eye.copy(m.inst.core()); eye.y += 0.35; const a = Math.abs(Math.atan2(Math.sin(Math.atan2(t.x - p.x, t.z - p.z) - g0(m)), Math.cos(Math.atan2(t.x - p.x, t.z - p.z) - g0(m)))), far = (m.ride ? RIDING : 1) * sharp.sight * (a < 0.95 ? 1 : a < 1.7 ? 0.5 : 0.1) * (g.speed < 1.8 ? 0.75 : 1) * (1 - 0.35 * g.ducked);
       m.sight = d < far && !!combat()?.clear(eye, foe.inst.core()); m.sure = m.sight ? lerp(0.55, 3.2, clamp(1 - d / far)) : 0;
       if (g.speed > 3.4 && d < 5.5 * sharp.ear && !g.airborne) m.sure = Math.max(m.sure, 0.9); // that is somebody running
       if (m.angry <= 0) for (const o of men) if (!o.alive && o.cold > 1.2 && !o.found && o.inst.object.position.distanceTo(p) < 11 && combat()?.clear(eye, o.inst.core())) { o.found = true; m.angry = 12; }

@@ -160,12 +160,15 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
     const spare = rounds[left.id]; loose.drop(left, new THREE.Vector3(vel.x * 0.7 + 0.5 * s - 0.9 * c, 0.5, vel.y * 0.7 + 0.5 * c + 0.9 * s), new THREE.Vector3(1.1 * c + 1.6 * s, 0.9, 1.6 * c - 1.1 * s)).rounds = spare; cool = 0; idle = 0; feel(0.25, 70); onTake(at.id);
   }
 
+  /** Down low he holds a gun steadier: how much less it strays from the hip. */
+  const low = () => 1 - 0.35 * (player.inst?.gait.ducked ?? 0);
   /** How far his next shot may stray on top of what the gun itself does, radians. */
-  const astray = (gun, s) => (gun.hip ?? 0) * (s.first ? 1 - player.inst.view.steady : 0.35) + (volley && gun.climb ? gun.climb * (gun.burst - volley) : 0);
+  const astray = (gun, s) => (gun.hip ?? 0) * low() * (s.first ? 1 - player.inst.view.steady : 0.35) + (volley && gun.climb ? gun.climb * (gun.burst - volley) : 0);
   function update(dt, height) {
     const { inst } = player, s = inst && player.alive ? sight() : null;
     if (inst?.acting !== 'check') cool -= dt; idle += dt; news.age += dt; dry.gun += dt; dry.bombs += dt; blow.age += dt; mark -= dt; shot -= dt; red *= Math.exp(-dt * 2.5); wide *= Math.exp(-dt * 7);
     let on = null, lined = false; crew.update(dt); drive.update(dt); const busy = crew.on || seat.at;
+    if (inst) { const { gait } = inst; if (busy || !player.alive || gait.climb || hurrying()) gait.prowl = false; gait.duck = gait.prowl ? 1 : 0; } // he stands up to run, to climb and to get at anything
     if (inst && player.alive) {
       if (!busy) { handy(dt); stepIn(); } squad()?.crowd(inst.acting === 'check', dt); if (want && !inst.acting && !inst.changing) { pickUp(want); want = null; } { const h = want ? null : crew.near(), v = want || h ? null : drive.near(); offer = want || busy ? null : h ? { heavy: h } : v ? (v.over ? { over: v } : { car: v }) : lying(); } inst.bare?.('rocket', !(rounds.rocket > 0)); if (!inst.acting && !busy) gather(); if (inst.acting || inst.weapon !== from) volley = 0; const pull = held || shot > 0 || volley > 0; if (pull) idle = 0;
       if (s) on = look(s);
@@ -201,7 +204,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
     // On screen
     foe = !!s && !!on?.who; range = on?.what ? on.point.distanceTo(s.from) : null; const manned = crew.on?.gun.auto ? crew.on.gun : null, gun = manned ?? GUNS[inst?.weapon]; good = foe && range <= (crew.on ? crew.on.gun.sure ?? 0 : sureOf(inst.weapon, s.first ? inst.view.steady : 0.35)); cross.hidden = !s || s.scope > 0.5 || (!!seat.at && !crew.on); cross.classList.toggle('low', !!s?.first && !crew.on && (inst.view.low || inst.view.block > 0.6));
     if (s) { cross.classList.toggle('foe', good); cross.classList.toggle('hit', mark > 0); cross.classList.toggle('wait', manned ? !crew.steady : crew.on ? crew.cool > 0 : s.held && !lined); cross.dataset.gun = crew.on?.kind ?? inst.weapon; // each gun has a marker of its own, as wide as its shots really go: see hud.css
-      const stray = gun ? (gun.spread + (manned ? gun.climb * crew.heat : (gun.hip ?? 0) * (s.first ? 1 - inst.view.steady : 0.35))) * 1.5 : 0, px = innerHeight / 2 / Math.tan((camera.fov * Math.PI) / 360); cross.style.setProperty('--gap', `${(Math.max(5, Math.tan(stray) * px) + wide * (gun?.pellets > 1 ? 12 : 8)).toFixed(1)}px`); cross.style.setProperty('--up', (s.first ? inst.view.steady : 0).toFixed(2)); }
+      const stray = gun ? (gun.spread + (manned ? gun.climb * crew.heat : (gun.hip ?? 0) * low() * (s.first ? 1 - inst.view.steady : 0.35))) * 1.5 : 0, px = innerHeight / 2 / Math.tan((camera.fov * Math.PI) / 360); cross.style.setProperty('--gap', `${(Math.max(5, Math.tan(stray) * px) + wide * (gun?.pellets > 1 ? 12 : 8)).toFixed(1)}px`); cross.style.setProperty('--up', (s.first ? inst.view.steady : 0).toFixed(2)); }
     hurt.style.opacity = red.toFixed(3);
   }
   /** Everything he can carry. */
@@ -217,6 +220,8 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
     get onFoe() { return foe; }, get good() { return good; }, get range() { return range; },
     /** The gun on the ground he could pick up, as { id }, or null. take(): does so, dropping the one in hand. Says whether there was one. */
     get offer() { return offer; }, take() { if (crew.on) { crew.leave(); return true; } if (drive.on) { drive.leave(); return true; } if (seat.at) return true; if (!offer) return false; if (offer.heavy) { crew.man(offer.heavy); held = false; offer = null; return true; } if (offer.over) { field().vehicles.right(offer.over); offer = null; return true; } if (offer.car) { drive.take(offer.car); held = false; due = null; offer = null; return true; } want = offer; offer = null; return true; }, attach(inst) { player.inst = inst; reset(); },
+    /** Down on one knee, or up again. */
+    crouch() { const { inst } = player; if (!player.alive || !inst || crew.on || seat.at || inst.gait.climb || inst.gait.airborne) return; inst.gait.prowl = !inst.gait.prowl; sound?.play('gear', null, { vol: 0.7, pitch: inst.gait.prowl ? 0.9 : 1 }); },
     check() { if (crew.on || seat.at) return; if (player.alive && player.inst) due = { what: 'check', left: 0.45 }; },
     grenade() { if (!player.alive || !player.inst || crew.on || seat.at) return; if (!bombs) { dry.bombs = 0; return void sound?.play('empty'); } due = { what: 'throw', left: 0.6 }; },
     /** What he has left, for the display: rounds by gun, and grenades (bombs, of pockets). dry, news: see above. */

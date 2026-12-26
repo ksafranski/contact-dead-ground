@@ -353,6 +353,8 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
   let sat = 0; // how far he is down on a seat, 0 to 1. The seat is gait.seat: see locomotion.js; besides that it has hang (0 to 1: his head has dropped onto his chest, and he won't lift it again), sit (0 for one who stands), hip (how high his hips are above the floor, m), lean (how far forward he leans, radians) and back (how far behind the middle of it his hips are, m)
   let task = null, busy = 0; // what he has a hand on, such as a handwheel: { side, p, q, bar, palm }, p and q in the world, and `and`: the same for his other hand. busy: how far he has reached for it
   const UP = V(0, 1, 0), KNEEL = 0.475 * (DIM.thigh / 0.44); // KNEEL: how far the hips come down when he drops to one knee
+  /** How far down he is, 0 to 1: bent low on the move, he is not down as far as on one knee. */
+  const sunk = () => (N ? idle.low.x : gait.ducked * (1 - 0.36 * gait.prowling * gait.move));
   const perch = { hip: 0.5, back: 0 }; let tick = 0; // this frame's time step
   function leg(side, hipsP, hipsQ, ft, kneel = 0) {
     const s = side === L ? 'L' : 'R', e = sole, g = (dx, dz) => gait.under(ft.x + dx, ft.z + dz);
@@ -483,7 +485,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     if (mark) {
       const dx = mark.x - root.position.x, dz = mark.z - root.position.z;
       if (!mark.ahead) gait.watch = Math.atan2(dx, dz);
-      mark.tilt = mark.ahead ? 0 : clamp(Math.atan2(mark.y - root.position.y - size * (hipY[0] - KNEEL * (N ? idle.low.x : gait.ducked) + DIM.chestUp + DIM.shoulder[1]), Math.hypot(dx, dz)) + mark.lob, -0.6, 0.6);
+      mark.tilt = mark.ahead ? 0 : clamp(Math.atan2(mark.y - root.position.y - size * (hipY[0] - KNEEL * sunk() + DIM.chestUp + DIM.shoulder[1]), Math.hypot(dx, dz)) + mark.lob, -0.6, 0.6);
     }
     if (view) { gait.watch = view.yaw; gait.close = true; tilt = view.pitch; } else tilt += ((mark?.tilt ?? 0) - tilt) * k;
     // Chest, head and weapon come round first; the feet follow
@@ -521,10 +523,10 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
       chestQ.multiply(struck).multiply(quat(now[7], 0, 0)).premultiply(quat(0, turned + now[6], 0));
       hipsP = V(Math.cos(gait.legYaw) * sway + 0.044 * W + 0.26 * tx, hipY[0] - hipY[1] * f * (1 - 0.75 * m) + gait.low * 0.85 + 0.002 * puff + bob - dip - 0.2 * squat - gait.give - KNEEL * Math.max(low2, 0.68 * dive) - 0.03 * smooth(0.5, 1, low2) - 0.09 * tip * m - 0.006 * Math.abs(W) - 0.036 * a * (1 - duck) - 0.042 * tac * (1 - leap) * (1 - Math.min(1, 1.5 * gait.slope)) - 0.035 * windup - 0.055 * over, 0.004 - 0.07 * windup + 0.1 * over - 0.05 * fore - 0.45 * Math.max(0, dip) - Math.sin(gait.legYaw) * sway + 0.26 * tz);
     } else {
-      hipsQ = lean(0.6).multiply(quat(0.03 * f + 1.2 * dip + 0.26 * dive + 0.5 * hunch + 0.12 * duck, -0.3 * f * (1 - 0.85 * m) + gait.legYaw * 0.8 - 0.6 * gait.twist - 0.13 * stride, 0.055 * roll + 0.4 * gait.cross));
-      chestQ = lean(0.9).multiply(quat((0.07 + 0.05 * a) * f + 0.006 * breathe - 0.045 * jolt * (1 - 0.7 * a) + 2 * dip * (1 - 0.5 * a) + 0.16 * low + 0.62 * dive + hunch + duck * (0.34 - 0.16 * a), (-0.42 - 0.14 * a) * f * (1 - 0.12 * m * (1 - a)) + gait.legYaw * 0.2 + 0.09 * stride * (1 - 0.7 * f) + 0.16 * high - 0.1 * low, -0.03 * roll * (1 - a) + 0.2 * low - 0.05 * high));
+      hipsQ = lean(0.6).multiply(quat(0.03 * f + 1.2 * dip + 0.26 * dive + 0.5 * hunch + duck * (0.12 + 0.1 * gait.prowling * m), -0.3 * f * (1 - 0.85 * m) + gait.legYaw * 0.8 - 0.6 * gait.twist - 0.13 * stride, 0.055 * roll + 0.4 * gait.cross));
+      chestQ = lean(0.9).multiply(quat((0.07 + 0.05 * a) * f + 0.006 * breathe - 0.045 * jolt * (1 - 0.7 * a) + 2 * dip * (1 - 0.5 * a) + 0.16 * low + 0.62 * dive + hunch + duck * (0.34 - 0.16 * a + 0.2 * gait.prowling * m), (-0.42 - 0.14 * a) * f * (1 - 0.12 * m * (1 - a)) + gait.legYaw * 0.2 + 0.09 * stride * (1 - 0.7 * f) + 0.16 * high - 0.1 * low, -0.03 * roll * (1 - a) + 0.2 * low - 0.05 * high));
       chestQ.multiply(struck).multiply(quat(now[7], 0, 0)).premultiply(quat(0, turned + now[6], 0));
-      hipsP = V(Math.cos(gait.legYaw) * sway, hipY[0] - hipY[1] * f * (1 - 0.75 * m) + gait.low * 0.85 + 0.0015 * breathe + bob - dip - squat - gait.give - KNEEL * Math.max(duck, 0.68 * dive), -0.005 - 0.5 * squat - 0.45 * Math.max(0, dip) - Math.sin(gait.legYaw) * sway);
+      hipsP = V(Math.cos(gait.legYaw) * sway, hipY[0] - hipY[1] * f * (1 - 0.75 * m) + gait.low * 0.85 + 0.0015 * breathe + bob - dip - squat - gait.give - KNEEL * Math.max(sunk(), 0.68 * dive), -0.005 - 0.5 * squat - 0.45 * Math.max(0, dip) - Math.sin(gait.legYaw) * sway);
     }
     if (sat || gait.seat) { const s = gait.seat; if (s) Object.assign(perch, { hip: s.hip ?? 0.5, back: s.back ?? 0 }); hipsP.y = lerp(hipsP.y - (s?.dip ?? 0), perch.hip, sat); hipsP.z = lerp(hipsP.z, -perch.back, sat); }
     if (butt) hipsP.add(V(0, -0.12 * now[7], 0.55 * now[7]).applyQuaternion(quat(0, turned, 0))); // his weight goes into it

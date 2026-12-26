@@ -156,7 +156,7 @@ function returnToStart() {
   if (!state.inst?.gait) return;
   pad.stop(); state.inst.gait.reset(); equip(); setOut(); if (!chase.on) frame('front', true); fight.reset(); state.field?.reset(); state.squad?.reset(posts());
 }
-const pad = createMovePad($('move'), camera, { onReturn: returnToStart, onFire: (on) => fight.trigger(on), onCheck: () => fight.check(), onGrenade: () => fight.grenade(), onWeapon: (n, exact) => weapon(n, exact) });
+const pad = createMovePad($('move'), camera, { onReturn: returnToStart, onFire: (on) => fight.trigger(on), onCheck: () => fight.check(), onGrenade: () => fight.grenade(), onWeapon: (n, exact) => weapon(n, exact), onCrouch: () => fight.crouch() });
 const fight = createFight({ renderer, scene, camera, groundAt, faces, onTake: (id) => hold(id), makeGun: (id) => byId[id].create(settingsFor(id)).object, onDown: returnToStart, say: toast, sound, hurrying: () => pad.hurrying(), feel: (strength, ms) => gamepad.buzz(strength, ms),
   sight: () => (chase.on ? { from: camera.position, dir: chase.look, start: chase.lead, held: chase.held, first: !!state.inst?.view, scope: sights.scope } : null),
   field: () => outside() ?? null, squad: () => (state.squad?.object.visible ? state.squad : null) });
@@ -215,7 +215,7 @@ const gamepad = createGamepad({
     take: () => { if (playing()) { chase.take(); setMenu(false); } }, view: switchView,
     steady: (on) => sights.steady(on),
     fire: (on) => { if (!playing()) return; if (on && !chase.on) follows(true); fight.trigger(on); }, pedals: (gas, brake) => fight.drive.pedals(playing() ? gas : 0, playing() ? brake : 0),
-    jump: () => playing() && pad.jump(),
+    jump: () => playing() && pad.jump(), crouch: () => playing() && fight.crouch(),
     check: () => playing() && fight.check(), grenade: () => { if (!playing()) return; if (!chase.on) follows(true); fight.grenade(); },
     weapon,
     start: () => playing() && returnToStart(), select: () => showCard($('controls').hidden),

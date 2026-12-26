@@ -1,4 +1,4 @@
-// Game controllers. A always hits with the gun and B always jumps, wherever the make has put them; everything else goes by position. Each make's own names for its buttons are what the screen shows.
+// Game controllers. A always hits with the gun, B always jumps and Y always crouches, wherever the make has put them; everything else goes by position. Each make's own names for its buttons are what the screen shows.
 import { clamp } from '../kit/noise.js';
 
 const REST = 0.14, PULL = 0.35; // how far a stick or trigger moves before it counts
@@ -12,15 +12,15 @@ const KNOWN = { south: 0, east: 1, west: 2, north: 3, l1: 4, r1: 5, l2: 6, r2: 7
 const BARE = { ...KNOWN, up: -1, down: -1, left: -1, right: -1 }, SHORT = { ...BARE, west: 0, south: 1, east: 2 }, LONG = { ...BARE, A: 0, B: 1, X: 3, Y: 4, l1: 6, r1: 7, l2: 8, r2: 9, select: 10, start: 11, l3: 13, r3: 14 };
 /** What the makes call them, and which picks and which goes back in a menu. The first whose `is` fits; most others have Xbox letters. */
 const MAKES = [
-  { is: /057e|nintendo|pro controller|joy-?con|8bitdo|2dc8/i, east: 'A', south: 'B', north: 'X', west: 'Y', hit: 'east', jump: 'south', pick: 'east', back: 'south', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2', select: 'Select or −', start: 'Start or +' },
-  { is: /054c|playstation|dualshock|dualsense|^wireless controller/i, east: 'Circle', south: 'Cross', north: 'Triangle', west: 'Square', hit: 'east', jump: 'south', pick: 'south', back: 'east', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2', select: 'Share or Create', start: 'Options' },
-  { is: /./, east: 'B', south: 'A', north: 'Y', west: 'X', hit: 'south', jump: 'east', pick: 'south', back: 'east', l1: 'LB', r1: 'RB', l2: 'LT', r2: 'RT', select: 'View', start: 'Menu' },
+  { is: /057e|nintendo|pro controller|joy-?con|8bitdo|2dc8/i, east: 'A', south: 'B', north: 'X', west: 'Y', hit: 'east', jump: 'south', duck: 'west', run: 'north', pick: 'east', back: 'south', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2', select: 'Select or −', start: 'Start or +' },
+  { is: /054c|playstation|dualshock|dualsense|^wireless controller/i, east: 'Circle', south: 'Cross', north: 'Triangle', west: 'Square', hit: 'east', jump: 'south', duck: 'north', run: 'west', pick: 'south', back: 'east', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2', select: 'Share or Create', start: 'Options' },
+  { is: /./, east: 'B', south: 'A', north: 'Y', west: 'X', hit: 'south', jump: 'east', duck: 'north', run: 'west', pick: 'south', back: 'east', l1: 'LB', r1: 'RB', l2: 'LT', r2: 'RT', select: 'View', start: 'Menu' },
 ];
 const makeOf = (id) => MAKES.find((m) => m.is.test(id) || m === MAKES.at(-1));
 /** Where everything is on this one: { hit: 1, jump: 0, … }. */
 function layout(p, make) {
   const long = p.buttons.length > 14 && make.east.length === 1, at = p.mapping === 'standard' ? KNOWN : /057e/i.test(p.id) ? BARE : long ? { ...LONG, east: LONG[make.east], south: LONG[make.south], north: LONG[make.north], west: LONG[make.west] } : SHORT;
-  return { ...at, hit: at[make.hit], jump: at[make.jump], pick: at[make.pick], back: at[make.back], run: at.west, swap: at.north };
+  return { ...at, hit: at[make.hit], jump: at[make.jump], pick: at[make.pick], back: at[make.back], duck: at[make.duck], run: at[make.run] };
 }
 const HAT = ['up', 'up', 'right', 'down', 'down', 'down', 'left', 'left']; // eight directions, clockwise from up
 
@@ -28,7 +28,7 @@ const HAT = ['up', 'up', 'right', 'down', 'down', 'down', 'left', 'left']; // ei
 function stick(x, y, curve = 1) { const n = Math.hypot(x, y); if (n < REST) return [0, 0]; const k = clamp((n - REST) / (0.95 - REST)) ** curve / n; return [x * k, y * k]; }
 
 /**
- * on: { move(right, up, hurry), look(yaw, pitch), take(), steady(on), fire(on), pedals(right, left: how far the triggers are pulled, 0 to 1), check(), grenade(), jump(), weapon(+1/-1, or which of the guns he carries, true), start(), select(), view(), connected(names, id), gone() }
+ * on: { move(right, up, hurry), look(yaw, pitch), take(), steady(on), fire(on), pedals(right, left: how far the triggers are pulled, 0 to 1), check(), grenade(), jump(), crouch(), weapon(+1/-1, or which of the guns he carries, true), start(), select(), view(), connected(names, id), gone() }
  * slow(): share of full aiming speed, for easing off on a target. names: what this make calls its buttons, for the screen: see MAKES and labels().
  * menu(): is there a menu up? Then the left stick and the D-pad move about it, A picks and B goes back: on.nav(right, down), on.pick(), on.back(). Start is on.start() there too.
  */
@@ -65,7 +65,7 @@ export function createGamepad({ on, slow = () => 1, menu = () => false }) {
         if (calm <= 0 && hit('pick')) on.pick(); else if (calm <= 0 && hit('back')) on.back(); else if (hit('start')) on.start(); was = down; return;
       } within = false;
       const m = Math.hypot(mx, my);
-      if (hit('l3')) sprint = !sprint; if (m < 0.5) sprint = false;
+      if (hit('l3')) sprint = !sprint; if (m < 0.5 || hit('duck')) sprint = false; // down he goes, at a run as well
       if (hit('r3')) { on.steady(steady = !steady); if (steady) sprint = false; } else if (steady && m > 0 && (hit('l3') || hit('run'))) on.steady(steady = false); // he runs or he steadies his aim, whichever was asked for last
       if (m > 0) { const hurry = (sprint || down.run) && !steady, k = hurry ? 1 / m : JOG; on.move(mx * k, -my * k, hurry); } else if (moving) on.move(0, 0, false);
       moving = m > 0;
@@ -74,8 +74,8 @@ export function createGamepad({ on, slow = () => 1, menu = () => false }) {
       if (lx || ly || m || down.r2 || down.l2 || down.hit || down.r3) on.take();
       if (Math.abs(vx) + Math.abs(vy) > 0.002) on.look(-vx * dt, -vy * dt);
       const pull = !!down.r2; if (pull !== firing) on.fire(firing = pull);
-      on.pedals?.(...pulled); if (hit('jump')) on.jump(); if (hit('hit')) on.check(); if (hit('l2')) on.grenade();
-      if (hit('r1') || hit('swap')) on.weapon(1); if (hit('l1')) on.weapon(-1);
+      on.pedals?.(...pulled); if (hit('jump')) on.jump(); if (hit('duck')) on.crouch(); if (hit('hit')) on.check(); if (hit('l2')) on.grenade();
+      if (hit('r1')) on.weapon(1); if (hit('l1')) on.weapon(-1);
       if (hit('left')) on.weapon(0, true); if (hit('right')) on.weapon(1, true); if (hit('up')) on.weapon(2, true);
       if (hit('start')) on.start(); if (hit('select')) on.select(); if (hit('down')) on.view();
       was = down;
@@ -85,6 +85,6 @@ export function createGamepad({ on, slow = () => 1, menu = () => false }) {
 
 /** What each control does, for the screen, in the words of the make: `n` is what connected() was given. start, select: what those two do here. pad: what the D-pad does. */
 export const labels = (n, { start, select, pad = 'Pick a gun' }) => [
-  ['Right stick', 'Aim'], [n.r2, 'Fire'], ['Click right stick', 'Steady aim, or the scope'], ['Left stick', 'Move'], ['Click left stick', `Run. Or hold ${n.west}`], [n[n.jump], 'Jump, climb'], [n[n.hit], 'Hit with your gun'], [n.l2, 'Grenade'],
+  ['Right stick', 'Aim'], [n.r2, 'Fire'], ['Click right stick', 'Steady aim, or the scope'], ['Left stick', 'Move'], ['Click left stick', `Run. Or hold ${n[n.run]}`], [n[n.jump], 'Jump, climb'], [n[n.duck], 'Crouch, or stand up'], [n[n.hit], 'Hit with your gun'], [n.l2, 'Grenade'],
   [`${n.l1} and ${n.r1}`, 'Change guns, pick one up, man a big one, or get into a jeep'], ['D-pad', pad], [n.select, select], [n.start, start],
 ];
