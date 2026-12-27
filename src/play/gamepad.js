@@ -33,7 +33,7 @@ function stick(x, y, curve = 1) { const n = Math.hypot(x, y); if (n < REST) retu
  * menu(): is there a menu up? Then the left stick and the D-pad move about it, A picks and B goes back: on.nav(right, down), on.pick(), on.back(). Start is on.start() there too.
  */
 export function createGamepad({ on, slow = () => 1, menu = () => false }) {
-  let pushed = 0, calm = 0, within = false, id = null, make = null, map = null, was = {}, vx = 0, vy = 0, sprint = false, firing = false, steady = false, moving = false, settled = new Set(), current = null; // within: a menu was up a moment ago
+  let pushed = 0, calm = 0, within = false, id = null, make = null, map = null, was = {}, vx = 0, vy = 0, sprint = false, going = false, soon = 0, firing = false, steady = false, moving = false, settled = new Set(), current = null; // going: he has got up to a run since the stick was clicked; soon: seconds left to push it. within: a menu was up a moment ago
   const list = () => [...(navigator.getGamepads?.() ?? [])].filter((p) => p?.connected && (p.buttons.length > 3 && p.axes.length > 1));
   const quiet = () => { if (firing) on.fire(false); if (steady) on.steady(false); if (moving) on.move(0, 0, false); firing = steady = moving = sprint = false; vx = vy = 0; }; // what is held down stays held: it isn't pressed anew
   window.addEventListener('blur', quiet);
@@ -65,8 +65,8 @@ export function createGamepad({ on, slow = () => 1, menu = () => false }) {
         if (calm <= 0 && hit('pick')) on.pick(); else if (calm <= 0 && hit('back')) on.back(); else if (hit('start')) on.start(); was = down; return;
       } within = false;
       const m = Math.hypot(mx, my);
-      if (hit('l3')) sprint = !sprint; if (m < 0.5 || hit('duck')) sprint = false; // down he goes, at a run as well
-      if (hit('r3')) { on.steady(steady = !steady); if (steady) sprint = false; } else if (steady && m > 0 && (hit('l3') || hit('run'))) on.steady(steady = false); // he runs or he steadies his aim, whichever was asked for last
+      if (hit('l3')) { sprint = !sprint; going = false; soon = 0.6; } soon -= dt; going ||= m >= 0.5; if ((going ? m < 0.5 : !m && soon <= 0) || hit('duck')) sprint = false; // clicked just before the stick is pushed, or while it is barely pushed, he runs all the same. Down he goes, at a run as well
+      if (hit('r3')) { on.steady(steady = !steady); if (steady) sprint = false; } else if (steady && m > 0 && (hit('l3') || hit('run') || (!moving && (sprint || down.run)))) on.steady(steady = false); // he runs or he steadies his aim, whichever was asked for last
       if (m > 0) { const hurry = (sprint || down.run) && !steady, k = hurry ? 1 / m : JOG; on.move(mx * k, -my * k, hurry); } else if (moving) on.move(0, 0, false);
       moving = m > 0;
       const pace = (steady ? STEADY : 1) * slow(), ease = (v, to) => v + (to - v) * (1 - Math.exp(-dt * (Math.abs(to) < Math.abs(v) || to * v < 0 ? STOP : EASE)));

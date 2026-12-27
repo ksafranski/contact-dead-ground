@@ -273,7 +273,7 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
 Characters step up anything under 0.42 m (`STEP` in `src/kit/world.js`) and climb anything they can reach: walk up to it and jump. The hint
 "Jump to climb" shows when there is a hold. Jumping toward an edge grabs it. They can't walk through stone, trees or each other, and wading is slower.
 
-**Crouching**: C, or Y on a controller, puts him down on one knee, and again brings him up. On the move he stays bent low, at 2 m/s (`PROWL` in `locomotion.js`). Running, jumping, climbing, a jeep or a big gun stands him up. A wall that comes to his chest hides him then; those who don't know of him yet notice him from up to a third less far (`notice` in `squad.js`), and his aim is steadier, from the hip and through the scope. On a controller, holding X (or whichever of X and Y doesn't crouch) runs, as clicking the left stick does.
+**Crouching**: C, or Y on a controller, puts him down on one knee, and again brings him up. On the move he stays bent low, at 2 m/s (`PROWL` in `locomotion.js`). Running always stands him up, and so do jumping, climbing, a jeep and a big gun. A wall that comes to his chest hides him then; those who don't know of him yet notice him from up to a third less far (`notice` in `squad.js`), and his aim is steadier, from the hip and through the scope. On a controller, holding X (or whichever of X and Y doesn't crouch) runs, as clicking the left stick does.
 
 ## Heavy weapons
 

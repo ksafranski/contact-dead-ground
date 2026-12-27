@@ -354,7 +354,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
   let task = null, busy = 0; // what he has a hand on, such as a handwheel: { side, p, q, bar, palm }, p and q in the world, and `and`: the same for his other hand. busy: how far he has reached for it
   const UP = V(0, 1, 0), KNEEL = 0.475 * (DIM.thigh / 0.44); // KNEEL: how far the hips come down when he drops to one knee
   /** How far down he is, 0 to 1: bent low on the move, he is not down as far as on one knee. */
-  const sunk = () => (N ? idle.low.x : gait.ducked * (1 - 0.36 * gait.prowling * gait.move));
+  const sunk = () => (N ? idle.low.x : gait.ducked * (1 + gait.prowling * lerp(0.2, -0.08, gait.move)));
   const perch = { hip: 0.5, back: 0 }; let tick = 0; // this frame's time step
   function leg(side, hipsP, hipsQ, ft, kneel = 0) {
     const s = side === L ? 'L' : 'R', e = sole, g = (dx, dz) => gait.under(ft.x + dx, ft.z + dz);

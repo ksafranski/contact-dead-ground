@@ -158,7 +158,7 @@ function advance(raw) {
   const shake = fight.combat.shake(camera.position); if (shake) { camera.rotateX(shake[0]); camera.rotateY(shake[1]); camera.rotateZ(shake[2]); camera.updateMatrixWorld(); }
   draw(dt); if ((tail -= raw) < 0) finished();
 }
-const look = (dt) => { const { inst } = state, { drive } = fight; if (drive.on) chase.trail(dt, drive.on.yaw, drive.turned, Math.abs(drive.on.v)); if (inst.view) chase.see(dt, inst.eyes(), inst.jarred, fight.tilt(chase.yaw)); else chase.update(dt, inst.object.position, 1.9 - (0.42 - 0.12 * inst.gait.move) * inst.gait.ducked, inst.gait); };
+const look = (dt) => { const { inst } = state, { drive } = fight; if (drive.on) chase.trail(dt, drive.on.yaw, drive.turned, Math.abs(drive.on.v)); if (inst.view) chase.see(dt, inst.eyes(), inst.jarred, fight.tilt(chase.yaw)); else chase.update(dt, inst.object.position, 1.9 - (0.46 - 0.1 * inst.gait.move) * inst.gait.ducked, inst.gait); };
 function draw(dt) {
   const { field: f, inst } = state; camera.updateMatrixWorld(); f.update(dt, time, stage.sunDir, camera); focus.copy(inst.object.position); focus.y += 0.9; stage.focus(focus, 1.9); stage.update(time, camera);
   hud.update(dt, { on: state.at === 'play', first: !!inst.view, yaw: chase.yaw, pitch: chase.pitch, through: sights.scope, sticks: pad.sticks }); camera.updateMatrixWorld(); if (state.at !== 'pause') surroundings(sound, f.course, dt); sound.update(dt, camera);
