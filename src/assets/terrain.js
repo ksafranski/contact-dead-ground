@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { fbm2, noise2, smooth, lerp, clamp } from '../kit/noise.js';
 import { patch } from '../kit/materials.js';
 import { GLSL_SURF, LAYER, SURF } from '../kit/textures.js';
+import { settled } from '../maps/finds.js';
 import { createCraters } from './craters.js';
 import { createCourse } from './water.js';
 
-/** Ground shape, for a map (see maps/). groundAt(x,z) is what characters stand on; dirtAt is 0 (turf) to 1 (bare soil); course: the burn and its pool. */
+/** Ground shape, for a map (see maps/). groundAt(x,z) is what characters stand on; dirtAt is 0 (turf) to 1 (bare soil), or more where the sides of a trench are to be earth and not rock; course: the burn and its pool. */
 export function makeGround({ hills = 1, dirt = 0.5 }, place) {
   const { site, land } = place, [ax, az, bx, bz, cx, cz] = land.shift;
   const trackX = (z) => 0.9 + Math.sin(z * 0.085 + 0.4) * 3.4 - Math.sin(0.4) * 3.4 + Math.sin(z * 0.21) * 0.8;
@@ -29,7 +30,7 @@ export function makeGround({ hills = 1, dirt = 0.5 }, place) {
   const eased = (x, z) => { const h = shelved(x, z), r = road?.off(x, z); if (!r || r.d > 7) return h; const i = Math.min(rise.length - 2, Math.floor(r.k)), y = lerp(rise[i], rise[i + 1], r.k - i); return lerp(h, y + (h - y) * 0.08, 1 - smooth(1.9, 7, r.d)) - 0.075 * rutted(x, z, r.d); };
   // Heavy weapons stand on a level place of their own, trodden bare
   const pits = (place.heavy ?? []).map(({ at: [x, z] }) => ({ x, z, h: eased(x, z) })), raw = (x, z) => { let h = eased(x, z); for (const p of pits) { const d = Math.hypot(x - p.x, z - p.z); if (d < 9) h = lerp(h, p.h + (h - p.h) * 0.05, 1 - smooth(3.6, 9, d)); } return h; };
-  const zero = raw(0, 0), natural = (x, z) => raw(x, z) - zero, course = createCourse(natural, place);
+  const left = settled(place.finds, raw), zero = left.height(0, 0), natural = (x, z) => left.height(x, z) - zero, course = createCourse(natural, place);
   return {
     course, mid: place.mid, grain: place.grain, land, site, groundAt: (x, z) => course.carve(x, z, natural(x, z)),
     dirtAt: (x, z) => {
@@ -37,7 +38,7 @@ export function makeGround({ hills = 1, dirt = 0.5 }, place) {
       const worn = (1 - smooth(...site.worn, Math.hypot(x - site.x, z - site.z) + (fbm2(x * 0.35, z * 0.35, 3) - 0.5) * 7)) * 0.9;
       let dug = 0; for (const p of pits) { const d = Math.hypot(x - p.x, z - p.z); if (d < 6) dug = Math.max(dug, 1 - smooth(2.6, 4.6, d + (fbm2(x * 0.7, z * 0.7, 3) - 0.5) * 2.4)); }
       let way = 0; const r = road?.off(x, z); if (r && r.d < 3) { const edge = r.d + (fbm2(x * 0.9, z * 0.9, 3) - 0.5) * 1.5; way = Math.max(0.94 * rutted(x, z, r.d), (0.34 + 0.75 * smooth(0.42, 0.62, fbm2(x * 0.24 + 7, z * 0.24, 3))) * (1 - smooth(1.2, 1.9, edge))); }
-      return clamp(Math.max(Math.max(track(x, z), trail(x, z), way) * smooth(0, 0.15, dirt), patches, worn, dug * 0.95));
+      return Math.max(left.worn(x, z), clamp(Math.max(Math.max(track(x, z), trail(x, z), way) * smooth(0, 0.15, dirt), patches, worn, dug * 0.95)));
     },
   };
 }
@@ -94,7 +95,7 @@ export function buildTerrain({ groundAt, dirtAt, course, mid: MID, grain, land =
     surface: /* glsl */ `
       vec2 uv = vW.xz, dx = dFdx(uv), dy = dFdy(uv); float dist = length(vViewPosition), away = smoothstep(9., 40., dist); vec3 N = normalize(vWN);
       vec4 broad = noiseAt(uv * .0131), mid = noiseAt(uv * .107 + .37); float n = (mid.g - .5) + (mid.b - .5) * .6, slope = 1. - N.y;
-      float bed = clamp(vMix.y + n * .5 * step(.02, vMix.y), 0., 1.), soil = clamp(vMix.x + n * .75 * step(.02, vMix.x), 0., 1.), under = clamp(vMix.z + n * .4 * step(.02, vMix.z), 0., 1.), rocky = smoothstep(.17, .34, slope + n * .22);
+      float bed = clamp(vMix.y + n * .5 * step(.02, vMix.y), 0., 1.), soil = clamp(vMix.x + n * .75 * step(.02, vMix.x), 0., 1.), under = clamp(vMix.z + n * .4 * step(.02, vMix.z), 0., 1.), rocky = smoothstep(.17, .34, slope + n * .22) * smoothstep(1.3, 1.1, vMix.x);
       // Where something went off: loose earth, scorching, ash, and how deep in a hole. Noise breaks up their edges
       vec4 scar = vScar; vec3 speck = vec3(.5); bool hurt = max(scar.x, max(scar.y, scar.z)) > .004;
       if (hurt) {

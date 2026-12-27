@@ -54,5 +54,7 @@ export const convoy = makePlace({
   shelves: [[...f(-10.6, 41.4), Math.PI], [...f(-9.2, 41.3), Math.PI - 0.2], [...c(-34, 13.6), 0.2], [...c(1.6, 14.2), 0.1], [...c(36, 14.2), -0.2], [...c(-32.6, 14), 0.5], [...c(37.4, 14.4), 0.1], [...c(3, 14.3), -0.3]], supplies: ['grenade', 'rifle', 'launcher', 'launcher', 'launcher', 'rifle', 'grenade', 'sniper'],
   lots: [pair(-19, 5.6, 0.4), pair(22.6, 5.8, 1.2), pair(-12.4, -5.8, 2), pair(24, -5.9, 0.8), pair(47, -5.7, 2.4), pair(-37, -5.8, 1.6)], drumLots: [1, 2],
   entries: [[w(-72, 0), w(-60, 0)], [w(72, 0), w(60, 0)]],
+  /** What others have left behind, in the world: see maps/finds.js. */
+  finds: [['wreck', 56, 4, 0.8], ['camp', -88, 2, 0.9], ['trench', -38, -24, 0.1], ['drop', 74, -34, 0.4]],
 });
 function clampX(x) { return Math.max(-118, Math.min(118, x)); }

@@ -130,6 +130,8 @@ function bag(seed) {
   const out = new THREE.BufferGeometry(); for (const [k, v] of [['position', pos], ['normal', nor], ['color', col]]) out.setAttribute(k, new THREE.Float32BufferAttribute(v, 3)); out.setIndex(idx); out.userData.half = half; return out;
 }
 const TALL = 0.146; let sacks = null;
+/** One of five sandbags, lying along x, for whoever else has a use for one. */
+export const sack = (i) => (sacks ??= Array.from({ length: 5 }, (_, i) => bag(i * 13 + 5)))[i];
 /** A ring of them round a pit. from, to: which part of the way round, radians from straight ahead. feet: [left, forward, turned how] of one more here and there inside it. Returns the shape, in the pit's own space, where each of the lowest lies, and every bag there is: { k (how high up, from 0; -1 for those that hold nothing up), at (its middle), turned, a (how far round), start (its first point in the shape), n (how many it has), on (those it lies on) }. */
 function ring({ r, from, to, courses, feet = [], groundAt, x, z, yaw, seed = 1 }) {
   sacks ??= Array.from({ length: 5 }, (_, i) => bag(i * 13 + 5)); const list = [], low = [], any = rng(seed), q = new THREE.Quaternion(), e = new THREE.Euler(), m = new THREE.Matrix4(), y0 = groundAt(x, z), c = Math.cos(yaw), s = Math.sin(yaw), bags = []; let points = 0;

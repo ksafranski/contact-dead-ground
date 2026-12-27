@@ -45,4 +45,6 @@ export const longshot = makePlace({
   lots: [pair(4.4, -2, 0.4), pair(-8.2, 1.4, 1.2), pair(12.6, 3.4, 2), pair(-1, 9.6, 0.7), pair(-13.8, 8.4, 2.4), pair(8.4, 10, 1)], drumLots: [3, 5],
   shelves: [[-9.6, 4, 0.2], [4.6, 5.6, 2.9], [9, 6, 0.4]], supplies: ['handgun', 'grenade', 'handgun'], hides: [[-3.2, -3.4, 0.6]],
   entries: [[[-2, -84], [-4, -60], [3, -38], [1, -23]], [[78, -35], [52, -30], [28, -20]], [[-76, -28], [-46, -20], [-24, -12]]],
+  /** What others have left behind, in the world: see maps/finds.js. */
+  finds: [['camp', -6, 34, 2.8], ['wreck', 34, 30, 0.5], ['trench', -34, 2, 2.01], ['drop', -48, -38, 2.0]],
 });

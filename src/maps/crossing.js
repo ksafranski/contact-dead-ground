@@ -101,4 +101,6 @@ export const crossing = makePlace({
       return { men: men.map((id, i) => ({ ...man(id, i), late: r() * 1.4, way: behind && i % 2 === 0 ? beside(behind, (k++ - (round - 1) / 2) * 5) : lines.pop() })), ways, say };
     });
   },
+  /** What others have left behind, in the world: see maps/finds.js. */
+  finds: [['camp', 48, -2, -1.9], ['wreck', 32, 38, 2.5], ['trench', 18, -16, -0.54]],
 });

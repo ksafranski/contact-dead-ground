@@ -96,4 +96,6 @@ export const hardroad = makePlace({
   ],
   lots: [pair(46.6, 61.8, 0.4), pair(36.4, 48, 1.4), pair(22.6, -5.8, 2), pair(40.4, -3, 0.8), pair(34.4, 9.2, 2.6), pair(-48.4, 3.4, 1.1), pair(-37, -21.4, 0.2), pair(-1.6, -73, 1.9), pair(-9, -86, 0.9), pair(-44, 70.4, 2.2)], drumLots: [5, 7],
   entries: [[[-104, 41], [-84, 50]], [[10, -106], [2, -90]]],
+  /** What others have left behind, in the world: see maps/finds.js. */
+  finds: [['wreck', -58, 52, 0.95], ['camp', -10, 72, 2.9], ['trench', -20, -14, 1.4], ['drop', 72, 22, -1.2], ['camp', -76, -46, 1.3]],
 });

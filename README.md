@@ -144,6 +144,10 @@ has to pass is `REACH` (`STORE` for a box) in `src/play/fight.js`. Return to sta
 The boxes are in `src/assets/ammo.js`: `KINDS` says how much each holds. Where they stand on the practice field, and which guns are lying about from the start, are `stores`, `boxes` and
 `left` in `src/maps/range.js`; on the game's maps they go to some of the `shelves` and `hides`, picked afresh each run. What is taken goes from the box, and explosions knock them about.
 
+Off the way in, others have left things behind: an abandoned camp, a burnt-out jeep, an old trench, a crate that came down by parachute. They are always there, three to five on a map; what lies in them is dealt out each run,
+about two guns and two or three boxes among three of them, and at least one of each. Where they are is `finds` in each map; how the land lies there, which guns suit which and how often is in `src/maps/finds.js` (`FINDS`, `dealt`), and what they look like in `src/assets/finds.js`.
+Raiders can pick up what lies there too. `npm run check` says so if one stands on a path, in water, against something else, or where its guns can't be reached.
+
 ## Running posture
 
 At a run he moves low: chest pitched forward, hips down and slightly back, eyes level. It fades in with speed, and
@@ -205,7 +209,7 @@ every time you return to start. In a fight each man is always doing one thing, a
 - **Dodge**: down on one knee, a sidestep, a sprint or now and then a jump out of the way, when shots pass close, when you hold the sight on him nearby, or when a grenade is coming.
 - **From far off** (more than `FAR`, 32 m) their guns are no use, so they get out of sight and work their way in, two at a time, from cover to cover. So do those who were sent in after you and haven't seen you for 12 s (`astray` in `tactics.js`).
   The one with the launcher lobs from up to `LOB`, 54 m.
-- **Falling back**: a man who has had a lot come close in a short time (`HEAT` in `tactics.js`; the bold stand more of it than the wary) gets out of it, to cover farther from you.
+- **Falling back**: a man who has had a lot come close in a short time (`HEAT` in `tactics.js`; the bold stand more of it than the wary) gets out of it, to cover farther from you. While you can see each other he goes backward, his gun on you and firing, and only turns and runs when you are out of sight, far off, or the way there leads past you (`BACKING`: how fast, how far off).
 - **Going round**: now and then one goes wide of you to come at you from the side (`ROUND`). They keep off each other's cover, and a few metres apart on the move (`APART` in `squad.js`).
 - **Snipers** keep their distance: one or two on most maps (`marksman()` in `plan.js`). They change places after a shot or two, and draw back if you come within `SHY`, 20 m.
 - **Looking for you**: they only know where one of them last saw or heard you. Shooting and running close by give you away; keeping low and moving on do not. After `SEEK.after` seconds

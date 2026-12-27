@@ -1,9 +1,11 @@
 // What the raiders drive: a jeep with a machine gun on a post, and one kind of old army truck with three things on its back: benches for men, a load of stores, or a tank of fuel. Only how they look; how they go, and what becomes of them, is up to vehicles.js.
 // Everything is in the vehicle's own space: +z ahead, +x to its left, y up from the ground, m.
 import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Assembly, assemble, box, prism, rod, stroke, tube, turned } from '../kit/hardsurface.js';
 import { wearControls, weathered } from '../kit/materials.js';
 import { rng } from '../kit/noise.js';
+import { lighter } from '../kit/slim.js';
 
 const PI = Math.PI, SIDES = [-1, 1];
 /** A bar and a pole from one point to another, as something to add to an Assembly: [shape, where, turned how]. */
@@ -218,6 +220,13 @@ const PARTS = {
 }, SHAPES = {}, WHEELS = {}, SHARED = {};
 function shapesOf(kind) { return (SHAPES[kind] ??= Object.fromEntries(Object.entries(PARTS[kind]).map(([name, fs]) => { const same = kind !== 'jeep' && !['frame', 'tarp', 'tank', 'torn'].includes(name), from = () => { const k = new Assembly(); for (const f of fs) f(k); return k.shapes(); }; return [name, same ? (SHARED[name] ??= from()) : from()]; }))); }
 function wheelsOf(kind) { const small = kind === 'jeep', key = small ? 'small' : 'big'; return (WHEELS[key] ??= (() => { const k = new Assembly(); if (small) wheel(k, JEEP.r, JEEP.w, 26, 0.035); else wheel(k, TRUCK.r, TRUCK.w, 22); return k.shapes(); })()); }
+const plainer = (g) => { const o = new THREE.BufferGeometry(); for (const k of ['position', 'normal']) o.setAttribute(k, g.attributes[k]); if (g.index) o.setIndex(g.index); return lighter(mergeVertices(o, 1e-4), 0.01, { bend: 0.9 }); };
+/** What years ago was a jeep: [{ g, at, turn }], in its own space, everything that burns having burnt. hulk.hood(): its hood, about its own middle. */
+export function hulk() {
+  const { tub, yoke } = shapesOf('jeep'), iron = ([name]) => ['paint', 'metal', 'steel'].includes(name), part = (s, more) => s.seen.filter(iron).map(([, g]) => ({ g: plainer(g), ...more })); // rust has eaten its finer edges
+  return [...part(tub), ...part(yoke, { at: JEEP.gun, turn: [0.3, 1.9, 0] }), ...JEEP.wheels.flatMap(([x, z], i) => part(wheelsOf('jeep'), { at: [x, 0.29 + (i % 2) * 0.03, z], turn: [i * 1.3, i === 1 ? 0.35 : 0, 0] }))];
+}
+hulk.hood = () => { const g = mergeGeometries(shapesOf('jeep').hood.seen.filter(([n]) => ['paint', 'metal', 'steel'].includes(n)).map(([, g]) => plainer(g))); g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3()); return g.translate(-c.x, -c.y, -c.z); };
 export const PAINT = { jeep: 0x676b4b, carrier: 0x616650, supply: 0x6c6a50, fuel: 0x64664a };
 /**
  * One of them: { object, parts: { name: Group }, wheels: InstancedMesh[] (one matrix for each of its wheels, in the same order as in TRUCK.wheels or JEEP.wheels; and `spare`, a wheel by itself), burn: { front, back }: how burnt it is, 0 to 1, burn.set(front, back) }.

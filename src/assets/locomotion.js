@@ -24,7 +24,7 @@ export function createGait(root, cfg, { groundAt, collide, ledge = () => null, h
   const foot = (offset) => ({ offset, x: 0, z: 0, yaw: 0, lift: 0, pitch: 0, swinging: false, from: null });
   const g = { feet: { L: foot(0), R: foot(0.5) }, facing: 'turn', watch: null, close: false, // close: never more than half a radian behind what he is watching
     tuck: 0, // how far an ordinary man is folded up in the middle of a jump, 0 to 1
-    duck: 0, ducked: 0, haste: 1, // duck: how low to keep, 0 (upright) to 1 (down on one knee); ducked: how low he is now. haste: how much quicker than usual he turns
+    duck: 0, ducked: 0, haste: 1, spry: false, // spry: quick on his feet going backwards. duck: how low to keep, 0 (upright) to 1 (down on one knee); ducked: how low he is now. haste: how much quicker than usual he turns
     prowl: false, prowling: 0, // prowl: he has been told to keep low, on the move as well, until he runs, jumps or climbs; prowling: how far he has got used to it, 0 to 1
     heading: 0, legYaw: 0, phase: 0.5, duty: 0.6, omega: 0, twist: 0, slope: 0, grade: 0, cross: 0, short: 0, give: 0, speed: 0, move: 0, run: 0, rear: 0, dir: new THREE.Vector2(0, 1), lean: 0, low: 0, max: cfg.max,
     // Jumping: crouch lowers the hips (m), arms swings them back (-) or up (+), hop fades the pose in, air mutes the stride
@@ -48,7 +48,7 @@ export function createGait(root, cfg, { groundAt, collide, ledge = () => null, h
   g.vel = vel;
   g.go = (x, z) => { want.set(x, z).clampLength(0, cfg.max); };
   g.jump = (power = 1) => { g.prowl = false; queued = 0.15; spring = power; }; // remembered briefly, so pressing just before landing still counts. power: how hard he pushes off
-  g.reset = () => { g.seat = null; g.prowl = false; g.prowling = 0; root.rotation.set(0, 0, 0); queued = rise = even = 0; prep = fly = stood = g.lastJump = g.climb = g.ledge = null; g.airborne = false; sink = whip = g.low = g.short = g.give = g.grade = g.cross = g.slope = g.crouch = g.arms = g.hop = g.air = g.tuck = g.duck = g.ducked = dive = 0; g.haste = 1; want.set(0, 0); vel.set(0, 0); g.heading = g.omega = g.twist = g.legYaw = g.speed = g.move = g.run = g.rear = g.lean = g.tilt.x = g.tilt.z = tipping.x = tipping.z = 0; g.watch = null; root.position.set(0, 0, 0); };
+  g.reset = () => { g.seat = null; g.prowl = false; g.prowling = 0; root.rotation.set(0, 0, 0); queued = rise = even = 0; prep = fly = stood = g.lastJump = g.climb = g.ledge = null; g.airborne = false; sink = whip = g.low = g.short = g.give = g.grade = g.cross = g.slope = g.crouch = g.arms = g.hop = g.air = g.tuck = g.duck = g.ducked = dive = 0; g.haste = 1; g.spry = false; want.set(0, 0); vel.set(0, 0); g.heading = g.omega = g.twist = g.legYaw = g.speed = g.move = g.run = g.rear = g.lean = g.tilt.x = g.tilt.z = tipping.x = tipping.z = 0; g.watch = null; root.position.set(0, 0, 0); };
 
   /** Carried along: he goes where the seat goes, and none of what he does with his legs matters. */
   function riding(homes) {
@@ -78,7 +78,7 @@ export function createGait(root, cfg, { groundAt, collide, ledge = () => null, h
     if (watching) {
       err = wrap(g.watch - g.heading); // facing something, wherever it walks: slower sideways, slower still backing up
       const ahead = Math.cos(Math.atan2(want.x, want.y) - g.heading);
-      goalVel.clampLength(0, cfg.max * (ahead > 0 ? lerp(0.5, 1, ahead * ahead) : lerp(0.5, 0.27, -ahead)));
+      goalVel.clampLength(0, cfg.max * (ahead > 0 ? lerp(0.5, 1, ahead * ahead) : lerp(0.5, g.spry ? 0.5 : 0.27, -ahead)));
     }
     // Unhurried on the spot, quickest at a walk, wider turns at a run
     const swing = cfg.turn * lerp(lerp(0.6, 1, g.move), 0.55, g.run) * (fly ? 0.3 : 1) * g.haste;

@@ -8,7 +8,7 @@ import { Matrix4, Object3D, PerspectiveCamera, Quaternion, Scene, Triangle, Vect
 const pen = new Proxy({}, { get: (_, k) => { k = String(k); if (/ImageData$/.test(k) && k !== 'putImageData') return (...a) => { const [w, h] = a.slice(-2); return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; }; return /^create/.test(k) ? () => ({ addColorStop() {} }) : k === 'measureText' ? () => ({ width: 1 }) : () => {}; }, set: () => true });
 globalThis.document = { createElement: () => ({ width: 300, height: 150, style: {}, getContext: () => pen }) };
 
-const { block } = await import('../src/kit/world.js'), { FIELD } = await import('../src/assets/field.js'), { PLACES } = await import('../src/maps/index.js'), { TWISTS, makePlan, musterOf } = await import('../src/game/plan.js'), { createRun } = await import('../src/game/run.js');
+const { block } = await import('../src/kit/world.js'), { FIELD } = await import('../src/assets/field.js'), { PLACES } = await import('../src/maps/index.js'), { TWISTS, makePlan, musterOf } = await import('../src/game/plan.js'), { createRun } = await import('../src/game/run.js'), { FINDS, placed } = await import('../src/maps/finds.js');
 const { like } = await import('../src/assets/kinds.js');
 const { GUNS, HEAVY, createCases } = await import('../src/assets/combat.js'), { createWorld } = await import('../src/kit/world.js'), { WEAPONS } = await import('../src/assets/weapons.js'), { SOUNDS, LOOPS } = await import('../src/assets/sound.js'), { NAMES, SHAPES, GIFTS } = await import('../src/play/hud.js'), { KINDS } = await import('../src/assets/ammo.js');
 
@@ -156,7 +156,7 @@ function jeeps({ field, place, say }) {
 }
 
 const awards = new Set([...read('src/game/run.js').matchAll(/done\.add\('(\w+)'\)/g)].map((m) => m[1])), listed = new Set(Object.keys(PLACES));
-for (const f of readdirSync(new URL('src/maps', root))) { const id = f.replace('.js', ''); if (!['index', 'place', 'homes', 'woodwork', 'steelwork'].includes(id) && !listed.has(id)) say(f, 'is not in maps/index.js'); }
+for (const f of readdirSync(new URL('src/maps', root))) { const id = f.replace('.js', ''); if (!['index', 'place', 'homes', 'woodwork', 'steelwork', 'finds'].includes(id) && !listed.has(id)) say(f, 'is not in maps/index.js'); }
 const values = Object.fromEntries(FIELD.params.map((p) => [p.key, p.default]));
 for (const place of Object.values(PLACES)) {
   const { id } = place; if (!wantedId(id)) continue; const t0 = performance.now(), before = faults; console.log(id);
@@ -178,6 +178,11 @@ for (const place of Object.values(PLACES)) {
   each(place.spots, (s, i) => beat(`spots[${i}]`, s, camp)); if (place.perch) beat('perch', place.perch, place.stops ? asIs : camp); each(place.shelves, (s, i) => stands(`shelves[${i}]`, camp(s), 0.3)); each(place.hides, (s, i) => stands(`hides[${i}]`, camp(s), 0.25)); each(place.starts, (s, i) => { stands(`starts[${i}]`, s.at, 0.5, { steep: 0.65 }); if (s.rifle) stands(`starts[${i}].rifle`, s.rifle, 0.25); if (s.rocket) stands(`starts[${i}].rocket`, s.rocket, 0.25); if (s.box) stands(`starts[${i}].box`, s.box, 0.3); });
   for (const k of ['lots', 'dumps']) each(place[k], (l, i) => l.forEach((d, n) => stands(`${k}[${i}][${n}]`, camp(d), 0.27))); each(place.always, (l, i) => (Array.isArray(l[0]) ? l : [l]).forEach((d) => stands(`always[${i}]`, camp(d), 0.27))); each(place.exits, (e, i) => walks(`exits[${i}]`, e)); if (place.flag) walks('flag', camp(place.flag));
   each(place.entries, (w, i) => w.forEach((p, n) => walks(`entries[${i}][${n}]`, p, { deep: 0.9, steep: 0.8 })));
+  // What others have left behind: whatever may be found there lies where one can get at it, and nothing else stands in it
+  each(field.finds.list, (f, i) => {
+    const name = `finds[${i}], the ${f.kind}`, { gun, box, r } = FINDS[f.kind]; for (const [k, l] of Object.entries({ gun, box })) l.forEach((p, n) => { const at = placed(f, p[0], p[1]); walks(`${name}, ${k} no. ${n}`, at, { steep: 0.6 }); }); if (place.offPath(f.x, f.z) < 4) say(name, 'lies on a path');
+    for (const s of world.around(f.x, f.z, r)) if (!s.find && world.gap(s, f.x, f.z, f.y + 0.4) < r * 0.8) { say(name, `has something else in it, at ${s.x.toFixed(1)}, ${s.z.toFixed(1)}`); break; } for (const s of place.starts ?? []) if (Math.hypot(s.at[0] - f.x, s.at[1] - f.z) < r + 5) say(name, 'is right where he sets out'); for (let a = 0; a < 6.28; a += 0.4) for (const d of [0, r * 0.5, r * 0.9]) { const [x, z] = [f.x + Math.cos(a) * d, f.z + Math.sin(a) * d]; if (field.waterAt(x, z) > field.groundAt(x, z)) return say(name, 'stands in water'); }
+  });
   // What it has standing about of concrete and steel: each piece stands on the ground, or lies on one that does, and none of them is in the way
   const pieces = field.built.list.map((b) => { const P = b.shape.attributes.position, pts = Array.from({ length: P.count }, (_, i) => new Vector3().fromBufferAttribute(P, i).applyQuaternion(b.q).add(b.p)); return { b, pts, held: pts.some((v) => v.y < world.ground(v.x, v.z) + 0.03), name: `built: ${b.kind} at ${place.toCamp(b.p.x, b.p.z).map((v) => v.toFixed(1)).join(', ')}` }; }), on = new Vector3();
   const touch = (a, { b }) => a.pts.some((v) => { on.copy(v).sub(b.p).applyQuaternion(b.q.clone().conjugate()); return Math.abs(on.x) < b.half.x + 0.05 && Math.abs(on.y) < b.half.y + 0.05 && Math.abs(on.z) < Math.max(b.half.z, 0.03) + 0.05; });

@@ -1,6 +1,7 @@
 // What a run is made of: who is where, what lies about, what light it is, and the one thing that is odd about it. All of it follows from the map and a number, so the same number is always the same run.
 import { issued } from '../assets/kinds.js';
 import { lerp, rng } from '../kit/noise.js';
+import { dealt } from '../maps/finds.js';
 
 export const TWISTS = {
   keg: { name: 'Powder keg', about: 'Twice the fuel drums' },
@@ -93,6 +94,7 @@ export function makePlan(place, { seed = roll(), twist = null, open = () => fals
   if (start.rocket) { const [x, z] = start.rocket, a = place.toward(start.at, start.rocket); left.push({ id: 'rocket', x, z, yaw: a + 1.35 }); boxes.push({ kind: 'rocket', x: x + 0.75 * Math.sin(a + 0.35), z: z + 0.75 * Math.cos(a + 0.35), yaw: a + 3.35 }); } // and a rocket launcher, the same way
   if (start.rifle) { const [x, z] = start.rifle, a = place.toward(start.at, start.rifle); left.push({ id: 'sniper', x, z, yaw: a + 1.35 }); boxes.push({ kind: 'sniper', x: x + 0.62 * Math.sin(a + 0.3), z: z + 0.62 * Math.cos(a + 0.3), yaw: a + 3.35 }); } // a sniper rifle lying across the way in, with a box of rounds behind it
   if (start.rifle && place.arms !== false) { const [x, z] = start.rifle, a = place.toward(start.at, start.rifle), [far, side] = place.spare ?? [0.4, -1.5]; left.push({ id: seed % 2 ? 'm249' : 'mk14', x: x + far * Math.sin(a) + side * Math.cos(a), z: z + far * Math.cos(a) - side * Math.sin(a), yaw: a + 1.1 }); } // and beside it a machine gun or a heavy rifle, turn about
+  if (place.finds.length) { const more = dealt(place.finds, seed, twist === 'dry'); boxes.push(...more.boxes); left.push(...more.left); } // and what others have left behind, off the way in
   if (place.behind) for (const s of stops) s.after = ['handgun', 'shotgun'].map((weapon, i) => ({ weapon, hold: 10, temper: 'bold', tag: 'behind', skin: SKINS[(i + 5 + seed) % SKINS.length] }));
   const extra = place.more ? Array.from({ length: whole(place.more) }, (_, i) => ({ weapon: guns[(i + 1) % guns.length] === 'launcher' ? 'shotgun' : guns[(i + 1) % guns.length], hold: 9, temper: i % 2 ? 'steady' : 'bold', skin: SKINS[(i + 3 + seed) % SKINS.length] })) : [];
   for (const list of [raiders, extra, convoy?.men, ...stops.flatMap((s) => [s.men, s.after]), ...(late ?? []).map((l) => l.men), ...(waves ?? []).map((w) => w.men)]) list?.forEach(issued);

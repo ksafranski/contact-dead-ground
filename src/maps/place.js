@@ -2,6 +2,7 @@
 // The builders in ../assets take it from there. range.js is the plainest example, and names every part.
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { clamp } from '../kit/noise.js';
+import { BOXES, FINDS } from './finds.js';
 
 const TURN = Math.PI * 2, LOT = 8, REACH = 14; // LOT: the road is looked up by squares this big. REACH: and only this near to it, m
 /** A road through these points, [[x, z], …]: { line: [{ x, z }] every 0.8 m, long (m), off(x, z): { d, k } how far a place is from the middle of it, m, and how far along the line that is, or null when it is nowhere near }. */
@@ -15,11 +16,14 @@ export function layRoad(points) {
 }
 /** Fills in what a map leaves out, and adds the ways between its own coordinates and the world's. */
 export function makePlace(recipe) {
-  const p = { boulders: [], columns: [], drums: [], litter: [], stores: [], boxes: [], left: [], barrels: [], posts: [], gate: null, pool: null, ford: null, mast: null, heavy: [], loot: ['launcher'], twists: null, cells: 70, haze: 1, road: null, cars: [], grounds: [], ...recipe }, { site, paths } = p, cs = Math.cos(site.yaw), sn = Math.sin(site.yaw);
+  const p = { boulders: [], columns: [], drums: [], litter: [], stores: [], boxes: [], left: [], barrels: [], posts: [], gate: null, pool: null, ford: null, mast: null, heavy: [], loot: ['launcher'], twists: null, cells: 70, haze: 1, road: null, cars: [], grounds: [], finds: [], ...recipe }, { site, paths } = p, cs = Math.cos(site.yaw), sn = Math.sin(site.yaw);
   if (Array.isArray(p.road)) p.road = layRoad(p.road);
   // Nothing grows and no stones lie where a heavy weapon is dug in
   if (p.heavy.length) { const own = p.bare; p.bare = (x, z) => p.heavy.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 4.6) || !!own?.(x, z); }
   if (p.cars.length) { const own = p.bare; p.bare = (x, z) => p.cars.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 3.4) || !!own?.(x, z); }
+  // What others have left behind (assets/finds.js): [kind, x, z, yaw]. No tree or stone in it either, and room for what is found there: at most one box of a kind more
+  p.finds = p.finds.map((f) => (Array.isArray(f) ? { kind: f[0], x: f[1], z: f[2], yaw: f[3] } : f));
+  if (p.finds.length) { const own = p.bare; p.bare = (x, z) => p.finds.some((f) => Math.hypot(x - f.x, z - f.z) < FINDS[f.kind].r) || !!own?.(x, z); if (p.room) p.room = { ...p.room, boxes: Object.fromEntries(BOXES.map((k) => [k, (p.room.boxes[k] ?? 0) + 1])) }; }
   // A map laid out afresh for each run still has something to show when it is only looked at
   if (p.shelves && !recipe.stores) p.stores = p.shelves.slice(0, p.supplies.length).map(([x, z, yaw], i) => [p.supplies[i], x, z, yaw]);
   if (p.lots && !recipe.barrels) p.barrels = [...(p.always ?? []), ...p.lots.slice(0, p.drumLots[0])].flat();

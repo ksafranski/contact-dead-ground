@@ -34,4 +34,6 @@ export const ridge = makePlace({
   hides: [[-6.2, -3.3, 1], [6.5, -5.2, 2.2], [0.2, -8.6, 0.4], [10.4, 1.4, 1.2], [-9.8, 0.8, 2.6], [5.4, 9.4, 0.7]],
   /** Where more of them come from, in the world, and the way they come. */
   entries: [[[8, -98], [15.9, -80.4], [19.2, -71]], [[78, -60], [59.6, -57.4], [44.1, -55.1]], [[-24, -78], [-6, -68], [9.2, -60.6]], [[61.1, -12.8], [47.9, -25.7], [36, -36]]],
+  /** What others have left behind, in the world: see maps/finds.js. */
+  finds: [['camp', -14, -12, 0.6], ['wreck', 26, 2, 2.2], ['trench', 60, -46, -1.77]],
 });
