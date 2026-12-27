@@ -1,12 +1,19 @@
 // Guns lying about: those somebody has let go of. Each falls as a stiff body on a few round points and comes to rest on its side.
 import * as THREE from 'three';
+import { short } from './kinds.js';
 
 const STEP = 1 / 120, GRAVITY = 9.81, GRIP = 0.6, FAST = 14, SPIN = 26; // GRIP: how much it drags on what it lies on. FAST, SPIN: no quicker than this, m/s and rad/s, so that one jammed into a wall is worked loose and not flung out of the world
 /** Where each gun touches the ground, in its own space: [up, forward, radius], m. They all lie in its middle, so it ends up on its side. mid: its middle. */
 const SHAPE = {
-  handgun: { mid: [0.04, 0.05], points: [[0.085, 0.18, 0.017], [0.085, -0.055, 0.017], [-0.085, -0.03, 0.016], [0.0, 0.05, 0.01]] },
-  rifle: { mid: [0.055, 0.11], points: [[0.087, 0.59, 0.013], [0.08, -0.335, 0.018], [-0.03, -0.33, 0.018], [-0.128, 0.155, 0.013], [-0.078, -0.03, 0.016], [0.145, -0.036, 0.012], [0.142, 0.424, 0.012], [0.05, 0.33, 0.028]] },
-  sniper: { mid: [0.07, 0.15], points: [[0.087, 0.785, 0.016], [0.06, -0.345, 0.019], [-0.045, -0.335, 0.018], [-0.042, 0.14, 0.014], [0.151, 0.255, 0.027], [0.151, -0.11, 0.022], [0.05, 0.5, 0.028]] },
+  handgun: { mid: [0.035, 0.04], points: [[0.074, 0.13, 0.013], [0.074, -0.052, 0.013], [-0.083, -0.028, 0.015], [0.0, 0.05, 0.009]] },
+  makarov: { mid: [0.03, 0.025], points: [[0.066, 0.1, 0.012], [0.062, -0.052, 0.012], [-0.074, -0.028, 0.013], [0.0, 0.04, 0.008]] },
+  rifle: { mid: [0.055, 0.1], points: [[0.087, 0.688, 0.011], [0.1, -0.33, 0.017], [-0.03, -0.335, 0.017], [-0.116, 0.143, 0.012], [-0.078, -0.03, 0.015], [0.135, -0.045, 0.013], [0.146, 0.542, 0.011], [0.055, 0.33, 0.028]] },
+  mk14: { mid: [0.06, 0.12], points: [[0.087, 0.724, 0.012], [0.09, -0.33, 0.017], [-0.036, -0.334, 0.017], [-0.074, 0.14, 0.014], [-0.078, -0.03, 0.015], [0.147, 0.641, 0.01], [0.147, -0.052, 0.012], [0.055, 0.33, 0.028]] },
+  m249: { mid: [0.04, 0.11], points: [[0.087, 0.674, 0.012], [0.095, -0.326, 0.018], [-0.034, -0.328, 0.018], [-0.092, 0.06, 0.036], [-0.092, 0.16, 0.036], [0.147, 0.563, 0.011], [0.128, -0.03, 0.014], [0.05, 0.42, 0.028]] },
+  ak: { mid: [0.05, 0.1], points: [[0.087, 0.635, 0.012], [0.07, -0.322, 0.017], [-0.022, -0.32, 0.017], [-0.13, 0.17, 0.012], [-0.078, -0.036, 0.015], [0.147, 0.535, 0.011], [0.13, 0.16, 0.013], [0.05, 0.3, 0.028]] },
+  rpk: { mid: [0.05, 0.13], points: [[0.087, 0.75, 0.011], [0.07, -0.322, 0.017], [-0.036, -0.32, 0.017], [-0.18, 0.19, 0.012], [-0.078, -0.036, 0.015], [0.147, 0.655, 0.011], [0.13, 0.16, 0.013], [0.05, 0.32, 0.028]] },
+  svd: { mid: [0.06, 0.13], points: [[0.087, 0.808, 0.012], [0.07, -0.326, 0.017], [-0.036, -0.324, 0.016], [-0.03, 0.15, 0.013], [0.151, 0.2, 0.022], [0.151, -0.1, 0.02], [0.05, 0.44, 0.028]] },
+  sniper: { mid: [0.07, 0.17], points: [[0.087, 0.87, 0.018], [0.066, -0.338, 0.019], [-0.036, -0.336, 0.019], [-0.046, 0.14, 0.014], [0.151, 0.27, 0.029], [0.151, -0.11, 0.022], [0.05, 0.52, 0.028]] },
   shotgun: { mid: [0.06, 0.12], points: [[0.0885, 0.675, 0.018], [0.09, -0.345, 0.018], [-0.03, -0.342, 0.018], [-0.08, -0.03, 0.017], [0.05, 0.33, 0.028], [0.08, 0.04, 0.03]] },
   launcher: { mid: [0.06, 0.1], points: [[0.1035, 0.475, 0.034], [0.1, -0.3, 0.02], [-0.01, -0.3, 0.02], [-0.085, -0.03, 0.018], [-0.045, 0.335, 0.017], [0.062, 0.17, 0.066]] },
   rocket: { mid: [0.09, 0.05], points: [[0.099, 0.6, 0.043], [0.099, 0.78, 0.012], [0.099, -0.455, 0.045], [-0.085, -0.03, 0.017], [0.045, 0.32, 0.028], [0.099, -0.1, 0.036]] },
@@ -43,7 +50,7 @@ export function createLoose({ faces, knock = () => {} }) {
     object, list,
     /** Lets go of one: { id, object, p, q } as from a character's take(), moving at v and turning at w. */
     drop({ id, object: mesh, p, q }, v, w) {
-      const { mid, points } = SHAPE[id], m = new THREE.Vector3(0, ...mid), g = { id, object: mesh, mid: m, points: points.map(([y, z, rad]) => ({ at: new THREE.Vector3(0, y, z).sub(m), r: rad })), long: id === 'handgun' ? 0.012 : 0.085, p: m.clone().applyQuaternion(q).add(p), q: q.clone(), v: v.clone(), w: w.clone(), t: 0, rang: -1, held: 9, still: 0, busy: 0, look: 0, left: 0 };
+      const { mid, points } = SHAPE[id], m = new THREE.Vector3(0, ...mid), g = { id, object: mesh, mid: m, points: points.map(([y, z, rad]) => ({ at: new THREE.Vector3(0, y, z).sub(m), r: rad })), long: short(id) ? 0.012 : 0.085, p: m.clone().applyQuaternion(q).add(p), q: q.clone(), v: v.clone(), w: w.clone(), t: 0, rang: -1, held: 9, still: 0, busy: 0, look: 0, left: 0 };
       object.add(mesh); list.push(g); place(g); return g;
     },
     /** Somebody has picked it up. */

@@ -69,7 +69,7 @@ export const RANGE = {
   posts: [
     { weapon: 'shotgun', skin: '#a8785c', beat: [[-2.3, 7.9], [3.4, 8.1]], hold: 10 },
     { weapon: 'launcher', skin: '#6f4a35', beat: [[3.6, 0.6]], hold: 17 },
-    { weapon: 'handgun', skin: '#c09075', beat: [[9.3, 3.6], [9.2, -4.4]], hold: 14 },
+    { weapon: 'ak', skin: '#c09075', beat: [[9.3, 3.6], [9.2, -4.4]], hold: 14 },
     { weapon: 'shotgun', skin: '#8d6047', beat: [[-0.4, -3.6], [5.6, -4.2]], hold: 9 },
     { weapon: 'shotgun', skin: '#b58468', beat: [[-5.7, 3.6], [-5.6, -0.6]], hold: 11 },
   ],
@@ -78,6 +78,6 @@ export const RANGE = {
   /** More boxes, on the way: beside the path, just over the stream. */
   boxes: [['launcher', 20.95, -17.3, 0.5], ['rifle', 21.65, -17.5, 0.72], ['sniper', 2.96, -6.45, 6.04]],
   /** Guns somebody has left lying: [gun, x, z, which way it points]. */
-  left: [['launcher', 20.35, -16.55, 2.2], ['sniper', 2.86, -5.84, 4.04]],
+  left: [['launcher', 20.35, -16.55, 2.2], ['sniper', 2.86, -5.84, 4.04], ['mk14', 1.6, -5.1, 3.7], ['m249', 0.5, -6.6, 4.4]],
 };
 export const range = makePlace(RANGE);

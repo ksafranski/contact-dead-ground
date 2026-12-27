@@ -23,7 +23,7 @@ export function makePlace(recipe) {
   // A map laid out afresh for each run still has something to show when it is only looked at
   if (p.shelves && !recipe.stores) p.stores = p.shelves.slice(0, p.supplies.length).map(([x, z, yaw], i) => [p.supplies[i], x, z, yaw]);
   if (p.lots && !recipe.barrels) p.barrels = [...(p.always ?? []), ...p.lots.slice(0, p.drumLots[0])].flat();
-  if (p.spots && !recipe.posts) p.posts = p.spots.slice(0, 6).map((s, i) => ({ weapon: ['handgun', 'shotgun', 'handgun', 'launcher', 'shotgun', 'handgun'][i], skin: '#a8785c', beat: s.beat, hold: s.hold }));
+  if (p.spots && !recipe.posts) p.posts = p.spots.slice(0, 6).map((s, i) => ({ weapon: ['ak', 'shotgun', 'makarov', 'launcher', 'shotgun', 'ak'][i], skin: '#a8785c', beat: s.beat, hold: s.hold }));
   return Object.assign(p, {
     /** Camp coordinates (x across, z toward the gate, from the middle of the site) to the world and back. */
     fromCamp: (x, z) => [site.x + cs * x + sn * z, site.z - sn * x + cs * z],

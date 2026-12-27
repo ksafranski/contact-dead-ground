@@ -70,8 +70,9 @@ body.play.aiming { cursor: none; }
 #arms li .cells { order: -1; visibility: hidden; } #arms li.on .cells { visibility: visible; }
 #arms li.on { height: 40px; color: var(--pale); } #arms li.on b { font-size: 23px; } #arms li.on .cells { color: var(--lit); height: 11px; transform: skewX(-18deg); }
 #arms li.low, #arms li.low.on .cells { color: var(--low); } #arms li.low:not(.on) > * { opacity: .95; }
-#arms li.out, #bombs.out { animation: warn .24s steps(2, jump-none) infinite; } #arms li.out, #arms li.out.on .cells, #bombs.out { color: var(--bad); }
-#bombs { display: flex; justify-content: flex-end; gap: 9px; margin-top: 7px; } #bombs svg { height: 21px; width: 16px; fill: currentColor; } #bombs svg.gone { fill: none; stroke: currentColor; stroke-width: 4; opacity: .4; } #bombs.low { color: var(--low); }
+#arms li.out, #bombs .out { animation: warn .24s steps(2, jump-none) infinite; } #arms li.out, #arms li.out.on .cells, #bombs .out { color: var(--bad); }
+#bombs { display: flex; justify-content: flex-end; gap: 9px; margin-top: 7px; } #bombs svg { fill: currentColor; } #bombs span { display: flex; gap: 7px; } #bombs span + span { margin-left: 9px; } #bombs :is(.c4, .mine) svg { width: 21px; height: 15px; align-self: center; }
+#bombs .frag svg { height: 21px; width: 16px; fill: currentColor; } #bombs svg.gone { fill: none; stroke: currentColor; stroke-width: 4; opacity: .4; } #bombs .low { color: var(--low); }
 #news { --out: -14px -34px; position: absolute; right: 0; bottom: calc(100% + 12px); margin: 0; font-size: 16px; white-space: nowrap; opacity: 0; }
 
 #order { position: absolute; left: calc(var(--edge) + 1.9vw); top: max(26px, 13vh); z-index: 0; display: grid; gap: 8px; } #order :is(strong, span) { position: relative; justify-self: start; } #order strong { --out: -26px -48px -34px; font-size: 19px; line-height: 1; } #order span { --out: -18px -44px; --shade: .26; font-size: 13px; color: var(--pale); transition: opacity .8s; } #order span.past { opacity: 0; }
@@ -100,4 +101,4 @@ body.play.aiming { cursor: none; }
 @media (max-width: 1000px) { #vitals { transform: translateX(-50%) scale(.85); } #order { top: calc(max(20px, 8vh) + 92px); } }
 @media (max-width: 819px) { #map { transform: scale(.7); transform-origin: left bottom; } #arms { transform: scale(.76); transform-origin: right bottom; } #vitals { transform: translateX(-50%) scale(.72); } }
 @media (max-height: 560px) { #map { transform: scale(.75); transform-origin: left bottom; } #arms { transform: scale(.8); transform-origin: right bottom; } }
-@media (prefers-reduced-motion: reduce) { #vitals.down .cells::before, #arms li.out, #bombs.out { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { #vitals.down .cells::before, #arms li.out, #bombs .out { animation: none !important; } }

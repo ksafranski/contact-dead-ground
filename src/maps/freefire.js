@@ -11,7 +11,7 @@ export const freefire = makePlace({
   id: 'freefire', name: 'Free Fire', sort: 'Rampage', goal: 'rampage', mast: null,
   about: 'A rocket launcher, no end of ammunition, and a village to knock down.', brief: 'Thirty-six raiders, and nothing here worth saving. You have a rocket launcher and all the ammunition you could want. Put holes in everything.',
   dares: [['Bring down the kirk tower', 'tower'], ['Five at once', 'five'], ['Be done within four minutes', 'brisk']], brisk: 240, landmark: { name: 'kirk tower', x: 12.2, z: 9.4, r: 2.9, above: 1.7 }, twists: [null, null, 'keg', 'sharp'],
-  kit: ['shotgun', 'rifle', 'rocket'], hand: 'rocket', endless: true, loot: [], horde: { total: 36, most: 8, bodies: { handgun: 7, shotgun: 7, launcher: 2, sniper: 2 } },
+  kit: ['shotgun', 'rifle', 'rocket'], hand: 'rocket', endless: true, loot: [], horde: { total: 36, most: 8, bodies: { ak: 4, makarov: 3, rpk: 1, shotgun: 7, launcher: 2, svd: 2 } },
   mid: [0, 0], cells: 100, plan: 48,
   land: { shift: [81.3, 5.4, 37, 2, 70, 22], rolling: 36, bumps: 5, rim: 28, open: [16, 66], track: false, patch: { of: 'cobbles', much: 0.6, within: [17, 25] }, shape(h, x, z) { const d = Math.hypot(x, z), low = (fbm2(x * 0.05, z * 0.05, 3) - 0.5) * 1.6 + (fbm2(x * 0.5, z * 0.5, 2) - 0.5) * 0.16; return h + (low - h) * (1 - smooth(26, 50, d)); } },
   site: SITE, hours: [14.9, 15.9], hour: 15.4, par: 300, air: { mist: 1.2, low: -1, thin: 0.06 },

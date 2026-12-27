@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GUNS } from '../assets/combat.js';
 import { createBattery } from '../game/battery.js';
 
-const LYING = { rocket: 24, launcher: 17 }; // the guns they pick up, and how far off each likes to fight with it, m
+const LYING = { rocket: 24, launcher: 17, m249: 15 }; // the guns they pick up, and how far off each likes to fight with it, m
 /** far: how far a man will go for a gun on the ground, or a big one, m. yours: nothing nearer to you than this is worth trying for, m. */
 const WORTH = { far: [15, 26], yours: [7, 10] };
 /** From how near and how far off you a big gun is any use to them, m. */

@@ -156,7 +156,7 @@ function returnToStart() {
   if (!state.inst?.gait) return;
   pad.stop(); state.inst.gait.reset(); equip(); setOut(); if (!chase.on) frame('front', true); fight.reset(); state.field?.reset(); state.squad?.reset(posts());
 }
-const pad = createMovePad($('move'), camera, { onReturn: returnToStart, onFire: (on) => fight.trigger(on), onCheck: () => fight.check(), onGrenade: () => fight.grenade(), onWeapon: (n, exact) => weapon(n, exact), onCrouch: () => fight.crouch() });
+const pad = createMovePad($('move'), camera, { onReturn: returnToStart, onFire: (on) => fight.trigger(on), onCheck: () => fight.check(), onGrenade: () => fight.grenade(), onWeapon: (n, exact) => weapon(n, exact), onCrouch: () => fight.crouch(), onCharge: (what) => fight.charge(what) });
 const fight = createFight({ renderer, scene, camera, groundAt, faces, onTake: (id) => hold(id), makeGun: (id) => byId[id].create(settingsFor(id)).object, onDown: returnToStart, say: toast, sound, hurrying: () => pad.hurrying(), feel: (strength, ms) => gamepad.buzz(strength, ms),
   sight: () => (chase.on ? { from: camera.position, dir: chase.look, start: chase.lead, held: chase.held, first: !!state.inst?.view, scope: sights.scope } : null),
   field: () => outside() ?? null, squad: () => (state.squad?.object.visible ? state.squad : null) });
@@ -196,7 +196,7 @@ function follows(on) { chase.set(on); controls.enabled = !on; fly = null; resize
 
 // ── Controller ────────────────────────────────────────────────────────────
 let cardTimer;
-const card = (names) => $('controls').replaceChildren(el('h2', { className: 'title', textContent: 'Controller' }), el('dl', {}, ...labels(names, { start: 'Return to start', select: 'Show or hide this', pad: 'Pick a gun. Down: first or third person' }).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })])));
+const card = (names) => $('controls').replaceChildren(el('h2', { className: 'title', textContent: 'Controller' }), el('dl', {}, ...labels(names, { start: 'Return to start', select: 'Show or hide this', down: 'First or third person' }).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })])));
 const showCard = (on, ms) => { clearTimeout(cardTimer); $('controls').hidden = !on; if (on && ms) cardTimer = setTimeout(() => showCard(false), ms); };
 const playing = () => state.asset?.category === 'Characters' && !!state.inst?.gait;
 /** Has him take this gun in hand. */
@@ -216,7 +216,7 @@ const gamepad = createGamepad({
     steady: (on) => sights.steady(on),
     fire: (on) => { if (!playing()) return; if (on && !chase.on) follows(true); fight.trigger(on); }, pedals: (gas, brake) => fight.drive.pedals(playing() ? gas : 0, playing() ? brake : 0),
     jump: () => playing() && pad.jump(), crouch: () => playing() && fight.crouch(),
-    check: () => playing() && fight.check(), grenade: () => { if (!playing()) return; if (!chase.on) follows(true); fight.grenade(); },
+    check: () => playing() && fight.check(), grenade: () => { if (!playing()) return; if (!chase.on) follows(true); fight.grenade(); }, charge: (what) => { if (!playing()) return; if (!chase.on) follows(true); fight.charge(what); },
     weapon,
     start: () => playing() && returnToStart(), select: () => showCard($('controls').hidden),
     connected(names) { pad.sticks = names; card(names); toast('Controller connected'); showCard(true, 9000); },
@@ -231,7 +231,7 @@ function frame(view = 'front', instant = false) {
   const a = state.asset, isBody = a.category === 'Characters', isField = a.id === 'field', gun = a.category === 'Weapons';
   let [yaw, pitch] = VIEWS[view], size = a.length;
   const t = new THREE.Vector3(0, isBody ? a.view.y : gun ? 1.2 : 0.4, 0);
-  if (gun) { t.z = { handgun: 0.05, rifle: 0.125, sniper: 0.215, shotgun: 0.165, launcher: 0.09, rocket: 0.16 }[a.id] ?? 0; if (view === 'front') { yaw = -1.12; pitch = 0.2; } if (view === 'side') yaw = -yaw; if (view === 'back') yaw = 1.12; if (view === 'detail') { yaw = -0.75; size *= 0.55; } }
+  if (gun) { t.z = { handgun: 0.03, makarov: 0.02, rifle: 0.175, sniper: 0.265, mk14: 0.19, m249: 0.17, ak: 0.15, svd: 0.24, rpk: 0.21, shotgun: 0.165, launcher: 0.09, rocket: 0.16 }[a.id] ?? 0; if (view === 'front') { yaw = -1.12; pitch = 0.2; } if (view === 'side') yaw = -yaw; if (view === 'back') yaw = 1.12; if (view === 'detail') { yaw = -0.75; size *= 0.55; } }
   if (isBody && view === 'detail') { t.y = a.view.detailY; size = a.view.detail; }
   if (isField) { t.y = 1; if (view === 'front') { yaw = 0.62; pitch = 0.1; } }
   const wide = gun || !isBody, fov = THREE.MathUtils.degToRad(camera.fov), aspect = camera.aspect * viewShare();

@@ -1,4 +1,5 @@
 // Shots in flight and what they do: bullets, pellets, grenades, damage, and the flash, dust and smoke they make.
+import { scoped, short } from './kinds.js';
 import * as THREE from 'three';
 import { clamp, lerp, rng, smooth } from '../kit/noise.js';
 import { LAYER } from '../kit/textures.js';
@@ -20,15 +21,23 @@ import { wearControls, weathered } from '../kit/materials.js';
  * sure: how far off it can be counted on, m, that is where two shots in three still land (for the shotgun, where two blasts are enough; for the launcher, as far as it will throw): [from the hip, with the sights up], or one number for both. Within that the marker turns red.
  * rounds: how many you set out with, and the most you can carry for it. found: how many are in one you take off a raider. The raiders themselves never run out.
  * drop: how much it falls on the way, 1 for as anything does. looks: what it is seen as (shells.js), if not a grenade. trail: 'rocket' for a burning one, 'thin' for hardly any smoke, and grenades leave a little. life: how long it may fly, s, 6 unless given.
+ * auto: goes on firing while the trigger is held, and strays farther (climb, radians a shot) the longer it does. bolt: worked by hand after each shot. brake: a block on the muzzle that throws the blast out to both sides.
+ * box: what kind of box, and what sort of dead man's pockets, it is filled from. per: how many of its rounds go for one of those, 1 unless given.
  * pierce: goes through an arm and on into the man behind it. fast: how fast its round looks, m/s, 210 unless given.
  */
 export const GUNS = {
-  handgun: { rounds: 60, found: 20, every: 0.32, spread: 0.0045, hip: 0.0025, pellets: 1, damage: 24, range: 90, sure: [36, 52], flash: 0.7, casing: { back: 0.13, wait: 0.03, kind: 0 } },
-  rifle: { rounds: 180, found: 60, every: 0.075, burst: 3, pause: 0.27, climb: 0.0014, spread: 0.0022, hip: 0.0068, pellets: 1, damage: 17, range: 150, sure: [28, 75], fast: 300, flash: 0.75, casing: { back: 0.53, wait: 0.02, kind: 2, size: 0.72 } },
-  sniper: { rounds: 20, found: 10, every: 1.5, spread: 0.0008, hip: 0.013, pellets: 1, damage: 84, range: 260, sure: [20, 240], pierce: true, fast: 430, flash: 1.05, casing: { back: 0.76, wait: 0.66, kind: 2 } },
-  shotgun: { rounds: 24, found: 8, every: 0.95, spread: 0.034, pellets: 9, damage: 11, range: 60, sure: 17, flash: 1.15, casing: { back: 0.5, wait: 0.42, kind: 1 } },
-  launcher: { rounds: 12, found: 8, every: 1.15, spread: 0.008, speed: 24, blast: 130, radius: 4.8, sure: 38, flash: 0.8 },
-  rocket: { rounds: 8, found: 3, every: 2.5, spread: 0.0035, hip: 0.004, speed: 62, drop: 0.16, looks: 'rocket', trail: 'rocket', blast: 210, radius: 5.8, power: 2, steel: 1.75, range: 170, sure: [70, 130], flash: 1.25 },
+  handgun: { rounds: 68, found: 20, every: 0.24, spread: 0.0042, hip: 0.0025, pellets: 1, damage: 26, range: 90, sure: [36, 52], flash: 0.7, box: 'handgun', casing: { back: 0.11, wait: 0.03, kind: 0 } },
+  rifle: { rounds: 210, found: 60, every: 0.068, burst: 3, pause: 0.25, climb: 0.0014, spread: 0.0019, hip: 0.0068, pellets: 1, damage: 21, range: 180, sure: [30, 85], fast: 320, flash: 0.75, box: 'rifle', casing: { back: 0.62, wait: 0.02, kind: 2, size: 0.72 } },
+  sniper: { rounds: 20, found: 10, every: 1.5, spread: 0.0006, hip: 0.013, pellets: 1, damage: 135, range: 340, sure: [20, 300], pierce: true, bolt: true, brake: true, fast: 480, flash: 1.3, box: 'sniper', casing: { back: 0.84, wait: 0.66, kind: 2, size: 1.12 } },
+  mk14: { rounds: 80, found: 30, every: 0.26, spread: 0.0012, hip: 0.0105, pellets: 1, damage: 46, range: 240, sure: [26, 130], pierce: true, fast: 380, flash: 0.95, box: 'sniper', per: 3, casing: { back: 0.68, wait: 0.03, kind: 2 } },
+  m249: { rounds: 200, found: 100, every: 0.078, auto: true, climb: 0.0011, spread: 0.0042, hip: 0.0098, pellets: 1, damage: 21, range: 180, sure: [20, 48], fast: 320, flash: 0.82, box: 'rifle', per: 1.5, casing: { back: 0.6, wait: 0.02, kind: 2, size: 0.72 } },
+  makarov: { rounds: 48, found: 16, every: 0.26, spread: 0.0055, hip: 0.0028, pellets: 1, damage: 22, range: 75, sure: [28, 40], flash: 0.62, box: 'handgun', casing: { back: 0.09, wait: 0.03, kind: 0, size: 0.94 } },
+  ak: { rounds: 180, found: 30, every: 0.1, auto: true, climb: 0.0014, spread: 0.0032, hip: 0.0075, pellets: 1, damage: 23, range: 160, sure: [24, 62], fast: 300, flash: 0.85, box: 'rifle', casing: { back: 0.57, wait: 0.02, kind: 2, size: 0.68 } },
+  svd: { rounds: 30, found: 10, every: 0.5, spread: 0.0012, hip: 0.013, pellets: 1, damage: 74, range: 280, sure: [20, 190], pierce: true, fast: 400, flash: 1, box: 'sniper', per: 1.5, casing: { back: 0.74, wait: 0.03, kind: 2 } },
+  rpk: { rounds: 150, found: 75, every: 0.1, auto: true, climb: 0.0009, spread: 0.0036, hip: 0.0092, pellets: 1, damage: 23, range: 180, sure: [22, 56], fast: 300, flash: 0.85, box: 'rifle', casing: { back: 0.685, wait: 0.02, kind: 2, size: 0.68 } },
+  shotgun: { rounds: 24, found: 8, every: 0.95, spread: 0.034, pellets: 9, damage: 11, range: 60, sure: 17, flash: 1.15, box: 'shotgun', casing: { back: 0.5, wait: 0.42, kind: 1 } },
+  launcher: { rounds: 12, found: 8, every: 1.15, spread: 0.008, speed: 24, blast: 130, radius: 4.8, sure: 38, flash: 0.8, box: 'launcher' },
+  rocket: { rounds: 8, found: 3, every: 2.5, spread: 0.0035, hip: 0.004, speed: 62, drop: 0.16, looks: 'rocket', trail: 'rocket', blast: 210, radius: 5.8, power: 2, steel: 1.75, range: 170, sure: [70, 130], flash: 1.25, box: 'rocket' },
 };
 /**
  * What is too heavy to carry, and is fired from where it stands (heavy.js, crew.js). high: thrown up steeply, to come down on something; else as flat as will reach. near, far: how far off it can be laid, m. wide: how far to either side of the way it was set up, radians.
@@ -199,7 +208,7 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     limp += (Math.random() - 0.5) * 0.02 - limp * 0.06; const rpm = lerp(760, 2850, revs) * (1 + limp), k = rpm < RPM[1][1] ? clamp((rpm - RPM[0][1]) / (RPM[1][1] - RPM[0][1])) : 1 + clamp((rpm - RPM[1][1]) / (RPM[2][1] - RPM[1][1])), loud = 0.55 + 0.3 * work + 0.2 * revs;
     RPM.forEach(([name, own], i) => sound.hum(name, loud * Math.sqrt(clamp(1 - Math.abs(k - i))), at, rpm / own)); sound.hum('jeep-rattle', shakes, at, 0.94 + 0.12 * shakes);
   }
-  const HIT = { stone: 'hit-stone', rock: 'hit-stone', metal: 'hit-metal', wood: 'hit-wood', water: 'hit-water', body: 'hit-body' }, SHOT = { handgun: 'pistol', rifle: 'rifle', sniper: 'sniper', shotgun: 'shotgun', launcher: 'launcher', rocket: 'rocket' };
+  const HIT = { stone: 'hit-stone', rock: 'hit-stone', metal: 'hit-metal', wood: 'hit-wood', water: 'hit-water', body: 'hit-body' }, SHOT = { handgun: 'pistol', rifle: 'rifle', sniper: 'magnum', mk14: 'heavy', m249: 'saw', makarov: 'makarov', ak: 'ak', svd: 'heavy', rpk: 'rpk', shotgun: 'shotgun', launcher: 'launcher', rocket: 'rocket' };
   /**
    * Fires whatever `man` is holding at a point. shaky: extra spread (radians). weak: damage multiplier.
    * The barrel has to be more or less on target already; this only takes out the last few degrees.
@@ -209,10 +218,11 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
     const { pos, dir } = man.inst.fire(), to = target.clone().sub(pos), far = to.length(), mine = man.side === 'player';
     to.normalize(); if (gun.speed) { const lob = lobFor(man.inst.weapon, Math.hypot(to.x, to.z) * far, mine ? undefined : HIGH), flat = Math.hypot(to.x, to.z) || 1e-6, a = Math.atan2(to.y, flat) + lob; to.set((to.x / flat) * Math.cos(a), Math.sin(a), (to.z / flat) * Math.cos(a)); }
     const off = dir.angleTo(to); if (off > 0.14 && far > 1.5) to.lerp(dir, 1 - 0.14 / off).normalize();
-    const from = mine ? null : pos; hear(SHOT[man.inst.weapon], from); if (gun.pellets > 1) hear('pump', from, { delay: 0.32 }); if (man.inst.weapon === 'sniper') hear('bolt', from, { delay: 0.4 }); if (gun.speed) hear('chamber', from, { delay: gun.trail ? 1.35 : 0.16 });
-    const f = gun.flash; flashAt(pos.clone().addScaledVector(dir, 0.3), (man.inst.weapon === 'sniper' && !mine ? 4 : 10) * f, 38); // a sniper's flash is seen, but doesn't light up the trees round him
-    const hot = barrels.get(man) ?? { heat: 0, wait: 0 }; hot.heat = Math.min(1.6, hot.heat + (gun.burst ? 0.4 : 0.9)); hot.gun = man.inst.weapon; hot.haze = haze; barrels.set(man, hot);
-    fx.muzzle(pos, dir, f, haze * (mine ? 1 - 0.4 * clamp(hot.heat - 0.6) : 1), gun.burst ? 0.5 : 1, mine ? V().crossVectors(dir, UP).normalize().multiplyScalar(1.5).addScaledVector(UP, 0.35) : undefined); // his own drifts off to the right, and thins as he keeps firing
+    const from = mine ? null : pos; hear(SHOT[man.inst.weapon], from); if (gun.pellets > 1) hear('pump', from, { delay: 0.32 }); if (gun.bolt) hear('bolt', from, { delay: 0.4 }); if (gun.speed) hear('chamber', from, { delay: gun.trail ? 1.35 : 0.16 });
+    const f = gun.flash; flashAt(pos.clone().addScaledVector(dir, 0.3), (scoped(man.inst.weapon) && !mine ? 4 : 10) * f, 38); // a sniper's flash is seen, but doesn't light up the trees round him
+    const hot = barrels.get(man) ?? { heat: 0, wait: 0 }; hot.heat = Math.min(1.6, hot.heat + (gun.burst || gun.auto ? 0.4 : 0.9)); hot.gun = man.inst.weapon; hot.haze = haze; barrels.set(man, hot);
+    fx.muzzle(pos, dir, f, haze * (mine ? 1 - 0.4 * clamp(hot.heat - 0.6) : 1), gun.burst || gun.auto ? 0.5 : 1, mine ? V().crossVectors(dir, UP).normalize().multiplyScalar(1.5).addScaledVector(UP, 0.35) : undefined); // his own drifts off to the right, and thins as he keeps firing
+    if (gun.brake) for (const s of [-1, 1]) fx.muzzle(pos.clone().addScaledVector(dir, -0.05), V().crossVectors(dir, UP).normalize().multiplyScalar(s).addScaledVector(dir, -0.35).normalize(), f * 0.55, haze * 0.5, 0.5); // out of both sides of the brake, and back
     if (gun.casing) { const side = V().crossVectors(dir, UP).normalize(); thrown.push({ wait: gun.casing.wait, kind: gun.casing.kind, size: gun.casing.size ?? 1, p: pos.clone().addScaledVector(dir, -gun.casing.back).addScaledVector(side, 0.03), v: side.multiplyScalar(1.7 + random() * 0.8).addScaledVector(UP, 1.5 + random() * 0.8).addScaledVector(dir, -0.3 + rnd(0.3)) }); }
     if (gun.speed) {
       if (gun.trail === 'rocket') { const rear = pos.clone().addScaledVector(dir, -0.94); fx.backblast(rear, dir.clone().negate(), groundAt(rear.x, rear.z)); }
@@ -410,7 +420,7 @@ export function createCombat({ renderer, groundAt, field = () => null, people, h
   function handle() {
     for (const m of people()) {
       const { inst } = m, now = inst.drawn, was = m.drew ?? now, from = m.side === 'player' ? null : inst.object.position; m.drew = now;
-      if (Math.abs(now - was) < 0.3) { if (was < 0.4 && now >= 0.4) hear(inst.weapon === 'handgun' ? 'unholster' : 'draw', from); else if (was >= 0.4 && now < 0.4) hear('stow', from); }
+      if (Math.abs(now - was) < 0.3) { if (was < 0.4 && now >= 0.4) hear(short(inst.weapon) ? 'unholster' : 'draw', from); else if (was >= 0.4 && now < 0.4) hear('stow', from); }
       if (!inst.down) m.fell = false; else if (!m.fell && inst.down > 0.2) { const c = inst.core(); if (inst.down > 1.5 || c.y - groundAt(c.x, c.z, c.y) < 0.45) { m.fell = true; hear('body-fall', from && c); } }
     }
   }

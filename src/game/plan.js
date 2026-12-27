@@ -1,4 +1,5 @@
 // What a run is made of: who is where, what lies about, what light it is, and the one thing that is odd about it. All of it follows from the map and a number, so the same number is always the same run.
+import { issued } from '../assets/kinds.js';
 import { lerp, rng } from '../kit/noise.js';
 
 export const TWISTS = {
@@ -55,7 +56,7 @@ export function makePlan(place, { seed = roll(), twist = null, open = () => fals
   if (place.chief && stops.length) lead(stops.at(-1).men.find((m) => !m.tag.endsWith('crew')));
   if (stops.length) raiders.push(...stops[0].men, ...stops[1].men);
   // Two men to each of their howitzers: one at its wheels, one at its shells
-  const works = !!place.battery?.relief, pairOf = (i, more = 0) => { const { at, yaw } = place.heavy[i], out = (u, v) => [at[0] + Math.cos(yaw) * u + Math.sin(yaw) * v, at[1] - Math.sin(yaw) * u + Math.cos(yaw) * v]; return [[[1.05, -0.95]], [[-0.55, -1.7], [-0.9, -2.3]]].map((beat, k) => ({ weapon: k ? 'shotgun' : 'handgun', at: out(...beat[0]), beat: beat.map(([u, v]) => out(u, v)), hold: 12, skin: SKINS[(i * 2 + k + seed + more) % SKINS.length], temper: 'wary', tag: `crew${i}`, yaw, ...(works ? { face: yaw, serves: true, stays: true } : null) })); };
+  const works = !!place.battery?.relief, pairOf = (i, more = 0) => { const { at, yaw } = place.heavy[i], out = (u, v) => [at[0] + Math.cos(yaw) * u + Math.sin(yaw) * v, at[1] - Math.sin(yaw) * u + Math.cos(yaw) * v]; return [[[1.05, -0.95]], [[-0.55, -1.7], [-0.9, -2.3]]].map((beat, k) => ({ weapon: k ? 'shotgun' : 'ak', at: out(...beat[0]), beat: beat.map(([u, v]) => out(u, v)), hold: 12, skin: SKINS[(i * 2 + k + seed + more) % SKINS.length], temper: 'wary', tag: `crew${i}`, yaw, ...(works ? { face: yaw, serves: true, stays: true } : null) })); };
   if (place.battery) (place.heavy ?? []).forEach(({ kind }, i) => { if (kind === 'howitzer') raiders.push(...pairOf(i)); });
   // Those who come along the road, each in his seat (assets/vehicles.js). guard: he looks after the supplies, and from where: [how far out from its side, how far forward of its middle]
   let convoy = null; if (place.convoy) {
@@ -91,8 +92,10 @@ export function makePlan(place, { seed = roll(), twist = null, open = () => fals
   const [hx, hz, turn] = one(place.hides ?? [[0, 0, 0]]), [lx, lz] = world([hx, hz]), left = place.loot.slice(0, 1).map((id) => ({ id, x: lx, z: lz, yaw: turn })); for (const s of place.stops ?? []) { const on = mixed(r, s.shelves), guns = mixed(r, s.hides); s.supplies.slice(0, twist === 'dry' ? -1 : undefined).forEach((kind, i) => { const [x, z, yaw] = on[i]; boxes.push({ kind, x, z, yaw }); }); s.loot.forEach((id, i) => { const [x, z, yaw] = guns[i]; left.push({ id, x, z, yaw }); }); } for (const id of place.loot.slice(1)) { const [u, v, a] = one(place.hides.filter((h) => h[0] !== hx)), [x, z] = world([u, v]); left.push({ id, x, z, yaw: a }); }
   if (start.rocket) { const [x, z] = start.rocket, a = place.toward(start.at, start.rocket); left.push({ id: 'rocket', x, z, yaw: a + 1.35 }); boxes.push({ kind: 'rocket', x: x + 0.75 * Math.sin(a + 0.35), z: z + 0.75 * Math.cos(a + 0.35), yaw: a + 3.35 }); } // and a rocket launcher, the same way
   if (start.rifle) { const [x, z] = start.rifle, a = place.toward(start.at, start.rifle); left.push({ id: 'sniper', x, z, yaw: a + 1.35 }); boxes.push({ kind: 'sniper', x: x + 0.62 * Math.sin(a + 0.3), z: z + 0.62 * Math.cos(a + 0.3), yaw: a + 3.35 }); } // a sniper rifle lying across the way in, with a box of rounds behind it
+  if (start.rifle && place.arms !== false) { const [x, z] = start.rifle, a = place.toward(start.at, start.rifle), [far, side] = place.spare ?? [0.4, -1.5]; left.push({ id: seed % 2 ? 'm249' : 'mk14', x: x + far * Math.sin(a) + side * Math.cos(a), z: z + far * Math.cos(a) - side * Math.sin(a), yaw: a + 1.1 }); } // and beside it a machine gun or a heavy rifle, turn about
   if (place.behind) for (const s of stops) s.after = ['handgun', 'shotgun'].map((weapon, i) => ({ weapon, hold: 10, temper: 'bold', tag: 'behind', skin: SKINS[(i + 5 + seed) % SKINS.length] }));
   const extra = place.more ? Array.from({ length: whole(place.more) }, (_, i) => ({ weapon: guns[(i + 1) % guns.length] === 'launcher' ? 'shotgun' : guns[(i + 1) % guns.length], hold: 9, temper: i % 2 ? 'steady' : 'bold', skin: SKINS[(i + 3 + seed) % SKINS.length] })) : [];
+  for (const list of [raiders, extra, convoy?.men, ...stops.flatMap((s) => [s.men, s.after]), ...(late ?? []).map((l) => l.men), ...(waves ?? []).map((w) => w.men)]) list?.forEach(issued);
   return {
     place, seed, twist, hour, start, raiders, late, stops, extra, convoy, /** Two men to take over howitzer no. i of place.heavy, for as many times as the map allows. */ relief: { pairs: place.battery?.relief?.pairs ?? 0, pairOf }, barrels, boxes, left, r, exit, dumps: dumps.map((d, i) => { const [x, z] = world([d.reduce((n, o) => n + o[0], 0) / d.length, d.reduce((n, o) => n + o[1], 0) / d.length]); return { x, z, from: dumps.slice(0, i).flat().length, n: d.length }; }),
     air: { ...place.air, ...(twist === 'fog' ? { mist: Math.max(place.air?.mist ?? 1, 11), low: 4, thin: 0.02 } : null) },

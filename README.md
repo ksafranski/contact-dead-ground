@@ -70,7 +70,7 @@ wall, on a slope or in the water. To check only some of it, name it: `npm run ch
 It needs three `dares` (what earns them is `done.add('…')` in `run.js`) and a picture, 1600 × 900, in `public/maps/<id>.jpg`. Have a look round it at `/stage` first.
 
 **A gun.** Start with its line in `GUNS` in `src/assets/combat.js`, then run `npm run check -- guns`: it lists everything else the gun needs, table by table, and in which file.
-Its shape goes in `src/assets/weapons.js`. If raiders are to carry it, it also needs a line in `DRILL` in `src/assets/squad.js`.
+Its shape goes in `src/assets/arms.us.js` or `arms.ru.js` and is entered in `weapons.js`. One that is carried and drawn like another needs only a line in `LIKE` in `kinds.js` for that; a table then holds it only where it differs. If raiders are to carry it, it also needs a line in `DRILL` in `src/assets/squad.js`.
 
 **A goal.** Another function in `GOALS` in `src/game/run.js`. It returns `update(dt)`, `task()` (what the display says and points to), `last()` (whether the one who
 has just fallen was the last) and `dispose()`; `finish(won, why)` ends the run. `rampage` is the shortest to start from.
@@ -97,6 +97,7 @@ and `of` is any surface. `src/maps/steelwork.js` has some ready made: a `shelter
 - `src/kit/contact.js`: where two tilted blocks touch. Loose stones lie on each other by this.
 - `src/assets/`: the models, and everything that moves and breaks. The game and the workshop both use them.
 - `src/assets/characters.js`: the rig all characters share. Their bodies are in `trooper.parts.js`, `mech.parts.js`, `raider.parts.js` and `officer.parts.js`.
+- `src/assets/arms.us.js`, `arms.ru.js`: the American guns and the Russian ones, with the parts they share in `arms.parts.js`. `kinds.js`: which gun is handled like which. `charge.js`: how C4, a mine and the detonator look.
 - `src/assets/squad.js`: the enemy soldiers in the field. `tactics.js`: how they fight.
 - `src/assets/sound.js`: what is heard, and how loud. The recordings are in `public/sounds/`.
 - `src/assets/locomotion.js`: walk, run and jump. Arrow keys move, Shift runs, Space jumps, C crouches, the mouse aims, a click fires, E hits with the gun and G throws a grenade. Top speed, acceleration, turn rate and jump strength per character are the `gait` values in `characters.js`.
@@ -112,19 +113,28 @@ weapons without a browser, and warns if a sculpt is clipped by its bounds; it tr
 
 ## Drawing weapons
 
-He carries three guns, `KIT` at the top of `src/assets/characters.js`: handgun, assault rifle and shotgun to begin with. Changing weapon or stance plays a
+He carries three guns, `KIT` at the top of `src/assets/characters.js`: 9 mm pistol, M16 and shotgun to begin with. Changing weapon or stance plays a
 draw: the hand reaches the mount (the handgun on the right thigh, long guns over either shoulder; `HOME` says which goes where), brings the weapon
 round, and the other hand joins. Putting away is the same motion backwards, and a swap does one then the other. Timing and paths are in `DRAW`.
 
-The assault rifle fires three rounds to a pull, and goes on in threes while the trigger is held (`burst`, `every` and `pause` in `GUNS`, `src/assets/combat.js`).
-The sniper rifle is worked by hand: after each shot he reaches for the bolt and draws it back (`cycle` in `src/assets/weapons.js`).
+| His side | | The raiders | |
+| --- | --- | --- | --- |
+| 9 mm pistol (`handgun`) | one shot a pull | Makarov (`makarov`) | one shot a pull, weaker |
+| M16 (`rifle`) | three rounds a pull | AK (`ak`) | automatic, harder hitting, less exact |
+| M249 (`m249`) | automatic, 200 rounds on a belt | RPK (`rpk`) | automatic, long barrel |
+| Mk 14 (`mk14`) | one heavy round a pull, no scope | SVD (`svd`) | quick to fire again, scope |
+| .300 Magnum (`sniper`) | bolt action, scope, muzzle brake; kills with one hit to the body | | |
+
+The M16 goes on in threes while the trigger is held (`burst`, `every` and `pause` in `GUNS`, `src/assets/combat.js`); a gun with `auto` fires for as long as it is held, wider the longer it goes on.
+The .300 is worked by hand: after each shot he reaches for the bolt and draws it back (`cycle` in `src/assets/weapons.js`). Its brake throws the flash out to both sides.
 
 ## Picking up guns
 
 Standing over a gun he doesn't have, on the ground or by a fallen raider, he is offered it, and the button that changes weapon (L1, R1 or the top
 button; Q on the keyboard) takes it. The gun in his hand is dropped and the new one takes its place among the three. How near he has to be (`NEAR`) and
 how long before a gun he has just dropped is offered again (`AGAIN`) are at the top of `src/play/fight.js`.
-A sniper rifle lies near every start with a box of rounds beside it (`rifle` in each map's `starts`), on every map but Long Shot, where you set out with one.
+A sniper rifle lies near every start with a box of rounds beside it (`rifle` in each map's `starts`), on every map but Long Shot, where you set out with one. Next to it lies an M249 or an Mk 14, by the number of the layout.
+What the raiders drop can be taken like any other gun. One box serves several: `box` in `GUNS` says which kind, and `per` how the rounds are counted.
 `src/assets/loose.js` is how a gun falls and lies. Explosions throw them about. Return to start puts everything back.
 
 Rounds run out, but there is no reloading. Taking them needs no button: walking past a fallen raider, a dropped gun of a kind he already has or a box
@@ -151,8 +161,8 @@ The Trooper and Mech pages in the field are the play test: walk up the path from
   (`tuck` keeps the elbows down out of the way). Parts he sees up close keep their full detail: `close` in the table at the end of `trooper.parts.js`.
   The left hand is a fist, except on the shotgun's pump: there everyone uses `cradle`, a hand laid out on the gun itself with the fingers slanting forward (`src/assets/hold.js`). V, or down on the
   D-pad, switches to third person. Holding the right mouse button raises the sights; a click of the right stick raises them until the next click.
-- With the assault rifle he looks along the rail: a ring at the back, a post at the front, nothing drawn on the screen but a dot.
-- With the sniper rifle that is the scope: a narrow view (`GLASS` in `src/play/sights.js`, degrees), slower turning, a slight drift, and the distance shown.
+- With the M16 he looks through the rear sight: a ring at the back, a post at the front, nothing drawn on the screen but a dot.
+- With the .300 and the SVD that is the scope: a narrow view (`GLASS` in `src/play/sights.js`, degrees), slower turning, a slight drift, and the distance shown.
 - Changing guns, or picking one up, always brings the view back out. To aim again, press again.
   The glass itself is drawn in `src/play/hud.js`.
 - Each gun has its own marker in the middle of the screen (`#sight[data-gun=…]` in `src/play/hud.css`), as wide as the gun really shoots. It turns red only
@@ -322,6 +332,14 @@ The four of the convoy. `src/assets/trucks.js` has how they look, `vehicles.js` 
 - `src/play/drive.js`: getting in and out (`createSeat`, which the gun uses too), the wheel and pedals, and running people down (`RAM`). `trail` in `chase.js` is the view.
 - `npm run check` drives it along the map's road and into a wall both ways, sets off grenades by it and pushes it up again, and says if it gets stuck, turns over on the road or ends up inside something. It also drives it up made-up hills and through sandbags.
 
+## C4 and mines
+
+He sets out with three of each (`PACK` in `src/play/charges.js`), and there is one more of each with every box of grenades.
+
+- **C4**: X, or left on the D-pad, tosses it where he looks, up to about nine metres. It stays on whatever it meets: the ground, a wall, the side of a truck, which takes it along. T, or right on the D-pad, sets off all of it, one after another.
+- **Mine**: B, or up on the D-pad. He goes down on one knee and lays it in front of him. It is live after about a second (`ARM`), and then waits for a raider's boot or the wheel of his truck (`TREAD`, `WHEEL`). It doesn't go off under the player.
+- An explosion close by sets off either. How strong they are is `DOES`; the map in the helmet shows where they lie. The raiders have none, and don't look out for them.
+
 ## Explosions
 
 Everything that blows up goes through `explode(point, { harm, radius, power })` in `src/assets/combat.js`. A grenade is power 1; a weapon in `GUNS`
@@ -368,9 +386,9 @@ M turns the sound off and on, and the Sound slider in the workshop sets the volu
 To swap one, replace its file in `public/sounds/`, keeping the name. To add a version, save it with the next number and raise `files` in the list.
 The recordings were made with ElevenLabs, in the flows "Game sound effects", "Game sound effects, part 2" (horn, flag, tick) and "Raider voices", which have more takes of each.
 The `ru-` files are the raiders' lines, numbered by voice; `raider-cry` goes by voice too, and `CRIES` in `voices.js` says how many each has.
-The `rifle` shots were made for the assault rifle.
+The `rifle` shots were made for the assault rifle. `ak`, `rpk`, `saw` (the M249), `makarov`, `heavy` (Mk 14 and SVD) and `magnum` are made from recordings that were already there.
 The `rocket`, `shell`, `mortar`, `incoming`, `breech` and `crank` files, for the heavy weapons, are from "Game sound effects", and so are `mounted`, `brakes`, `hiss`, `tank-blast` and `engine`, for the convoy. The four `jeep-` files are not recordings: `scripts/engine.mjs` works them out.
-The `pin` was made for the thrown grenade. `swing`, `punch`, `check`, `frag-knock`, `frag-soft`, `sniper`, `bolt` and `empty` were cut from recordings that were already there.
+The `pin` was made for the thrown grenade. `swing`, `punch`, `check`, `frag-knock`, `frag-soft`, `bolt` and `empty` were cut from recordings that were already there.
 The `stone-thud`, `stone-knock`, `stone-crumble`, `rubble` and `collapse` files were cut from its `stone-fall`, `stone-break` and `debris`. `stone-fall` and `debris` are kept for that, and never played.
 
 ## Picture
@@ -383,7 +401,7 @@ The `stone-thud`, `stone-knock`, `stone-crumble`, `rubble` and `collapse` files 
 (8BitDo pads mostly show up as one), PlayStation, and Xbox for the rest. The screens and the helmet display use those names; `labels` is the list of what does what.
 
 - A always hits with the gun and B always jumps, wherever the make has put them; on a PlayStation pad that is Circle and Cross. Y always crouches (Triangle on a PlayStation pad), and the last of the four runs while it is held. Everything else goes by position.
-- R2 fires, L2 throws a grenade, L1 and R1 go round the guns he carries or take what is on the ground. Left, right and up on the D-pad go straight to a gun. On the keyboard that is Q, and 1 to 3.
+- R2 fires, L2 throws a grenade, L1 and R1 go round the guns he carries or take what is on the ground. On the keyboard that is Q, and 1 to 3 go straight to a gun. On the D-pad, left tosses C4, right sets it off and up lays a mine.
 - Clicking the right stick steadies the aim, clicking the left one runs. Running ends the steady aim, and the other way about.
 - Start pauses, carries on, and starts whatever is waiting to be started. Select changes between first and third person, and so does down on the D-pad. At `/stage` Start goes back to the start and Select shows the list.
 - In a menu A and B wait half a second when it comes up (`CALM`), so that a blow struck just then doesn't pick something.

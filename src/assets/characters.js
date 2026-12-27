@@ -7,6 +7,8 @@ import { clamp, lerp, smooth } from '../kit/noise.js';
 import { weathered, visorMaterial, glowMaterial, wearControls } from '../kit/materials.js';
 import { SHADOW_ONLY, rod, tube } from '../kit/hardsurface.js';
 import { fragMesh } from './frag.js';
+import { chargeMesh, clickerMesh, mineMesh } from './charge.js';
+import { like, own, short } from './kinds.js';
 import { createGait } from './locomotion.js';
 import { createRagdoll } from './ragdoll.js';
 import * as trooper from './trooper.parts.js';
@@ -33,12 +35,12 @@ const DRAW = { right: over(R), left: over(L), outer: over(R), thigh: { hand: R, 
 export const KIT = ['handgun', 'rifle', 'shotgun'];
 const HOME = { handgun: 'thigh', shotgun: 'right', rifle: 'left', sniper: 'left', launcher: 'left', rocket: 'left' };
 /** On his back: how far each long gun sits above and behind where the shotgun does, m, on either side (they are not the same on both sides), and how far out the one on top goes. */
-const BULK = { shotgun: { up: 0, right: 0, left: 0.021 }, rifle: { up: 0.02, right: 0.012, left: 0.012 }, sniper: { up: 0.02, right: 0.046, left: 0.004 }, launcher: { up: -0.06, right: 0.026, left: 0.026 }, rocket: { up: -0.04, right: 0.02, left: 0.02 } }, ON_TOP = 0.115;
+const BULK = { shotgun: { up: 0, right: 0, left: 0.021 }, rifle: { up: 0.02, right: 0.012, left: 0.012 }, sniper: { up: 0.02, right: 0.046, left: 0.004 }, launcher: { up: -0.06, right: 0.026, left: 0.026 }, rocket: { up: -0.04, right: 0.02, left: 0.02 }, m249: { up: 0, right: 0.05, left: 0.05 } }, ON_TOP = 0.115;
 /** Guns whose front end his left hand lies under, fingers slanting forward (see hold.js). */
 const CRADLED = new Set(['shotgun', 'rifle', 'sniper', 'rocket']);
 
 /** Recoil: back (m) and up (radians) at the peak of the kick, and how hard it rocks the body. */
-const RECOIL = { handgun: { back: 0.016, up: 0.1, rock: 0.35 }, rifle: { back: 0.016, up: 0.02, rock: 0.32 }, sniper: { back: 0.055, up: 0.085, rock: 1.15 }, shotgun: { back: 0.05, up: 0.12, rock: 1 }, launcher: { back: 0.045, up: 0.1, rock: 0.9 }, rocket: { back: 0.03, up: 0.06, rock: 1 } };
+const RECOIL = { handgun: { back: 0.017, up: 0.105, rock: 0.38 }, rifle: { back: 0.018, up: 0.023, rock: 0.36 }, sniper: { back: 0.066, up: 0.1, rock: 1.4 }, shotgun: { back: 0.05, up: 0.12, rock: 1 }, launcher: { back: 0.045, up: 0.1, rock: 0.9 }, rocket: { back: 0.03, up: 0.06, rock: 1 }, mk14: { back: 0.034, up: 0.05, rock: 0.7 }, m249: { back: 0.017, up: 0.016, rock: 0.34 }, makarov: { back: 0.015, up: 0.09, rock: 0.3 }, ak: { back: 0.019, up: 0.027, rock: 0.38 }, rpk: { back: 0.017, up: 0.018, rock: 0.34 }, svd: { back: 0.04, up: 0.062, rock: 0.85 } };
 /** Through his own eyes: where they are from the head joint [up, forward]. */
 const EYES = { trooper: [0.15, 0.1], mech: [0.18, 0.12], raider: [0.14, 0.09], officer: [0.14, 0.09] };
 /** ...and where the grip of each weapon sits from them: at the hip, and raised to look along (the height is worked out). m: left, up, forward. tuck: elbows in and down, so his forearm comes up from below instead of across the view. */
@@ -46,6 +48,7 @@ const SEEN = { handgun: { hip: [-0.1, -0.2, 0.5], near: 0.46 }, rifle: { hip: [-
 /**
  * What his left hand can do besides holding a weapon. keys: at which second his wrist is where (left, up and forward of his eyes, m), how far the limb has come up (degrees: 0 hanging, 90 straight ahead, 180 overhead),
  * how far the palm is turned down or forward (degrees), how far the chest goes round with it (radians, left +) and how far it bends forward. In the first and last the hand is on the weapon.
+ * stick, lay, click: C4 tossed underhand, a mine put down, and the box that sets the C4 off brought up before him. keep: until when it stays in his hand.
  * at: when the fist lands or the grenade leaves. till: how much later it can still land, for somebody who is not quite within reach yet. from: when it has the grenade. elbow: where that points.
  * check: slamming the side of the gun into somebody, both hands on it. Here the keys say where the grip of the gun is (left, up and forward of his eyes, m), how far the barrel is turned to the left and up (degrees),
  * the turn and the bend of his chest, and how far the gun is rolled over (degrees). It is drawn in and across, driven out, and brought back. elbows: where they point, left and right.
@@ -56,8 +59,13 @@ export const SLAM = LONG.at(-1)[0];
 const MOVES = {
   check: { at: 0.19, till: 0.12, gun: true, elbows: [[0.7, -1, -0.1], [-1, -0.5, -0.25]], keys: LONG, handgun: [[0], [0.1, -0.17, -0.22, 0.28, 40, 10, -0.24, -0.02, 6], [0.2, -0.09, -0.13, 0.68, 76, 8, 0.3, 0.19, -6], [0.29, -0.08, -0.13, 0.66, 76, 6, 0.28, 0.18, -6], [0.45, -0.09, -0.19, 0.44, 34, 2, 0.05, 0.03, 0], [0.66]] },
   punch: { at: 0.19, till: 0.08, elbow: [0.75, -1, -0.35], keys: [[0], [0.12, 0.27, -0.27, 0.17, 62, 10, 0.16, -0.03], [0.21, 0.03, -0.1, 0.62, 90, 96, -0.46, 0.13], [0.28, 0.03, -0.12, 0.6, 88, 96, -0.42, 0.12], [0.44, 0.2, -0.28, 0.34, 74, 40, -0.12, 0.03], [0.66]] },
+  stick: { at: 0.4, from: 0.13, elbow: [1, -0.6, 0], keys: [[0], [0.15, 0.24, -0.5, 0.12, 24, 0, 0.08, 0.05], [0.29, 0.24, -0.3, 0.16, 62, 40, 0.2, -0.02], [0.4, 0.08, -0.13, 0.56, 92, 84, -0.2, 0.1], [0.52, 0.02, -0.24, 0.52, 72, 70, -0.26, 0.12], [0.66, 0.12, -0.34, 0.36, 58, 30, -0.1, 0.04], [0.86]] },
+  lay: { at: 0.52, from: 0.14, elbow: [1, -0.1, -0.2], keys: [[0], [0.18, 0.22, -0.5, 0.16, 30, 60, 0.05, 0.1], [0.4, 0.06, -0.66, 0.44, 50, 84, -0.16, 0.5], [0.58, 0.04, -0.7, 0.46, 50, 84, -0.18, 0.55], [0.82, 0.14, -0.42, 0.36, 50, 40, -0.06, 0.16], [1.05]] },
+  click: { at: 0.24, from: 0.1, keep: 0.5, elbow: [1, -0.8, -0.1], keys: [[0], [0.17, 0.13, -0.17, 0.36, 112, -52, 0.05, 0], [0.3, 0.125, -0.165, 0.37, 112, -52, 0.05, 0], [0.42, 0.13, -0.19, 0.36, 108, -48, 0.03, 0], [0.66]] },
   throw: { at: 0.5, from: 0.16, elbow: [1, -0.35, 0.1], keys: [[0], [0.17, 0.3, -0.62, 0.02, 12, 0, 0.1, 0.05], [0.38, 0.35, 0.02, 0.0, 160, 78, 0.34, -0.06], [0.5, 0.16, 0.08, 0.5, 112, 86, -0.3, 0.1], [0.63, -0.03, -0.24, 0.5, 66, 70, -0.42, 0.16], [0.8, 0.12, -0.34, 0.36, 60, 30, -0.12, 0.05], [1.02]] },
 };
+/** What he has in his left hand for each of those: where it sits from his wrist, m, and how it is turned. */
+const HELD = { throw: [[-0.042, -0.1, 0.012], [0.5, 0, 0.3]], stick: [[-0.05, -0.1, 0.03], [0, 0, Math.PI / 2]], lay: [[-0.03, -0.14, 0.02], [0, 0, Math.PI / 2]], click: [[-0.036, -0.085, 0.02], [-1.35, 0, 0.2]] };
 /** Where a move has got to: the numbers of its keys, in a smooth run through all of them, and `by`: how far the hand has left the weapon, 0 to 1. */
 function moved(keys, t, out) {
   let i = 0; while (i < keys.length - 2 && t > keys[i + 1][0]) i++; const n = keys.length - 1, key = (k) => keys[k === 0 ? 1 : k === n ? n - 1 : k], chest = (j) => j === 6 || j === 7, T = (k) => keys[k][0];
@@ -194,7 +202,7 @@ const BODIES = {
 BODIES.officer = { ...BODIES.raider, ...officer, tones: { strap: 0x3a2415, boot: 0x1c1512, glove: 0x2b211a, dark: 0x4d4431 } };
 
 const PARAMS = [
-  { key: 'weapon', label: 'In hand', type: 'select', options: [['handgun', 'Handgun'], ['rifle', 'Assault rifle'], ['shotgun', 'Shotgun'], ['sniper', 'Sniper rifle'], ['launcher', 'Launcher'], ['rocket', 'Rocket launcher'], ['none', 'None']], default: 'rifle' },
+  { key: 'weapon', label: 'In hand', type: 'select', options: [['handgun', 'G17 pistol'], ['rifle', 'M16 rifle'], ['shotgun', 'Shotgun'], ['sniper', 'M2010 sniper rifle'], ['mk14', 'Mk 14 rifle'], ['m249', 'M249 machine gun'], ['launcher', 'Launcher'], ['rocket', 'Rocket launcher'], ['makarov', 'Makarov pistol'], ['ak', 'AK-74 rifle'], ['svd', 'SVD sniper rifle'], ['rpk', 'RPK machine gun'], ['none', 'None']], default: 'rifle' },
   { key: 'stance', label: 'Stance', type: 'select', options: [['ready', 'Ready'], ['aim', 'Aim'], ['rest', 'Rest']], default: 'ready' },
   { key: 'armor', label: 'Armor color', type: 'color', default: '#7d765c' },
   { key: 'accent', label: 'Markings', type: 'color', default: '#b5521f' },
@@ -298,12 +306,12 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
   for (const w of WEAPONS) if (!carry || carry.includes(w.id)) equip(w);
   // What he carries, in order, and where each of those rides. The rest of the arsenal is only there to be picked up
   let kit = [], places = {}; const mounts = new Map();
-  const sling = (id) => { places[id] = light ? HOME[id] : id === 'handgun' ? 'thigh' : [HOME[id], 'right', 'left', 'outer'].find((p) => !kit.some((o) => o !== id && places[o] === p)); };
+  const sling = (id) => { places[id] = light ? own(HOME, id) : short(id) ? 'thigh' : [own(HOME, id), 'right', 'left', 'outer'].find((p) => !kit.some((o) => o !== id && places[o] === p)); };
   function outfit(guns = KIT) { places = {}; kit = (light ? Object.keys(arsenal) : [...guns]).filter((id) => arsenal[id]); kit.forEach(sling); }
   /** Where a gun rides: bone, position, rotation. */
   function mount(id) {
-    const at = places[id] ?? HOME[id]; if (at === 'thigh') return thigh; const key = id + at; let m = mounts.get(key);
-    if (!m) { const side = at === 'left' ? L : R, b = BULK[id]; mounts.set(key, (m = ['chest', V(side * back[0], back[1] + b.up, -back[2] - b[side === L ? 'left' : 'right'] - (at === 'outer' ? ON_TOP : 0)), axes(V(0, 0, side), down)])); }
+    const at = places[id] ?? own(HOME, id); if (at === 'thigh') return thigh; const key = id + at; let m = mounts.get(key);
+    if (!m) { const side = at === 'left' ? L : R, b = own(BULK, id); mounts.set(key, (m = ['chest', V(side * back[0], back[1] + b.up, -back[2] - b[side === L ? 'left' : 'right'] - (at === 'outer' ? ON_TOP : 0)), axes(V(0, 0, side), down)])); }
     return m;
   }
   /** Puts one gun in the place of another among those he carries. */
@@ -396,7 +404,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
 
   // Where a hand has to be to hold a weapon
   function gripOn(w, side, main = side === R) {
-    const so = CRADLE && CRADLED.has(w.id) ? under : w.sockets.support;
+    const so = CRADLE && CRADLED.has(like(w.id)) ? under : w.sockets.support;
     return main ? handAt(w, side, V(0, -0.028, -0.014), V(0, 1, 0.24), V(-side, 0, 0)) : handAt(w, side, V(0, 0, -w.support).add(so.pos), so.bar, so.palm);
   }
   /** ...or any other part of it: pos on the weapon, bar and palm as for its sockets. */
@@ -422,17 +430,17 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
   const kick = { x: 0, v: 0 }, hitX = { x: 0, v: 0 }, hitZ = { x: 0, v: 0 }, barrel = V(0, 0, 1);
   let doll = null;
   // A punch, a throw or a slam of the gun under way: { kind, move, keys, t, done, room, stop }, and where it has got to. room(): how much there is in front of his chest, m. stop: seconds it is held up by what it hit
-  let act = null; const now = { by: 0 }, frag = fragMesh(); frag.visible = false; root.add(frag);
+  let act = null; const now = { by: 0 }, frag = fragMesh(), things = { throw: frag, stick: chargeMesh(), lay: mineMesh(), click: clickerMesh() }; for (const o of Object.values(things)) { o.visible = false; root.add(o); } things.stick.userData.lamp.visible = false;
   // Up against something: he draws his gun in across his chest until there is room to raise it. by: how far he has. corner, up: with a wall beside him as well, he holds it upright
   const tight = { on: false, by: 0, corner: false, up: 0, wait: Math.random() * 0.1 };
   function cramp(dt) {
     if ((tight.wait -= dt) < 0) {
       tight.wait = 0.07 + Math.random() * 0.05; const w = arsenal[active], up = !!mark || state.stance === 'aim', s = V(0, DIM.shoulder[1], 0).applyQuaternion(bones.chest.quaternion).add(bones.chest.position), pitch = up ? tilt : -0.12, dir = V(0, Math.sin(pitch), Math.cos(pitch)).applyQuaternion(quat(0, twist, 0)).applyQuaternion(root.quaternion);
-      const need = (up ? hold[active].aim : hold[active].ready)[0].z + w.sockets.muzzle.z * (up ? 1 : 0.92) + (up ? 0.07 : 0.13) + (tight.on ? 0.1 : 0) + 0.16 * gait.speed; // how much he takes up with it held out, and will have come on before he has drawn it in
+      const need = own(hold, active)[up ? 'aim' : 'ready'][0].z + w.sockets.muzzle.z * (up ? 1 : 0.92) + (up ? 0.07 : 0.13) + (tight.on ? 0.1 : 0) + 0.16 * gait.speed; // how much he takes up with it held out, and will have come on before he has drawn it in
       tight.on = (up ? [[-0.12, 0], [0.04, -0.06]] : [[-0.1, -0.18], [0.16, -0.36], [-0.02, -0.62], [0.17, -0.62]]).some(([x, y]) => { const p = toWorld(V(x, y, 0).applyQuaternion(quat(0, twist, 0)).add(s)); return room(p, dir, need) < need - 0.01; });
       if (tight.on) { const aside = V(0.95, 0.2, 0.25).normalize().applyQuaternion(quat(0, twist, 0)).applyQuaternion(root.quaternion), far = tight.corner ? 0.85 : 0.72; tight.corner = [-0.1, -0.35].some((y) => room(toWorld(V(0, y, 0.12).applyQuaternion(quat(0, twist, 0)).add(s)), aside, far) < far - 0.01); }
     }
-    tight.up += ((tight.on && tight.corner && active !== 'handgun' ? 1 : 0) - tight.up) * (1 - Math.exp(-dt * 8));
+    tight.up += ((tight.on && tight.corner && !short(active) ? 1 : 0) - tight.up) * (1 - Math.exp(-dt * 8));
     tight.by += ((tight.on ? 1 : 0) - tight.by) * (1 - Math.exp(-dt * 9)); if (tight.by < 1e-3) tight.by = 0;
   }
   // Seen through his eyes: { yaw, pitch, steady (0 to 1: sights up), low (weapon lowered), lob, block (0 to 1: something right in front of the barrel) }, or null
@@ -467,20 +475,20 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     else if (active) drawn = Math.max(0, drawn - dt / STOW_TIME);
     if (!drawn) active = held;
     if (ground && drawn === 1) { ground = null; if (later) state.weapon = later; later = null; }
-    const plan = active ? DRAW[ground ? 'ground' : places[active] ?? HOME[active]] : null, grab = active ? smooth(0, GRAB, drawn) : 0, reaching = grab * (1 - smooth(GRAB + 0.04, 0.8, drawn));
+    const plan = active ? DRAW[ground ? 'ground' : places[active] ?? own(HOME, active)] : null, grab = active ? smooth(0, GRAB, drawn) : 0, reaching = grab * (1 - smooth(GRAB + 0.04, 0.8, drawn));
     dive = ground ? smooth(0, 0.36, drawn) * (1 - smooth(0.44, 0.92, drawn)) : 0; // how far down he has gone for a gun on the ground
     const low = plan && !plan.back && !ground ? reaching : 0, high = plan?.back ? reaching * plan.hand : 0; // toward the thigh; over a shoulder (side)
     blend.rest += ((held ? 0 : 1) - blend.rest) * k;
     { const to = gait.seat?.sit ?? 0; sat += (to - sat) * (first ? 1 : 1 - Math.exp(-dt * 7)); if (sat < 1e-3) sat = 0; }
-    if (gait.seat && active) { tight.on = true; tight.by += (1 - tight.by) * k; tight.up += ((active === 'handgun' ? 0 : 1) - tight.up) * k; } // sitting close together, he holds his gun upright between his knees
-    else if (room && N && !view && !first && active && drawn === 1 && (!act || act.kind === 'throw')) cramp(dt); else tight.on = tight.by > 0 && !!(tight.by = Math.max(0, tight.by - dt * 6));
+    if (gait.seat && active) { tight.on = true; tight.by += (1 - tight.by) * k; tight.up += ((short(active) ? 0 : 1) - tight.up) * k; } // sitting close together, he holds his gun upright between his knees
+    else if (room && N && !view && !first && active && drawn === 1 && (!act || !act.move.gun)) cramp(dt); else tight.on = tight.by > 0 && !!(tight.by = Math.max(0, tight.by - dt * 6));
     blend.aim += ((held && active === held && drawn > 0.6 && !tight.on && (view ? !view.low : mark || state.stance === 'aim') ? 1 : 0) - blend.aim) * k;
     const f = 1 - blend.rest, a = blend.aim, breathe = Math.sin(t * 1.7);
     if (act) { act.stop -= dt; act.t += dt * (act.stop > 0 ? 0.12 : 1); if (act.t >= act.keys.at(-1)[0]) act = null; } if (act) moved(act.keys, act.t, now); else now.by = now[6] = now[7] = 0;
     const butt = act?.move.gun ? now.by : 0, alone = now.by - butt; // how far he is into slamming the gun, or into something his left hand does alone
     busy += ((task?.on ? 1 : 0) - busy) * (first ? 1 : 1 - Math.exp(-dt * 5)); if (busy < 1e-3) busy = 0;
     if (!act?.move.gun) since += dt; if (active) arsenal[active].cycle(since); // a pump or a bolt waits until both hands are free for it
-    tuck += ((view && drawn > 0.8 && SEEN[active]?.tuck ? 1 : 0) - tuck) * (first ? 1 : 1 - Math.exp(-dt * 6)); if (tuck < 1e-3) tuck = 0; // once both hands are on it
+    tuck += ((view && drawn > 0.8 && own(SEEN, active)?.tuck ? 1 : 0) - tuck) * (first ? 1 : 1 - Math.exp(-dt * 6)); if (tuck < 1e-3) tuck = 0; // once both hands are on it
     for (const s of [kick, hitX, hitZ]) spring(s, dt);
     if (mark) {
       const dx = mark.x - root.position.x, dz = mark.z - root.position.z;
@@ -559,12 +567,12 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
           const lift = smooth(0.15, GRAB, drawn), inv = root.quaternion.clone().invert(); w.pos.copy(ground.p).sub(root.position).applyQuaternion(inv).divideScalar(size); w.rot.copy(inv).multiply(ground.q);
           w.pos.lerp(V(-0.16, -0.3, 0.42).applyQuaternion(chestQ).add(chestP), lift); w.rot.slerp(chestQ.clone().multiply(quat(0.1, 0.55, -0.5)), 0.7 * lift);
         }
-        const [rp, ry, rx] = hold[id].ready, [ap, ay, ax] = hold[id].aim;
+        const [rp, ry, rx] = own(hold, id).ready, [ap, ay, ax] = own(hold, id).aim;
         const p = rp.clone(), q = quat(-rx, ry, 0);
         if (N) {
           // Across the body for a run. It goes with the chest: round with each stride, forward and down as he bends, and it lags a little behind the bounce
-          const [cp, cy, cx] = hold[id].run, c = gait.run * m, sway2 = quat(0.03 * jolt * (1 - a), turnBy * 0.9, tipBy), up = V(0, DIM.shoulder[1], 0);
-          p.lerp(cp, c).lerp(ap, a); q.slerp(quat(-cx, cy, 0), c).slerp(quat(-ax, ay, 0), a); if (tight.by) { const [np, ny, nx] = hold[id].near; p.lerp(np, tight.by); q.slerp(quat(-lerp(nx, 1.2, tight.up), lerp(ny, 0.55, tight.up), 0), tight.by); p.y -= 0.05 * tight.up * tight.by; }
+          const [cp, cy, cx] = own(hold, id).run, c = gait.run * m, sway2 = quat(0.03 * jolt * (1 - a), turnBy * 0.9, tipBy), up = V(0, DIM.shoulder[1], 0);
+          p.lerp(cp, c).lerp(ap, a); q.slerp(quat(-cx, cy, 0), c).slerp(quat(-ax, ay, 0), a); if (tight.by) { const [np, ny, nx] = own(hold, id).near; p.lerp(np, tight.by); q.slerp(quat(-lerp(nx, 1.2, tight.up), lerp(ny, 0.55, tight.up), 0), tight.by); p.y -= 0.05 * tight.up * tight.by; }
           p.sub(up).applyQuaternion(sway2).add(up); q.premultiply(sway2);
           p.y += 0.004 * idle.heave - bob * 0.25 + gait.arms * 0.03 - DIM.shoulder[1] * (1 - Math.cos(bow)); p.z += DIM.shoulder[1] * (Math.sin(bow) + 0.8 * gait.tilt.z); p.x += DIM.shoulder[1] * 0.8 * gait.tilt.x; p.add(chestP);
         } else {
@@ -580,7 +588,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
         const heldRot = swing.clone().multiply(w.heldRot), heldPos = w.heldPos.clone().sub(pivot).applyQuaternion(swing).add(pivot).addScaledVector(V(0, 0, 1).applyQuaternion(heldRot), -back * kick.x);
         if (view) {
           // Held where he sees it: at the hip, up to his eye, or turned aside when running or up against something
-          const up1 = a * (1 - Math.max(view.block, clamp(haul * 1.6))), { hip, near } = SEEN[id], s = view.steady * up1, down = 1 - up1, gaze = quat(-tilt, turned, 0), m2 = gait.move * (1 - 0.8 * view.steady);
+          const up1 = a * (1 - Math.max(view.block, clamp(haul * 1.6))), { hip, near } = own(SEEN, id), s = view.steady * up1, down = 1 - up1, gaze = quat(-tilt, turned, 0), m2 = gait.move * (1 - 0.8 * view.steady);
           const at = V(...hip).lerp(V(0, -w.tall - 0.035, near), s).add(V(0.03 * down + stride * 0.011 * m2 - 0.012 * eye.sway * (1 - s), -0.07 * down - Math.abs(stride) * 0.009 * m2 + 0.0025 * breathe - 0.01 * eye.dip * (1 - s) + 0.022 * gait.arms, 0.05 * Math.max(0, -tilt) - 0.07 * view.block - back * 1.2 * kick.x));
           at.x -= 0.035 * alone; at.y -= 0.045 * alone; at.z -= 0.05 * alone;
           if (w.dip) at.add(V(-0.02, -0.2, 0.02).multiplyScalar(w.dip));
@@ -613,7 +621,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
         }
       }
       w.object.position.copy(w.pos); w.object.quaternion.copy(w.rot);
-      w.object.visible = !light || id === active || id === state.weapon || id === 'handgun';
+      w.object.visible = !light || id === active || id === state.weapon || short(id);
     }
 
     // Arms: hanging at rest, otherwise reaching for the weapon sockets
@@ -633,7 +641,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
       if (active) {
         const w = arsenal[active], draws = side === plan.hand;
         on = draws ? grab : smooth(0.62, 0.97, drawn);
-        if (side === L) cradled = !!CRADLE && CRADLED.has(active) && on > 0 && (!draws || drawn > 0.88); // changes over while the hand is still down at his side
+        if (side === L) cradled = !!CRADLE && CRADLED.has(like(active)) && on > 0 && (!draws || drawn > 0.88); // changes over while the hand is still down at his side
         const { gq, wrist } = handOn(w, side, plan, drawn);
         hang.lerp(wrist, on); hq.slerp(gq, on);
         // To the bolt and back, round the outside of the gun
@@ -667,8 +675,10 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     }
     for (const n of HIDDEN) { stand[n].position.copy(bones[n].position); stand[n].quaternion.copy(bones[n].quaternion); }
     drive();
-    frag.visible = !!act?.move.from && act.t > act.move.from && !act.gone;
-    if (frag.visible) { const { position, quaternion } = bones.handL; frag.position.set(-0.042, -0.1, 0.012).applyQuaternion(quaternion).add(position); frag.quaternion.copy(quaternion).multiply(quat(0.5, 0, 0.3)); }
+    for (const kind in things) {
+      const o = things[kind]; o.visible = act?.kind === kind && act.t > act.move.from && (!act.gone || (!!act.move.keep && act.t < act.move.keep)); if (!o.visible) continue;
+      const { position, quaternion } = bones.handL, [at, turn] = HELD[kind]; o.position.set(...at).applyQuaternion(quaternion).add(position); o.quaternion.copy(quaternion).multiply(quat(...turn));
+    }
     if (act && !act.gone && act.t >= act.move.at) { const met = act.done?.(toWorld(V(0, -0.1, 0).applyQuaternion(bones.handL.quaternion).add(bones.handL.position)), act.t >= act.move.at + (act.move.till ?? 0)); if (met !== null) { act.gone = true; act.stop = met ? 0.09 : 0; } }
     first = false;
   }
@@ -702,7 +712,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     fallen = { w, wr: w && w.rot.clone(), wp: w && w.pos.clone(), front: {}, from: Object.fromEntries(BONES.map((n) => [n, { p: at(n).clone(), q: bones[n].quaternion.clone() }])) };
     for (const s of 'LR') { fallen.front['leg' + s] = V(0, 0, 1).applyQuaternion(bones['thigh' + s].quaternion); fallen.front['arm' + s] = V(0, 0, 1).applyQuaternion(bones['upperArm' + s].quaternion); }
     doll = createRagdoll(joints, { velocity: V(gait.vel.x, gait.airborne ? -1 : 0, gait.vel.y), push, scale: (DIM.thigh / 0.46) * size, faces });
-    mark = null; gait.watch = null; act = ground = null; frag.visible = false; if (later) state.weapon = later; later = null;
+    mark = null; gait.watch = null; act = ground = null; for (const o of Object.values(things)) o.visible = false; if (later) state.weapon = later; later = null;
   }
   function lie(dt) {
     doll.step(dt);
@@ -833,14 +843,14 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
       mark = { x: p.x, y: p.y, z: p.z, lob, ahead, tilt: mark?.tilt ?? 0 };
     },
     /**
-     * Starts something: 'check' (slams the side of his gun into what is in front of him; with no gun out, 'punch') or 'throw' (a grenade). done(p): called as it lands or leaves, with where his left hand is in the world;
+     * Starts something: 'check' (slams the side of his gun into what is in front of him; with no gun out, 'punch') 'throw' (a grenade), 'stick' (C4, tossed a few steps), 'lay' (a mine, put down before his feet) or 'click' (the box that sets C4 off). done(p): called as it lands or leaves, with where his left hand is in the world;
      * and whether this is its last chance; it says whether it met anything, or null to be asked again a moment later. room(): how much there is in front of the middle of his chest, m. Says what he is doing, or false if he couldn't.
      */
     act(kind, done, room = () => Infinity) {
       if (doll || act || gait.climb || this.changing) return false; if (kind === 'check' && !(active && drawn === 1)) kind = 'punch';
-      const move = MOVES[kind]; act = { kind, move, keys: move[active] ?? move.keys, t: 0, done, room, gone: false, stop: 0 }; return kind;
+      const move = MOVES[kind]; act = { kind, move, keys: own(move, active) ?? move.keys, t: 0, done, room, gone: false, stop: 0 }; return kind;
     },
-    /** What he is in the middle of: 'check', 'punch', 'throw', or null. */
+    /** What he is in the middle of: as act() has it, or null. */
     get acting() { return act?.kind ?? null; },
     /** There is something right in front of him, and no room to raise his gun. */
     get cramped() { return tight.on; },
@@ -857,7 +867,7 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     /** Where the end of the barrel is, in the world. */
     muzzle(out) { const w = arsenal[active]; return out.copy(w.sockets.muzzle).applyQuaternion(w.rot).add(w.pos).multiplyScalar(size).applyQuaternion(root.quaternion).add(root.position); },
     /** Where the front of his scope is and which way it looks, in the world, or null when he hasn't a scope in his hands. */
-    scope() { const w = arsenal[active]; return active === 'sniper' && drawn === 1 && !doll ? { pos: toWorld(V(0, 0.151, 0.27).applyQuaternion(w.rot).add(w.pos)), dir: V(0, 0, 1).applyQuaternion(w.rot).applyQuaternion(root.quaternion) } : null; },
+    scope() { const w = arsenal[active]; return w?.sockets.glass && drawn === 1 && !doll ? { pos: toWorld(V(0, w.sockets.eye, w.sockets.glass).applyQuaternion(w.rot).add(w.pos)), dir: V(0, 0, 1).applyQuaternion(w.rot).applyQuaternion(root.quaternion) } : null; },
     /** Rocks him with a hit travelling along dir. */
     jolt(dir, force) { const d = dir.clone().applyQuaternion(root.quaternion.clone().invert()); hitX.v += d.x * 17 * force; hitZ.v += d.z * 17 * force; },
     detail,
@@ -881,8 +891,8 @@ export const CHARACTERS = [
     { key: 'scarf', label: 'Scarf', type: 'color', default: '#33363a' },
     { key: 'skin', label: 'Skin', type: 'color', default: '#a8785c' },
   ]),
-  character('officer', 'Officer', 'Commands the raiders, 1.85 m. Dress uniform and a peaked cap instead of armor; carries only a handgun.', 1.95, { y: 0.93, detailY: 1.45, detail: 0.86 }, {
-    weapon: 'handgun', armor: '#595b5d', accent: '#6f231d', suit: { label: 'Uniform', default: '#8f8469' }, visor: { label: 'Glasses', default: '#15181a' }, wear: 0.4, dirt: 0.6, mud: 0.45,
+  character('officer', 'Officer', 'Commands the raiders, 1.85 m. Dress uniform and a peaked cap instead of armor; carries only a pistol.', 1.95, { y: 0.93, detailY: 1.45, detail: 0.86 }, {
+    weapon: 'makarov', armor: '#595b5d', accent: '#6f231d', suit: { label: 'Uniform', default: '#8f8469' }, visor: { label: 'Glasses', default: '#15181a' }, wear: 0.4, dirt: 0.6, mud: 0.45,
   }, [
     { key: 'camo', label: 'Camo', type: 'range', min: 0, max: 1, step: 0.01, default: 0 },
     { key: 'scarf', label: 'Scarf', type: 'color', default: '#33363a' },

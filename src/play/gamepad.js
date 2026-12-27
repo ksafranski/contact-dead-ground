@@ -28,7 +28,7 @@ const HAT = ['up', 'up', 'right', 'down', 'down', 'down', 'left', 'left']; // ei
 function stick(x, y, curve = 1) { const n = Math.hypot(x, y); if (n < REST) return [0, 0]; const k = clamp((n - REST) / (0.95 - REST)) ** curve / n; return [x * k, y * k]; }
 
 /**
- * on: { move(right, up, hurry), look(yaw, pitch), take(), steady(on), fire(on), pedals(right, left: how far the triggers are pulled, 0 to 1), check(), grenade(), jump(), crouch(), weapon(+1/-1, or which of the guns he carries, true), start(), select(), view(), connected(names, id), gone() }
+ * on: { move(right, up, hurry), look(yaw, pitch), take(), steady(on), fire(on), pedals(right, left: how far the triggers are pulled, 0 to 1), check(), grenade(), jump(), crouch(), weapon(+1/-1), charge('c4', 'blow' or 'mine'), start(), select(), view(), connected(names, id), gone() }
  * slow(): share of full aiming speed, for easing off on a target. names: what this make calls its buttons, for the screen: see MAKES and labels().
  * menu(): is there a menu up? Then the left stick and the D-pad move about it, A picks and B goes back: on.nav(right, down), on.pick(), on.back(). Start is on.start() there too.
  */
@@ -76,15 +76,15 @@ export function createGamepad({ on, slow = () => 1, menu = () => false }) {
       const pull = !!down.r2; if (pull !== firing) on.fire(firing = pull);
       on.pedals?.(...pulled); if (hit('jump')) on.jump(); if (hit('duck')) on.crouch(); if (hit('hit')) on.check(); if (hit('l2')) on.grenade();
       if (hit('r1')) on.weapon(1); if (hit('l1')) on.weapon(-1);
-      if (hit('left')) on.weapon(0, true); if (hit('right')) on.weapon(1, true); if (hit('up')) on.weapon(2, true);
+      if (hit('left')) on.charge('c4'); if (hit('right')) on.charge('blow'); if (hit('up')) on.charge('mine');
       if (hit('start')) on.start(); if (hit('select')) on.select(); if (hit('down')) on.view();
       was = down;
     },
   };
 }
 
-/** What each control does, for the screen, in the words of the make: `n` is what connected() was given. start, select: what those two do here. pad: what the D-pad does. */
-export const labels = (n, { start, select, pad = 'Pick a gun' }) => [
+/** What each control does, for the screen, in the words of the make: `n` is what connected() was given. start, select: what those two do here. down: what the bottom of the D-pad does, if not the same. */
+export const labels = (n, { start, select, down = null }) => [
   ['Right stick', 'Aim'], [n.r2, 'Fire'], ['Click right stick', 'Steady aim, or the scope'], ['Left stick', 'Move'], ['Click left stick', `Run. Or hold ${n[n.run]}`], [n[n.jump], 'Jump, climb'], [n[n.duck], 'Crouch, or stand up'], [n[n.hit], 'Hit with your gun'], [n.l2, 'Grenade'],
-  [`${n.l1} and ${n.r1}`, 'Change guns, pick one up, man a big one, or get into a jeep'], ['D-pad', pad], [n.select, select], [n.start, start],
+  [`${n.l1} and ${n.r1}`, 'Change guns, pick one up, man a big one, or get into a jeep'], ['D-pad left', 'Toss C4'], ['D-pad right', 'Set off the C4'], ['D-pad up', 'Lay a mine'], ...(down ? [['D-pad down', down]] : []), [n.select, select], [n.start, start],
 ];

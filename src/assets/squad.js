@@ -1,5 +1,6 @@
 // Enemy infantry. Where they stand and what each carries comes from the map or, in the game, from the layout of the run (see game/plan.js). Until something sets them off they
 // keep to their own business; how they fight after that is in tactics.js.
+import { scoped } from './kinds.js';
 import * as THREE from 'three';
 import { clamp, lerp, rng } from '../kit/noise.js';
 import { CHARACTERS } from './characters.js';
@@ -13,15 +14,19 @@ const LOSE = 80, WALK = 1.15, REACH = 34, // LOSE: they give up when you get thi
   NEAR = 2.4, BY = 5.5, QUIET = 7.5, // NEAR, BY: a shot that strikes this close to him, m, might as well have been past his ear, or makes him look round. QUIET: the same for one who had no idea there was anybody about
   DRAWN = 1.15, COLD = 6; // DRAWN: how long a sniper has you in his scope before he shoots, s. COLD: how long the fallen are left alone, at least, before the same body is used again, s
 
-/** How each weapon is used: shots in a burst, seconds between them, seconds between bursts, and how wide of the mark (radians). */
+/** How each weapon is used: shots in a burst, seconds between them, seconds between bursts, and how wide of the mark (radians). might: how hard it hits you, against what it would do in your hands and as their other guns do. */
 const DRILL = {
-  handgun: { burst: [2, 3], every: 0.55, rest: [1.6, 2.9], shaky: 0.0295 },
+  makarov: { burst: [2, 3], every: 0.55, rest: [1.6, 2.9], shaky: 0.0295 },
+  ak: { burst: [2, 4], every: 0.1, rest: [2.2, 3.6], shaky: 0.034 },
+  rpk: { burst: [5, 8], every: 0.1, rest: [3, 4.6], shaky: 0.043 },
+  svd: { burst: [1, 1], every: 1.5, rest: [2.6, 4.2], shaky: 0.009, might: 1.13 },
   shotgun: { burst: [1, 1], every: 1, rest: [2.2, 3.6], shaky: 0.0245 },
   launcher: { burst: [1, 1], every: 1, rest: [7.5, 11], shaky: 0.036 },
-  sniper: { burst: [1, 1], every: 1.5, rest: [2.6, 4.2], shaky: 0.009 },
-  rocket: { burst: [1, 1], every: 1, rest: [6, 9], shaky: 0.024 }, // none of them comes with one, but he may find it
+  sniper: { burst: [1, 1], every: 1.5, rest: [2.8, 4.4], shaky: 0.009, might: 0.7 }, // the rest none of them comes with, but he may find one
+  m249: { burst: [5, 8], every: 0.09, rest: [3, 4.6], shaky: 0.043 },
+  rocket: { burst: [1, 1], every: 1, rest: [6, 9], shaky: 0.024, might: 0.8 },
 };
-const FROM = { launcher: LOB, sniper: LONG, rocket: FLAT }; // how far off those will shoot from
+const FROM = { launcher: LOB, sniper: LONG, svd: LONG, rocket: FLAT }; // how far off those will shoot from
 /**
  * What they know of where you are. All of them share it, and it is only as good as the last time one of them saw you or heard you.
  * fresh: for so long after that, s, whoever has a clear line to you picks you out at once; later he has to find you again, which takes him up to `spot` s with you in plain view, longer the farther off, the lower and the more to one side of him you are. eyes: how far off he finds you again at all, m: standing or moving, and down low and still.
@@ -62,16 +67,16 @@ export async function createSquad({ spoils = () => null, groundAt, faces, collid
     }
     return [x, z];
   };
-  /** One more body, with a gun he keeps for good. key: which gun, or 'officer' for one in an officer's uniform, who has a handgun. */
+  /** One more body, with a gun he keeps for good. key: which gun, or 'officer' for one in an officer's uniform, who has a pistol. */
   async function build(key) {
-    const chief = key === 'officer', weapon = chief ? 'handgun' : key, kind = chief ? OFFICER : RAIDER, manner = MANNERS[bodies.length % MANNERS.length], skin = SKINS[bodies.length % SKINS.length], post = { weapon, skin, hold: 12 };
+    const chief = key === 'officer', weapon = chief ? 'makarov' : key, kind = chief ? OFFICER : RAIDER, manner = MANNERS[bodies.length % MANNERS.length], skin = SKINS[bodies.length % SKINS.length], post = { weapon, skin, hold: 12 };
     const man = { side: 'raider', key, legs: manner.legs, stroll: WALK * (0.9 + random() * 0.22), alive: false, health: 0, most: HEALTH, angry: 0, next: 0, left: 0, sight: false, held: 0, look: random() * 0.2, post, beat: [], inst: null, goal: 0, wait: 0, seen: 0, lost: 0, alert: false, nerve: 0.25 + random() * 0.5, level: 1, temper: 'wary', act: null, eyed: 0, jams: 0, life: 0, pitch: 0.95 + random() * 0.1, voice: voices.voice(bodies.length) }; // pitch, voice: how he sounds (see voices.js). life: how many times this body has been used
     const others = (x, z, r, y) => {
       const t = target()?.inst.object.position;
       if (t && Math.abs(t.y - y) < 1.7) { const dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz), min = r + near; if (d < min && d > 1e-4) { x = t.x + (dx / d) * min; z = t.z + (dz / d) * min; } }
       return collide(...block(x, z, r, man, y), r, y);
     };
-    man.inst = await kind.create({ ...settingsFor(kind.id), weapon, stance: 'ready', skin, manner }, { groundAt, collide: others, ledge, headroom, waterAt, faces, settingsFor, carry: [weapon, 'handgun'], far: true, room: (p, dir, far) => combat()?.room(p, dir, far) ?? far });
+    man.inst = await kind.create({ ...settingsFor(kind.id), weapon, stance: 'ready', skin, manner }, { groundAt, collide: others, ledge, headroom, waterAt, faces, settingsFor, carry: [weapon, 'makarov'], far: true, room: (p, dir, far) => combat()?.room(p, dir, far) ?? far });
     /**
      * by: who did it, or null for something that fell on him. blast: 0 to 1 for explosions, which throw him.
      * how: { by: 'shot', 'blast', 'fuel', 'check', 'stone' or 'tree', and for shots, far (m) and part }, for whoever is keeping score.
@@ -110,7 +115,7 @@ export async function createSquad({ spoils = () => null, groundAt, faces, collid
   /** Whether he has you in sight, given a clear line to you. dt: since he last looked. */
   function spots(m, foe, dt) {
     const p = m.inst.object.position, t = foe.inst.object.position, g = foe.inst.gait; if (m.sight || (known.on && known.age < TRACK.fresh)) { m.spy = 0; return true; }
-    const d = Math.hypot(t.x - p.x, t.z - p.z), b = Math.atan2(t.x - p.x, t.z - p.z) - m.inst.gait.heading, a = Math.abs(Math.atan2(Math.sin(b), Math.cos(b))), low = g.ducked * clamp(1.4 - g.speed / 2), far = lerp(...TRACK.eyes, clamp(low)) * (m.post.weapon === 'sniper' ? 1.4 : 1);
+    const d = Math.hypot(t.x - p.x, t.z - p.z), b = Math.atan2(t.x - p.x, t.z - p.z) - m.inst.gait.heading, a = Math.abs(Math.atan2(Math.sin(b), Math.cos(b))), low = g.ducked * clamp(1.4 - g.speed / 2), far = lerp(...TRACK.eyes, clamp(low)) * (scoped(m.post.weapon) ? 1.4 : 1);
     m.spy = (m.spy ?? 0) + (dt / TRACK.spot) * (d < 3 ? 1 : (a < 1 ? 1 : a < 1.8 ? 0.35 : 0.05) * clamp(1.5 * (1 - d / far), 0, 1.2)); if (m.spy < 1) return false; m.spy = 0; m.next = Math.max(m.next, 0.3 + random() * 0.4); voices.shout(m, ['there', 'see'], { chance: 0.7 }); return true;
   }
   const tactics = createTactics({ men, random, groundAt, collide, waterAt, around: things, ruins, combat, voices, known, spoils, him: () => target()?.inst.object.position ?? null });
@@ -241,10 +246,10 @@ export async function createSquad({ spoils = () => null, groundAt, faces, collid
   /** One shot, if he is ready for it. Says whether he fired. */
   function shoot(m, at, d) {
     const fight = combat(), { weapon } = m.post, how = DRILL[weapon];
-    if (!fight || m.next > 0 || quiet > 0 || !m.sight || d > Math.min(FROM[weapon] ?? REACH, sharp?.reach ?? 1e3) || !m.inst.ready() || (weapon === 'launcher' && d < 5) || (weapon === 'rocket' && d < 9) || (weapon === 'sniper' && m.held < DRAWN)) return false;
+    if (!fight || m.next > 0 || quiet > 0 || !m.sight || d > Math.min(FROM[weapon] ?? REACH, sharp?.reach ?? 1e3) || !m.inst.ready() || (weapon === 'launcher' && d < 5) || (weapon === 'rocket' && d < 9) || (scoped(weapon) && m.held < DRAWN)) return false;
     if (!m.left) m.left = how.burst[0] + Math.floor(random() * (how.burst[1] - how.burst[0] + 1));
     // Harder to hit on the move, his or theirs
-    fight.fire(m, at, { shaky: how.shaky * (1 + 0.35 * (target()?.inst.gait.speed ?? 0) + 0.3 * m.inst.gait.speed), weak: weapon === 'rocket' ? WEAK * 0.8 : WEAK }); if (m.found && !--m.found) { m.post.weapon = 'handgun'; m.post.hold = 12; m.inst.set('weapon', 'handgun'); } // that was the last round there was for it
+    fight.fire(m, at, { shaky: how.shaky * (1 + 0.35 * (target()?.inst.gait.speed ?? 0) + 0.3 * m.inst.gait.speed), weak: WEAK * (how.might ?? 1) }); if (m.found && !--m.found) { m.post.weapon = 'makarov'; m.post.hold = 12; m.inst.set('weapon', 'makarov'); } // that was the last round there was for it
     quiet = 0.22; m.left--; m.held = 0; m.next = m.left ? how.every * (0.85 + random() * 0.4) : how.rest[0] + random() * (how.rest[1] - how.rest[0]);
     return true;
   }

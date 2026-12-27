@@ -9,6 +9,7 @@ const pen = new Proxy({}, { get: (_, k) => { k = String(k); if (/ImageData$/.tes
 globalThis.document = { createElement: () => ({ width: 300, height: 150, style: {}, getContext: () => pen }) };
 
 const { block } = await import('../src/kit/world.js'), { FIELD } = await import('../src/assets/field.js'), { PLACES } = await import('../src/maps/index.js'), { TWISTS, makePlan, musterOf } = await import('../src/game/plan.js'), { createRun } = await import('../src/game/run.js');
+const { like } = await import('../src/assets/kinds.js');
 const { GUNS, HEAVY, createCases } = await import('../src/assets/combat.js'), { createWorld } = await import('../src/kit/world.js'), { WEAPONS } = await import('../src/assets/weapons.js'), { SOUNDS, LOOPS } = await import('../src/assets/sound.js'), { NAMES, SHAPES, GIFTS } = await import('../src/play/hud.js'), { KINDS } = await import('../src/assets/ammo.js');
 
 const { CAMPAIGNS, begin, placeOf } = await import('../src/game/campaign.js'), { ORDER, ROLES, compose } = await import('../src/game/build.js');
@@ -37,15 +38,15 @@ function cases() {
 if (wantedId('guns')) {
 console.log('guns and sounds'); const css = read('src/play/hud.css');
 for (const id of Object.keys(GUNS)) {
-  if (!WEAPONS.some((w) => w.id === id)) say(id, 'has no model in assets/weapons.js'); if (!KINDS[id]) say(id, 'has no box of rounds: KINDS in assets/ammo.js');
-  for (const [name, table] of Object.entries({ NAMES, SHAPES, GIFTS })) if (!table[id]) say(id, `is missing from ${name} in play/hud.js`); if (id !== 'handgun' && !css.includes(`[data-gun=${id}]`)) say(id, 'has no marker of its own in play/hud.css');
+  if (!WEAPONS.some((w) => w.id === id)) say(id, 'has no model in assets/weapons.js'); if (!KINDS[GUNS[id].box]) say(id, 'is filled from no box there is: `box` in GUNS, and KINDS in assets/ammo.js');
+  for (const [name, table] of Object.entries({ NAMES, SHAPES, GIFTS })) if (!table[id]) say(id, `is missing from ${name} in play/hud.js`); if (like(id) !== 'handgun' && !css.includes(`[data-gun=${like(id)}]`)) say(id, 'has no marker of its own in play/hud.css');
 }
 /** What stands between the brackets of every table of that name in a file. */
 const tables = (file, name) => { const text = read(file), out = []; for (const m of text.matchAll(new RegExp(`\\b${name}(?: =|:) \\{`, 'g'))) { let i = m.index + m[0].length, n = 1; const from = i; while (n && i < text.length) { const c = text[i++]; if (c === '{') n++; else if (c === '}') n--; } out.push(text.slice(from, i - 1)); } return out; };
 // The rest of what each gun needs a line in. how he holds it: one table for each build
 const NEEDS = { 'src/assets/characters.js': { HOME: 'where it hangs when it is put away', BULK: 'how far it stands off him there', RECOIL: 'how it kicks', SEEN: 'where it sits before his eyes', hold: 'how it is held' }, 'src/assets/ammo.js': { ROUND: 'one of its rounds' }, 'src/assets/loose.js': { SHAPE: 'how it lies on the ground' }, 'src/assets/combat.js': { SHOT: 'its sound' }, 'src/play/fight.js': { KICK: 'what the controller feels of it' } };
-const OWN = { BULK: ['handgun'], ROUND: ['rocket'] }; // it hangs at his thigh, clear of everything; and it draws its own
-for (const [file, list] of Object.entries(NEEDS)) for (const [name, what] of Object.entries(list)) { const found = tables(file, name); if (!found.length) say(file, `there is no ${name} in it any more: change NEEDS in scripts/check-maps.js`); for (const [i, t] of found.entries()) for (const id of Object.keys(GUNS)) if (!OWN[name]?.includes(id) && !new RegExp(`(^|[{,\\s])${id}: `).test(t)) say(id, `is missing from ${name}${found.length > 1 ? ` of the ${['trooper', 'mech', 'raider'][i] ?? `body no. ${i + 1}`}` : ''} in ${file}: ${what}`); }
+const OWN = { BULK: ['handgun', 'makarov'], ROUND: ['rocket', ...Object.keys(GUNS).filter((id) => GUNS[id].box !== id)] }, LIKED = ['HOME', 'BULK', 'SEEN', 'hold']; // LIKED: where a gun may go by the one it is like (assets/kinds.js). // it hangs at his thigh, clear of everything; and it draws its own
+for (const [file, list] of Object.entries(NEEDS)) for (const [name, what] of Object.entries(list)) { const found = tables(file, name); if (!found.length) say(file, `there is no ${name} in it any more: change NEEDS in scripts/check-maps.js`); for (const [i, t] of found.entries()) for (const id of Object.keys(GUNS)) if (!OWN[name]?.includes(id) && !['', LIKED.includes(name) ? like(id) : ''].some((as) => new RegExp(`(^|[{,\\s])${as || id}: `).test(t))) say(id, `is missing from ${name}${found.length > 1 ? ` of the ${['trooper', 'mech', 'raider'][i] ?? `body no. ${i + 1}`}` : ''} in ${file}: ${what}`); }
 for (const id of Object.keys(GUNS)) if (!read('src/assets/characters.js').includes(`['${id}', '`)) say(id, "can't be picked in the workshop: the `weapon` list in src/assets/characters.js");
 for (const id of Object.keys(HEAVY)) for (const [name, table] of Object.entries({ NAMES, SHAPES })) if (!table[id]) say(id, `is missing from ${name} in play/hud.js`);
 const files = new Set(readdirSync(new URL('public/sounds', root)).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4))), wanted = new Set([...Object.entries(SOUNDS).flatMap(([n, { files: k }]) => Array.from({ length: k }, (_, i) => `${n}-${i + 1}`)), ...Object.keys(LOOPS)]);

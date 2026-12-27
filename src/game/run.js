@@ -1,4 +1,5 @@
 // One run at a map: what there is to do, in what order, and when it is over. Each kind of goal is a small set of steps; the rest is the same for all of them.
+import { issued, scoped } from '../assets/kinds.js';
 import * as THREE from 'three';
 import { clamp } from '../kit/noise.js';
 import { createFlag } from '../assets/flag.js';
@@ -125,7 +126,7 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
     guns() {
       const { crew } = fight, all = field.heavy.list.filter((h) => h.kind === 'howitzer'), tubes = field.heavy.list.filter((h) => h.kind === 'mortar'), out = new Set(), enemy = shellers(all), mine = new Set(), { relief } = plan, wait = relief.pairs ? place.battery.relief.after : null, empty = new Map(), hurt = new Map(), shells = () => tubes.reduce((n, h) => n + h.shells, 0), full = shells();
       let shot = null, fell = -9, sent = 0, spent = fight.spent, loud = 0, view = 0, look = 2, pairs = relief.pairs; // mine: his rounds in the air. fell: when one last came down. empty: guns with nobody left, and since when. loud: how much he has given himself away by shooting. view: how many looks in a row one of them has had him in sight
-      const LOUD = { rocket: 1, sniper: 0.55, launcher: 0.5, rifle: 0.1, shotgun: 0.2, handgun: 0.12 }, tagged = (h) => up().some((m) => m.tag === `crew${h.index}`) || coming.some((c) => c.tag === `crew${h.index}`), manned = () => all.some((h) => !h.broken && enemy.crew(h).length), spot = (why) => { if (!enemy.known && manned()) say(why, 5); enemy.spot(him()); };
+      const LOUD = { rocket: 1, sniper: 0.55, launcher: 0.5, rifle: 0.1, shotgun: 0.2, handgun: 0.12, mk14: 0.35, m249: 0.1, makarov: 0.12, ak: 0.1, rpk: 0.1, svd: 0.5 }, tagged = (h) => up().some((m) => m.tag === `crew${h.index}`) || coming.some((c) => c.tag === `crew${h.index}`), manned = () => all.some((h) => !h.broken && enemy.crew(h).length), spot = (why) => { if (!enemy.known && manned()) say(why, 5); enemy.spot(him()); };
       const silence = (h, how) => {
         out.add(h); score.goal('gun'); if (h.broken && t - fell > 0.9 && away(h.p.x, h.p.z) < 16) done.add('byhand'); const left = all.length - out.size; if (!left) { if (full - shells() <= 8) done.add('thrift'); slow(); return finish(true, 'The valley is quiet'); }
         hear('clear', null); const more = sent++ < 2; say(`${how}${left > 1 ? (more ? '. They are sending men across' : `. ${left} to go`) : '. One left'}`, 7); if (more) { const ways = unseen(place.entries); send(plan.extra, [ways[0]]); }
@@ -203,7 +204,7 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
     rampage() {
       const { total, most } = place.horde; let more = total - plan.raiders.length, k = 0; const left = () => more + up().length + coming.length;
       return {
-        update() { if (more > 0 && up().length + coming.length < most) { const n = Math.min(more, 2), ways = unseen(place.entries); more -= n; send(Array.from({ length: n }, () => ({ ...(k++ % 7 === 5 ? { weapon: 'launcher' } : k % 9 === 4 ? { weapon: 'sniper' } : { weapon: k % 2 ? 'shotgun' : 'handgun' }), hold: k % 9 === 4 ? 40 : 9 + (k % 3) * 3, temper: k % 9 === 4 ? 'wary' : k % 3 ? 'bold' : 'steady' })), ways.slice(0, 2)); if (k % 8 === 2) hear('horn', new THREE.Vector3(ways[0][0][0], him().y, ways[0][0][1])); } if (!left()) finish(true, 'Nobody left to shoot'); },
+        update() { if (more > 0 && up().length + coming.length < most) { const n = Math.min(more, 2), ways = unseen(place.entries); more -= n; send(Array.from({ length: n }, () => issued({ ...(k++ % 7 === 5 ? { weapon: 'launcher' } : k % 9 === 4 ? { weapon: 'sniper' } : { weapon: k % 2 ? 'shotgun' : 'handgun' }), hold: k % 9 === 4 ? 40 : 9 + (k % 3) * 3, temper: k % 9 === 4 ? 'wary' : k % 3 ? 'bold' : 'steady' }, k)), ways.slice(0, 2)); if (k % 8 === 2) hear('horn', new THREE.Vector3(ways[0][0][0], him().y, ways[0][0][1])); } if (!left()) finish(true, 'Nobody left to shoot'); },
         last: () => left() === 0,
         task() { const n = left(); return { title: 'Leave nobody standing', line: `${n} to go`, left: 0, most: 0, bar: Math.max(0.001, 1 - n / total), marks: [] }; },
         dispose() {},
@@ -246,7 +247,7 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
 
   return {
     plan, score, done, get time() { return t; }, get over() { return over; },
-    update(dt) { t += dt; still = squad.roused ? still + dt : still; { const m = up().filter((o) => o.post?.weapon === 'sniper').sort((a, b) => squad.sure(a) - squad.sure(b))[0]; glint.update(m?.inst ?? null, camera, dt, m && squad.sure(m) < WINK[0] && squad.sure(m) > WINK[1] ? 1 : 0); } if (over) return; arrive(dt); if (!owed) goal.update(dt); else if (!boss()) finish(true, owed); if (!player.alive) finish(false, 'You went down'); },
+    update(dt) { t += dt; still = squad.roused ? still + dt : still; { const m = up().filter((o) => scoped(o.post?.weapon)).sort((a, b) => squad.sure(a) - squad.sure(b))[0]; glint.update(m?.inst ?? null, camera, dt, m && squad.sure(m) < WINK[0] && squad.sure(m) > WINK[1] ? 1 : 0); } if (over) return; arrive(dt); if (!owed) goal.update(dt); else if (!boss()) finish(true, owed); if (!player.alive) finish(false, 'You went down'); },
     fell(m, how) {
       still = 0;
       score.fell(m, { ...how, tag: m.tag }, { airborne: how.by === 'shot' && player.inst.gait.airborne }); if (fight.crew.on?.kind === 'howitzer' && score.lately >= 3) done.add('three'); if (fight.crew.on?.kind === 'mortar' && how.by === 'blast') done.add('tube'); if (m.tag === 'bounty') { done.add('papers'); say('You have the papers'); } goal.fell?.(m); if (chief && m.boss) say(`That was ${chief}`, 6);

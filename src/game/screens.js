@@ -9,7 +9,7 @@ import { NAMES } from '../play/hud.js';
 
 const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k in n) n[k] = v; else n.setAttribute(k, v); n.append(...kids.filter((k) => k !== null && k !== undefined && k !== false)); return n; };
 const count = (n) => Math.round(n).toLocaleString('en-US'), clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const KEYS = [['Mouse', 'Aim, fire'], ['Right button', 'Steady aim, or the scope'], ['Arrows or WASD', 'Move'], ['Shift', 'Run'], ['Space', 'Jump, climb'], ['C', 'Crouch, or stand up'], ['E', 'Hit with your gun'], ['G', 'Grenade'], ['Q', 'Change guns, pick one up, man a big one, or get into a jeep'], ['1 to 3', 'Pick a gun'], ['V', 'First or third person'], ['M', 'Sound'], ['Esc', 'Pause']];
+const KEYS = [['Mouse', 'Aim, fire'], ['Right button', 'Steady aim, or the scope'], ['Arrows or WASD', 'Move'], ['Shift', 'Run'], ['Space', 'Jump, climb'], ['C', 'Crouch, or stand up'], ['E', 'Hit with your gun'], ['G', 'Grenade'], ['X', 'Toss C4'], ['T', 'Set off the C4'], ['B', 'Lay a mine'], ['Q', 'Change guns, pick one up, man a big one, or get into a jeep'], ['1 to 3', 'Pick a gun'], ['V', 'First or third person'], ['M', 'Sound'], ['Esc', 'Pause']];
 
 /** on: { play(order), start(), resume(), home(), again(same), look(), tell(id, fresh) (on with a campaign, or from its beginning) }. games: the maps there are. tales(): the campaigns there are just now, his own among them. */
 export function createScreens({ box, games, tales, records, sound, on }) {
@@ -124,7 +124,7 @@ export function createScreens({ box, games, tales, records, sound, on }) {
   const load = ({ kit, rounds, bombs }) => [...kit.map((id) => `${NAMES[id]} ${rounds[id]}`), `${bombs} grenade${bombs === 1 ? '' : 's'}`].join(', ');
   function begin(order) { records.set('last', order.map); on.play({ seed: roll(), twist: null, ...order }); }
   const dares = (map, fresh = []) => el('ul', { className: 'dares' }, ...map.dares.map(([text, id]) => el('li', { className: `${records.has(map.id, id) ? 'done' : ''} ${fresh.includes(id) ? 'fresh' : ''}`, textContent: text })));
-  const keys = () => el('dl', {}, ...(sticks ? labels(sticks, { start: 'Pause', select: 'First or third person' }) : KEYS).flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })]));
+  const keys = () => el('dl', {}, ...(sticks ? labels(sticks, { start: 'Pause', select: 'First or third person', down: 'First or third person' }) : KEYS).flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })]));
   const volume = () => { const b = item('Sound', null, { note: `${Math.round(sound.volume * 100)}`, step: (n) => { sound.volume = Math.round(Math.min(1, Math.max(0, sound.volume + n * 0.1)) * 10) / 10; records.set('volume', sound.volume); b.say(`${Math.round(sound.volume * 100)}`); sound.play('pistol', null, { vol: 0.4 }); } }); return b; };
   /** What he wears: whatever has been opened so far. */
   function kit() {

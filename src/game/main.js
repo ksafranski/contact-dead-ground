@@ -37,7 +37,7 @@ const ground = {
 const free = (o) => o.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.dispose?.(); } }), gone = []; // gone: maps that have been left, until the next one is up
 
 // ── Playing him ───────────────────────────────────────────────────────────
-const pad = createMovePad(document.createElement('div'), camera, { onReturn() {}, onFire: (on) => fight.trigger(on && listens()), onCheck: () => listens() && fight.check(), onGrenade: () => listens() && fight.grenade(), onWeapon: (n, exact) => weapon(n, exact), onCrouch: () => listens() && fight.crouch() });
+const pad = createMovePad(document.createElement('div'), camera, { onReturn() {}, onFire: (on) => fight.trigger(on && listens()), onCheck: () => listens() && fight.check(), onGrenade: () => listens() && fight.grenade(), onWeapon: (n, exact) => weapon(n, exact), onCrouch: () => listens() && fight.crouch(), onCharge: (what) => listens() && fight.charge(what) });
 const fight = createFight({
   renderer, scene, camera, groundAt, faces, sound, say() {}, onTake: (id) => hold(id), onLost: (what) => state.run?.lost(what), makeGun: (id) => byId[id].create(settingsFor(id)).object, onDown: () => finished(), hurrying: () => pad.hurrying(), feel: (strength, ms) => gamepad.buzz(strength, ms), over: () => !!state.run?.over && fight.player.alive,
   sight: () => (state.at === 'home' ? null : { from: camera.position, dir: chase.look, start: chase.lead, held: chase.held, first: !!state.inst?.view, scope: sights.scope }), field, squad: () => state.squad,
@@ -54,7 +54,7 @@ const gamepad = createGamepad({
   slow: () => (fight.onFoe ? 0.6 : 1) * (1 - 0.6 * sights.scope), menu: () => state.at !== 'play',
   on: {
     move: (right, up) => listens() && pad.push(right, up), look: (yaw, pitch) => playing() && chase.turn(yaw, pitch), take: () => playing() && chase.take(), steady: (on) => sights.steady(on), fire: (on) => fight.trigger(on && listens()), pedals: (gas, brake) => fight.drive.pedals(listens() ? gas : 0, listens() ? brake : 0),
-    jump: () => listens() && pad.jump(), crouch: () => listens() && fight.crouch(), check: () => listens() && fight.check(), grenade: () => listens() && fight.grenade(), weapon, view: () => { state.first = !state.first; }, select: () => { state.first = !state.first; }, start: () => (state.at === 'play' ? pause() : screens.start()),
+    jump: () => listens() && pad.jump(), crouch: () => listens() && fight.crouch(), check: () => listens() && fight.check(), grenade: () => listens() && fight.grenade(), charge: (what) => listens() && fight.charge(what), weapon, view: () => { state.first = !state.first; }, select: () => { state.first = !state.first; }, start: () => (state.at === 'play' ? pause() : screens.start()),
     nav: (x, y) => screens.move(x, y), pick: () => screens.pick(), back: () => screens.back(), connected(names) { pad.sticks = names; screens.sticks(names); }, gone() { pad.sticks = false; screens.sticks(false); chase.release(); pause(); },
   },
 });
