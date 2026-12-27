@@ -86,7 +86,7 @@ export function createMovePad(box, camera, { onReturn, onFire, onCheck = () => {
       const a = yaw(), s = Math.sin(a), c = Math.cos(a);
       knob.style.transform = `translate(calc(-50% + ${(s * dir.y - c * dir.x) * 56}px), calc(-50% - ${(s * dir.x + c * dir.y) * 56}px))`;
       needle.style.transform = `rotate(${a - gait.heading}rad)`;
-      speed.textContent = `${gait.speed.toFixed(1)} m/s`; const j = gait.lastJump; note.textContent = j ? `Last jump ${j.distance.toFixed(1)} m long, ${j.height.toFixed(1)} m high` : sticks ? `Left stick moves, right stick aims, ${sticks.r2} fires, ${sticks.l2} throws a grenade, ${sticks[sticks.hit]} hits with the gun, ${sticks[sticks.duck]} crouches, ${sticks.l1} and ${sticks.r1} change weapon` : 'Arrows or WASD move, Shift runs, Space jumps, C crouches, click fires, E hits with the gun, G throws a grenade, X tosses C4 and T sets it off, B lays a mine, Q changes weapon';
+      speed.textContent = `${gait.speed.toFixed(1)} m/s`; const j = gait.lastJump; note.textContent = j ? `Last jump ${j.distance.toFixed(1)} m long, ${j.height.toFixed(1)} m high` : sticks ? `Left stick moves, right stick aims, ${sticks.r2} fires, ${sticks.l1} picks grenade, C4 or mine and ${sticks.l2} uses it, ${sticks[sticks.hit]} hits with the gun, ${sticks[sticks.duck]} crouches, ${sticks.r1} changes weapon` : 'Arrows or WASD move, Shift runs, Space jumps, C crouches, click fires, E hits with the gun, G throws a grenade, X tosses C4 and T sets it off, B lays a mine, Q changes weapon';
       name.textContent = gait.airborne ? 'Jump' : NAMES.find(([v]) => gait.speed < v)[1];
     },
   };

@@ -47,7 +47,8 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
   const crew = createCrew({ player, seat, combat, field, sound, feel, look: () => { const s = sight(); return s && look(s); }, endless: () => load.endless, dry: () => { dry.gun = 0; }, shot: (from, dir) => { spent++; const on = look(sight() ?? { from, dir, start: 0 }); noticed(on, from, dir); } });
   let offer = null, want = null; // the heavy weapon he is standing at, as { heavy }, the jeep, as { car }, or as { over } if it lies on its side, or the gun on the ground he could have: { id, gun } or, off a fallen raider, { id, man }; and the one he has asked for
   // What he has left: rounds for each gun, by id, and grenades. dry: seconds since he last pulled the trigger on an empty gun, or reached for a grenade he hasn't got. news: what he has just been given, as [gun or 'grenade', how many]
-  const rounds = {}, taken = new Map(), news = { got: [], age: 9 }, dry = { gun: 9, bombs: 9, c4: 9, mine: 9, set: 9 }; const packs = { ...PACK }; let bombs = POCKETS, streak = 0, clicked = false, spent = 0, lobbed = 0, worst = 1; // packs: C4 and mines he has left. streak: shots since he last let go of the trigger. spent, lobbed: shots and grenades so far. worst: how low his health has been, 0 to 1
+  const rounds = {}, taken = new Map(), news = { got: [], age: 9 }, dry = { gun: 9, bombs: 9, c4: 9, mine: 9, set: 9, pick: 9, blown: 9 }; const packs = { ...PACK }; let bombs = POCKETS, streak = 0, clicked = false, spent = 0, lobbed = 0, worst = 1; // packs: C4 and mines he has left. streak: shots since he last let go of the trigger. spent, lobbed: shots and grenades so far. worst: how low his health has been, 0 to 1
+  let extra = 'frag'; // what a controller's L2 does, picked with L1: 'frag', 'c4', 'blow' (the detonator, while there is C4 to set off) or 'mine'. dry.pick: seconds since he picked it; dry.blown: since the detonator gave way to something else by itself
   let good = false; // the sight is on someone this gun can be counted on to hit from here
   let load = { share: 1, endless: false, rounds: null, bombs: null }; // what he sets out with: the share of all he can carry, whether it never runs out, and so many for this gun or that, by id, or so many grenades
   let due = null, rest = 0; // due: a slam of the gun or a throw asked for while his hands were busy, { what, left (seconds it is still wanted, not counting a change of weapon) }; rest: seconds before the next
@@ -218,7 +219,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
       if (back && player.safe > WAIT && player.shield < SHIELD) sound?.play('shield-up', null, { vol: 0.5 + 0.5 * (1 - player.shield / SHIELD) });
       if (player.safe > WAIT) { player.shield = Math.min(SHIELD, player.shield + REFILL * dt); player.health = Math.min(HEALTH, player.health + REFILL * dt); }
     } else { offer = want = null; crew.leave(); seat.drop(); if (inst && inst.down > 3.6) onDown(); }
-    lay(); loose.update(dt); spoils.update(dt); charges.update(dt);
+    lay(); loose.update(dt); spoils.update(dt); charges.update(dt); if (extra === 'blow' && !charges.set) { extra = packs.c4 > 0 ? 'c4' : 'frag'; dry.pick = dry.blown = 0; } // nothing left to set off
     combat.update(dt, camera, height);
     const sum = squad()?.men.reduce((n, m) => n + m.health, 0) ?? 0; if (sum < last) mark = 0.16; last = sum; // something of his just hit
 
@@ -229,9 +230,14 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
     hurt.style.opacity = red.toFixed(3);
   }
   /** Everything he can carry. */
-  const stock = () => { for (const id in GUNS) rounds[id] = load.rounds?.[id] ?? Math.max(1, Math.round(GUNS[id].rounds * load.share)); bombs = load.bombs ?? Math.round(POCKETS * load.share); for (const k in PACK) packs[k] = load.packs?.[k] ?? Math.max(1, Math.round(PACK[k] * load.share)); taken.clear(); dug.clear(); news.age = 9; for (const k in dry) dry[k] = 9; };
+  const stock = () => { for (const id in GUNS) rounds[id] = load.rounds?.[id] ?? Math.max(1, Math.round(GUNS[id].rounds * load.share)); bombs = load.bombs ?? Math.round(POCKETS * load.share); for (const k in PACK) packs[k] = load.packs?.[k] ?? Math.max(1, Math.round(PACK[k] * load.share)); taken.clear(); dug.clear(); news.age = 9; for (const k in dry) dry[k] = 9; extra = 'frag'; };
   function reset() { stock(); spent = lobbed = 0; worst = 1; Object.assign(player, { alive: true, shield: SHIELD, health: HEALTH, safe: 9 }); held = false; volley = streak = 0; due = null; rest = 0; idle = blow.age = 9; shot = cool = red = mark = last = 0; player.inst?.aimAt(null); crew.reset(); drive.reset(); combat.reset(); loose.clear(); charges.reset(); spoils.reset(); laid = false; offer = want = null; }
+  const EXTRAS = ['frag', 'c4', 'blow', 'mine'], has = (k) => (k === 'frag' ? bombs : k === 'blow' ? charges.set : packs[k]) > 0;
   return {
+    /** What L2 does now: see extra. next(): goes on to the next he has any of. use(): throws, lays or sets it off. */
+    get extra() { return extra; },
+    next() { if (!player.alive || !player.inst || drive.on || seat.at) return; const i = EXTRAS.indexOf(extra), to = [1, 2, 3].map((n) => EXTRAS[(i + n) % 4]).find(has); if (!to) return void sound?.play('empty'); extra = to; dry.pick = 0; for (const k of ['bombs', 'c4', 'mine']) dry[k] = 9; sound?.play('gear', null, { vol: 0.6, pitch: 1.2 }); },
+    use() { if (drive.on || dry.blown < 0.8) return; /* a second tap on the detonator throws nothing */ if (extra === 'frag') this.grenade(); else this.charge(extra); },
     /** What he does with a heavy weapon: see crew.js. */
     player, combat, loose, crew, /** What they may take over: see spoils.js. */ spoils, /** At the wheel of a jeep: see drive.js. */ drive, update, reset,
     /** The vehicles go on, and he with the one he is in. Before he and the raiders are moved. */

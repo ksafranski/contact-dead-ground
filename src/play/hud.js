@@ -9,6 +9,7 @@ const INK = '141,255,176', DARK = '#05130b', FOE = '#ff7a4d', AMBER = '#ffc46b';
 export const NAMES = { handgun: 'G17 pistol', rifle: 'M16 rifle', shotgun: 'Shotgun', sniper: 'M2010 sniper rifle', mk14: 'Mk 14 rifle', m249: 'M249 machine gun', makarov: 'Makarov pistol', ak: 'AK-74 rifle', svd: 'SVD sniper rifle', rpk: 'RPK machine gun', launcher: 'Grenade launcher', rocket: 'Rocket launcher', mortar: 'Mortar', howitzer: 'Howitzer', machinegun: 'Heavy machine gun' }, GIFTS = { handgun: 'pistol round', makarov: 'Makarov round', rifle: 'M16 round', mk14: 'Mk 14 round', m249: 'M249 round', ak: 'AK-74 round', rpk: 'RPK round', svd: 'SVD round', sniper: 'M2010 round', c4: 'C4', mine: 'mine', shotgun: 'shell', launcher: 'launcher round', rocket: 'rocket', grenade: 'grenade' };
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const MAP = 176, WIDE = 340, HIGH = 30, FONT = 'Visor, sans-serif'; // px
+const PICKS = { frag: 'Grenade', c4: 'C4', blow: 'Detonator', mine: 'Mine' }; // what L1 goes round
 const NOTE = 6, DANGER = 2.5, LETTER = 4.4, LINE = 18; // NOTE: seconds a line under the order stays. DANGER: how far outside a grenade's reach he is first told of it, m. LETTER, LINE: half a letter's width and a line's height on the signs, px
 
 /** The guns from the side, barrel to the left, traced from the models: [width, height, outline]. */
@@ -31,6 +32,7 @@ export const SHAPES = {
   shotgun: [316, 71, 'M212 1l4 1 1 7 8 1 8 6 24 -3 -1 -3 6 -3 32 0 4 3 -2 2 9 0 2 4 2 -4 4 1 2 36 -3 6 -80 -21 -16 1 8 29 -3 4 -8 2 -11 -32 0 7 -4 4 -15 0 -5 -5 -1 -9 -27 0 -4 -3 -15 0 -1 4 -43 0 -1 -4 -57 1 -3 -2 0 -7 14 -1 0 -3 -38 2 -1 -11 40 1 1 -10 4 10 102 0 9 -3 1 -3 50 1zM46 20l0 3 40 -1 1 -2zM235 23l12 2 16 8 33 8 2 -16zM180 35l0 8 4 4 13 0 3 -3 -1 -8 -7 -1 -2 10 0 -10z'],
   launcher: [245, 89, 'M119 1l3 12 43 5 13 13 31 0 2 -2 10 -1 3 3 9 0 5 -5 4 1 1 5 0 27 -2 5 -6 0 -2 -4 0 -12 -9 0 -2 2 -44 -2 -5 5 -16 0 9 28 -4 6 -11 -1 -8 -30 0 6 -3 5 -18 -3 -48 1 -6 -4 4 -1 -2 -18 -18 0 3 3 -1 27 -7 4 -4 -4 -3 -30 -17 0 -1 -4 10 -1 -20 3 -11 -2 2 -20 56 2 6 -13 3 6 50 0zM74 19l4 3 0 39 1 -40 39 1 -1 39 2 -40 3 -2zM179 37l0 5 30 0 0 -5zM224 37l0 5 9 0 0 -5zM126 53l0 10 4 2 10 -1 0 -10 -6 -1 -2 10 0 -10z'],
   c4: [84, 62, 'M20 4H46V12H60L78 0L81 4L62 18H84V56H0V18H20ZM12 26V48H18V26ZM66 26V48H72V26Z'],
+  blow: [48, 84, 'M20 0H28V16H44V84H4V16H20ZM14 26V42H34V26ZM14 52V58H34V52ZM14 66V72H34V66Z'],
   mine: [96, 44, 'M34 0H62V6H72V12H88L96 20V36L88 44H8L0 36V20L8 12H24V6H34ZM10 24V29H86V24Z'],
   grenade: [62, 84, 'M17 0H48L58 12V44L52 40V17L45 9H39V18H21V9H17ZM21 22H39L52 34L56 48H4L8 34ZM4 53H56L51 68L39 80H21L9 68Z'],
   rocket: [317, 74, 'M98 1l2 1 0 5 -3 1 3 7 46 0 3 -1 9 1 1 -3 2 0 1 -10 1 0 0 10 2 0 2 3 14 -4 4 1 77 0 4 -1 1 1 5 1 1 2 9 0 1 -1 15 -1 17 -4 1 24 -4 0 -24 -5 -15 0 -2 2 -3 0 1 3 -4 1 -6 6 1 10 -6 2 -4 -2 -18 13 -16 6 -24 4 -39 -2 -24 -7 -20 -12 -11 -11 -7 1 -1 -8 -2 -1 0 -4 2 -1 -9 1 -1 -3 -10 0 -13 7 -4 0 -14 -1 -37 -8 -1 -4 6 -3 32 -7 17 0 14 7 10 -1 1 -2 13 1 2 -7 -3 0 0 -7zM154 28l0 1 -5 0 1 12 -1 1 -50 -1 6 7 19 12 26 9 30 3 22 -2 -2 -1 -6 -26 1 5 -3 4 -10 0 -4 -3 0 -9 1 -1 -2 -3 -1 -6 -4 0 -2 -2zM244 31l-23 0 -6 8 -9 1 7 23 -1 5 17 -5 11 -6 9 -9 -3 -16z'],
@@ -70,11 +72,11 @@ function survey({ groundAt, dirtAt }) {
 export function createHud({ box, helmet, scope, camera, fight, squad, field, task }) {
   const rim = createHelmet(helmet); scope.innerHTML = SCOPE; const distance = scope.querySelector('output');
   box.innerHTML = `<div id="vitals">${['shield', 'health'].map((id) => `<div class="${id}" role="img">${shape(id)}${cells}<b></b></div>`).join('')}<canvas id="compass"></canvas></div><canvas id="map"></canvas>
-    <div id="arms"><p id="news"></p><ol>${`<li>${cells}<b></b></li>`.repeat(3)}</ol><div id="bombs">${['mine', 'c4'].map((k) => `<span class="${k}">${shape(k).repeat(fight.pack[k])}</span>`).join('')}<span class="frag">${shape('grenade').repeat(fight.pockets)}</span></div></div>
+    <div id="arms"><p id="news"></p><ol>${`<li>${cells}<b></b></li>`.repeat(3)}</ol><div id="bombs">${['mine', 'blow', 'c4'].map((k) => `<span class="${k}">${shape(k).repeat(fight.pack[k] ?? 1)}</span>`).join('')}<span class="frag">${shape('grenade').repeat(fight.pockets)}</span></div></div>
     <div id="order"><strong></strong><p></p><div id="along" class="cells"><i></i><i></i></div><span></span></div><div id="goals"></div><div id="struck"></div><div id="frag">${shape('grenade')}</div><p id="cheer" class="note"></p><p id="hint" class="note" hidden></p><p id="take" class="note" hidden><b></b><span></span></p><div id="aim" hidden><i></i><output></output></div><div id="laid" hidden><span></span><span></span></div>`;
   const $ = (s) => box.querySelector(s), all = (s) => [...box.querySelectorAll(s)], dpr = Math.min(devicePixelRatio, 2), ratio = (c, w, h) => { c.width = w * dpr; c.height = h * dpr; c.style.width = `${w}px`; c.style.height = `${h}px`; const p = c.getContext('2d'); p.scale(dpr, dpr); return p; };
   const strip = ratio($('#compass'), WIDE, HIGH), map = ratio($('#map'), MAP, MAP), vitals = $('#vitals'), [shield, health] = ['Shield', 'Health'].map((name) => { const row = $(`.${name.toLowerCase()}`), bar = gauge(row.querySelector('.cells')), count = row.querySelector('b'); return (v) => { bar(v); const n = `${Math.ceil(clamp(v) * 100)}`; if (count.textContent !== n) { count.textContent = n; row.setAttribute('aria-label', `${name} ${n}`); } }; });
-  const slots = all('#arms li').map((row) => ({ row, id: null, bar: gauge(row.querySelector('.cells')), count: row.querySelector('b') })), bombs = $('#bombs'), pins = all('#bombs .frag svg'), bags = ['c4', 'mine'].map((k) => ({ k, box: $(`#bombs .${k}`), pins: all(`#bombs .${k} svg`) })), news = $('#news');
+  const slots = all('#arms li').map((row) => ({ row, id: null, bar: gauge(row.querySelector('.cells')), count: row.querySelector('b') })), bombs = $('#bombs'), pins = all('#bombs .frag svg'), bags = ['c4', 'mine'].map((k) => ({ k, box: $(`#bombs .${k}`), pins: all(`#bombs .${k} svg`) })), blower = $('#bombs .blow'), news = $('#news');
   const [order, tally, along, note] = $('#order').children, goals = $('#goals'), signs = [], progress = gauge(along), struck = $('#struck'), frag = $('#frag'), hint = $('#hint'), cheer = $('#cheer'), take = $('#take'), [takeKey, takeWhat] = take.children, aim = $('#aim'), laid = $('#laid');
   const text = (node, v) => { if (node.textContent !== v) node.textContent = v; };
   const spot = new THREE.Vector3(), gate = new THREE.Vector3();
@@ -154,7 +156,8 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
 
   let told = null, shown = '';
   /** The guns he has on him, in their places, and what is left for each. */
-  function drawArms(inst) {
+  function drawArms(inst, sticks) {
+    bombs.dataset.pick = sticks ? fight.extra : ''; blower.hidden = !sticks || !fight.charges.set;
     const { rounds, dry, crew } = fight, heavy = crew.on, now = heavy ? heavy.kind : inst.wanted ?? inst.weapon;
     slots.forEach((slot, i) => {
       const id = heavy ? (i ? null : heavy.kind) : inst.kit[i]; slot.row.hidden = !id; if (!id) return; const most = heavy ? heavy.most : GUNS[id].rounds, left = heavy ? heavy.shells : rounds[id];
@@ -201,7 +204,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
         scope.style.opacity = clamp(through * 1.6).toFixed(3); scope.style.transform = `translate(-50%, -50%) translate(${(turn * 7).toFixed(2)}px, ${(lift * 7 + inst.jarred * 16).toFixed(2)}px) scale(${(0.62 + 0.38 * through).toFixed(4)})`; scope.classList.toggle('foe', fight.good); text(distance, fight.range === null ? '' : `${Math.round(fight.range)} m`);
       }
       const { offer } = fight; take.hidden = !offer; if (offer) { text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, offer.over ? `Push the ${offer.over.name.toLowerCase()} back over` : offer.car ? `Drive the ${offer.car.name.toLowerCase()}` : offer.heavy ? `Man the ${NAMES[offer.heavy.kind].toLowerCase()}` : `Pick up the ${/^(Shot|Gren|Rock)/.test(NAMES[offer.id]) ? NAMES[offer.id].toLowerCase() : NAMES[offer.id]}`); }
-      if (!offer && fight.charges.set && player.alive && !fight.crew.on && !fight.drive.on) { take.hidden = false; text(takeKey, sticks ? 'D-pad right' : 'T'); text(takeWhat, `Set off the C4${fight.charges.set > 1 ? `, all ${fight.charges.set}` : ''}`); }
+      if (!offer && fight.charges.set && player.alive && !fight.crew.on && !fight.drive.on) { take.hidden = false; const ready = !sticks || fight.extra === 'blow'; text(takeKey, sticks ? (ready ? sticks.l2 : sticks.l1) : 'T'); text(takeWhat, !ready ? 'Pick the detonator' : `Set off the C4${fight.charges.set > 1 ? `, all ${fight.charges.set}` : ''}`); }
       drawLay(sticks, marks); if (fight.drive.on) drawDrive(sticks);
       chart(ground);
       const nearest = men.reduce((d, m) => (m.alive ? Math.min(d, Math.hypot(m.inst.object.position.x - me.x, m.inst.object.position.z - me.z)) : d), Infinity), to = clamp((nearest < Infinity ? nearest : marks.length ? Math.min(...marks.map((m) => Math.hypot(m.x - me.x, m.z - me.z))) : 40) * 1.7, 17, 78); const { crew } = fight, reach = crew.on && !crew.on.gun.auto ? Math.max(to, clamp(crew.land.distanceTo(me) * 1.18, 30, 122)) : to;
@@ -209,7 +212,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
       if (Math.abs(wrap(yaw - drew)) > 0.0015 || (skip = !skip)) { drew = yaw; drawCompass(yaw, me, marks); drawMap(yaw, me, men, marks); } // every other frame is plenty, unless he is turning
 
       const up = player.alive ? player.shield / fight.most.shield : 0, well = Math.max(0, player.health) / fight.most.health;
-      shield(up); health(well); vitals.classList.toggle('down', up <= 0); vitals.classList.toggle('hurt', well < 0.4); drawArms(inst);
+      shield(up); health(well); vitals.classList.toggle('down', up <= 0); vitals.classList.toggle('hurt', well < 0.4); drawArms(inst, sticks);
       text(order, now.title); if (note.textContent !== now.line) { note.textContent = now.line; since = 0; } since += dt; note.classList.toggle('past', !!now.fades && since > NOTE); tally.setAttribute('aria-label', `${left} left`);
       tally.hidden = !most; while (tally.children.length < most) tally.append(document.createElement('i')); for (let i = 0; i < tally.children.length; i++) { const c = tally.children[i]; c.hidden = i >= most; c.classList.toggle('gone', i >= left); }
       cheer.style.opacity = now.cheer ? clamp((2.8 - now.cheer.age) / 0.5).toFixed(2) : 0; if (now.cheer) text(cheer, now.cheer.text);
@@ -228,7 +231,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
         const up = Math.round(s.y - top); if (up !== s.up) s.far.style.marginBottom = `${(s.up = up)}px`;
       });
       // Something he could climb: shown once he has stood at it a moment
-      able = inst.gait.ledge && !inst.gait.climb && !through && !fight.crew.on && !fight.player.car && !fight.offer && player.alive ? able + dt : 0; const { dry } = fight, spent = dry.gun < 1.2 ? `${NAMES[fight.crew.on?.kind ?? inst.weapon] ?? 'Gun'} empty` : dry.bombs < 1.2 ? 'No grenades left' : dry.c4 < 1.2 ? 'No C4 left' : dry.mine < 1.2 ? (fight.packs.mine > 0 ? 'No place for a mine' : 'No mines left') : ''; hint.hidden = !spent && able < 0.25; if (!hint.hidden) text(hint, spent || 'Jump to climb');
+      able = inst.gait.ledge && !inst.gait.climb && !through && !fight.crew.on && !fight.player.car && !fight.offer && player.alive ? able + dt : 0; const { dry } = fight, spent = dry.gun < 1.2 ? `${NAMES[fight.crew.on?.kind ?? inst.weapon] ?? 'Gun'} empty` : dry.bombs < 1.2 ? 'No grenades left' : dry.c4 < 1.2 ? 'No C4 left' : dry.mine < 1.2 ? (fight.packs.mine > 0 ? 'No place for a mine' : 'No mines left') : sticks && dry.pick < 1.2 ? PICKS[fight.extra] : ''; hint.hidden = !spent && able < 0.25; if (!hint.hidden) text(hint, spent || 'Jump to climb');
       const { from, age } = fight.blow; struck.style.opacity = age < 1.1 ? (1 - age / 1.1).toFixed(2) : 0; if (age < 1.1) struck.style.transform = `rotate(${yaw - from}rad)`;
       // A live grenade of theirs near enough to hurt him: which way it is
       let live = null, close = DANGER; for (const g of fight.combat.grenades) { if (!g.fuse || g.by.side === 'player') continue; const d = Math.hypot(g.p.x - me.x, g.p.z - me.z); if (d < g.gun.radius + close) { live = g; close = d - g.gun.radius; } }

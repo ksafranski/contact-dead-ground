@@ -216,7 +216,7 @@ const gamepad = createGamepad({
     steady: (on) => sights.steady(on),
     fire: (on) => { if (!playing()) return; if (on && !chase.on) follows(true); fight.trigger(on); }, pedals: (gas, brake) => fight.drive.pedals(playing() ? gas : 0, playing() ? brake : 0),
     jump: () => playing() && pad.jump(), crouch: () => playing() && fight.crouch(),
-    check: () => playing() && fight.check(), grenade: () => { if (!playing()) return; if (!chase.on) follows(true); fight.grenade(); }, charge: (what) => { if (!playing()) return; if (!chase.on) follows(true); fight.charge(what); },
+    check: () => playing() && fight.check(), next: () => playing() && fight.next(), use: () => { if (!playing()) return; if (!chase.on) follows(true); fight.use(); }, charge: (what) => { if (!playing()) return; if (!chase.on) follows(true); fight.charge(what); },
     weapon,
     start: () => playing() && returnToStart(), select: () => showCard($('controls').hidden),
     connected(names) { pad.sticks = names; card(names); toast('Controller connected'); showCard(true, 9000); },

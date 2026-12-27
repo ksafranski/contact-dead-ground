@@ -130,7 +130,7 @@ The .300 is worked by hand: after each shot he reaches for the bolt and draws it
 
 ## Picking up guns
 
-Standing over a gun he doesn't have, on the ground or by a fallen raider, he is offered it, and the button that changes weapon (L1, R1 or the top
+Standing over a gun he doesn't have, on the ground or by a fallen raider, he is offered it, and the button that changes weapon (R1 or the top
 button; Q on the keyboard) takes it. The gun in his hand is dropped and the new one takes its place among the three. How near he has to be (`NEAR`) and
 how long before a gun he has just dropped is offered again (`AGAIN`) are at the top of `src/play/fight.js`.
 A sniper rifle lies near every start with a box of rounds beside it (`rifle` in each map's `starts`), on every map but Long Shot, where you set out with one. Next to it lies an M249 or an Mk 14, by the number of the layout.
@@ -340,6 +340,8 @@ The four of the convoy. `src/assets/trucks.js` has how they look, `vehicles.js` 
 
 He sets out with three of each (`PACK` in `src/play/charges.js`), and there is one more of each with every box of grenades.
 
+On a controller L1 goes round what he has of these: grenade, C4, the detonator (only while there is C4 out) and mine. L2 throws, lays or sets off whichever is picked (`extra`, `next` and `use` in `fight.js`). The helmet underlines it. Once all the C4 has gone off, the detonator gives way to C4 again. The D-pad still does each of them directly.
+
 - **C4**: X, or left on the D-pad, tosses it where he looks, up to about nine metres. It stays on whatever it meets: the ground, a wall, the side of a truck, which takes it along. T, or right on the D-pad, sets off all of it, one after another.
 - **Mine**: B, or up on the D-pad. He goes down on one knee and lays it in front of him. It is live after about a second (`ARM`), and then waits for a raider's boot or the wheel of his truck (`TREAD`, `WHEEL`). It doesn't go off under the player.
 - An explosion close by sets off either. How strong they are is `DOES`; the map in the helmet shows where they lie. The raiders have none, and don't look out for them.
@@ -405,7 +407,7 @@ The `stone-thud`, `stone-knock`, `stone-crumble`, `rubble` and `collapse` files 
 (8BitDo pads mostly show up as one), PlayStation, and Xbox for the rest. The screens and the helmet display use those names; `labels` is the list of what does what.
 
 - A always hits with the gun and B always jumps, wherever the make has put them; on a PlayStation pad that is Circle and Cross. Y always crouches (Triangle on a PlayStation pad), and the last of the four runs while it is held. Everything else goes by position.
-- R2 fires, L2 throws a grenade, L1 and R1 go round the guns he carries or take what is on the ground. On the keyboard that is Q, and 1 to 3 go straight to a gun. On the D-pad, left tosses C4, right sets it off and up lays a mine.
+- R2 fires, R1 goes round the guns he carries or takes what is on the ground. L1 picks grenade, C4, detonator or mine, and L2 uses it. On the keyboard, Q changes guns and 1 to 3 go straight to one. On the D-pad, left tosses C4, right sets it off and up lays a mine.
 - Clicking the right stick steadies the aim, clicking the left one runs. Running ends the steady aim, and the other way about.
 - Start pauses, carries on, and starts whatever is waiting to be started. Select changes between first and third person, and so does down on the D-pad. At `/stage` Start goes back to the start and Select shows the list.
 - In a menu A and B wait half a second when it comes up (`CALM`), so that a blow struck just then doesn't pick something.

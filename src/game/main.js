@@ -54,7 +54,7 @@ const gamepad = createGamepad({
   slow: () => (fight.onFoe ? 0.6 : 1) * (1 - 0.6 * sights.scope), menu: () => state.at !== 'play',
   on: {
     move: (right, up) => listens() && pad.push(right, up), look: (yaw, pitch) => playing() && chase.turn(yaw, pitch), take: () => playing() && chase.take(), steady: (on) => sights.steady(on), fire: (on) => fight.trigger(on && listens()), pedals: (gas, brake) => fight.drive.pedals(listens() ? gas : 0, listens() ? brake : 0),
-    jump: () => listens() && pad.jump(), crouch: () => listens() && fight.crouch(), check: () => listens() && fight.check(), grenade: () => listens() && fight.grenade(), charge: (what) => listens() && fight.charge(what), weapon, view: () => { state.first = !state.first; }, select: () => { state.first = !state.first; }, start: () => (state.at === 'play' ? pause() : screens.start()),
+    jump: () => listens() && pad.jump(), crouch: () => listens() && fight.crouch(), check: () => listens() && fight.check(), next: () => listens() && fight.next(), use: () => listens() && fight.use(), charge: (what) => listens() && fight.charge(what), weapon, view: () => { state.first = !state.first; }, select: () => { state.first = !state.first; }, start: () => (state.at === 'play' ? pause() : screens.start()),
     nav: (x, y) => screens.move(x, y), pick: () => screens.pick(), back: () => screens.back(), connected(names) { pad.sticks = names; screens.sticks(names); }, gone() { pad.sticks = false; screens.sticks(false); chase.release(); pause(); },
   },
 });
