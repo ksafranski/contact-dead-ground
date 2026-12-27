@@ -101,7 +101,7 @@ const facingEnemies = () => state.enemies && state.mode === 'field' && ['trooper
 let mustering = null;
 async function muster() {
   if (facingEnemies() && !state.squad) {
-    mustering ??= createSquad({ groundAt, faces, collide: onField, ledge, headroom, waterAt, ruins: () => state.field.ruins, around: (x, z, r) => state.field.world.around(x, z, r), middle: () => { const { x, z } = state.place.site; return [x, z]; }, settingsFor, target: () => (state.squad && fight.player.inst ? fight.player : null), combat: () => fight.combat, sound, onClear: () => { sound.play('clear', null, { delay: 1.1 }); toast('All raiders down. Return to start brings them back.'); } });
+    mustering ??= createSquad({ groundAt, faces, collide: onField, ledge, headroom, waterAt, ruins: () => state.field.ruins, around: (x, z, r) => state.field.world.around(x, z, r), middle: () => { const { x, z } = state.place.site; return [x, z]; }, settingsFor, target: () => (state.squad && fight.player.inst ? fight.player : null), combat: () => fight.combat, spoils: () => fight.spoils, sound, onClear: () => { sound.play('clear', null, { delay: 1.1 }); toast('All raiders down. Return to start brings them back.'); } });
     try { state.squad = await mustering; await garrison(); } catch (e) { console.error(e); mustering = null; return toast("Couldn't load the enemies. See the browser console."); }
     scene.add(state.squad.object); await warm();
   }

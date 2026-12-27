@@ -290,12 +290,12 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     }
   }
   const arsenal = {};
-  for (const w of WEAPONS) {
-    if (carry && !carry.includes(w.id)) continue;
+  function equip(w) {
     const inst = w.create({ ...Object.fromEntries(w.params.map((p) => [p.key, p.default])), ...settingsFor(w.id) });
     arsenal[w.id] = { ...inst, pos: V(), rot: quat(0, 0, 0), id: w.id, tall: inst.sockets.eye ? inst.sockets.eye - 0.035 : new THREE.Box3().setFromObject(inst.object).max.y }; // tall: how far below his eye the grip is when he looks along it
     root.add(inst.object); afar(inst.object);
   }
+  for (const w of WEAPONS) if (!carry || carry.includes(w.id)) equip(w);
   // What he carries, in order, and where each of those rides. The rest of the arsenal is only there to be picked up
   let kit = [], places = {}; const mounts = new Map();
   const sling = (id) => { places[id] = light ? HOME[id] : id === 'handgun' ? 'thigh' : [HOME[id], 'right', 'left', 'outer'].find((p) => !kit.some((o) => o !== id && places[o] === p)); };
@@ -812,6 +812,9 @@ async function create(body, values, { groundAt = () => 0, collide = (x, z) => [x
     get stooped() { return dive; },
     /** How far the gun is up to his eye, 0 to 1. */
     get raised() { return blend.aim * (1 - now.by) * (view ? 1 - clamp(view.block * 1.6) : 1); },
+    /** One who carries only his own gun gets the makings of another, so that he can pick it up; and is rid of it again. */
+    learn(id) { if (!arsenal[id]) { equip(WEAPONS.find((w) => w.id === id)); arsenal[id].object.visible = false; } },
+    forget() { for (const id of Object.keys(arsenal)) if (carry && !carry.includes(id)) { root.remove(arsenal[id].object); delete arsenal[id]; if (active === id) active = null; if (state.weapon === id) state.weapon = 'none'; ground = later = null; } outfit(kit); },
     /** Picks up a gun lying at p, turned as q, in the world, and lets go of the one in his hand. Returns that: { id, object, p, q }. */
     take(id, p, q) {
       const old = active, w = arsenal[old], left = { id: old, object: w.object.clone(), p: toWorld(w.pos), q: root.quaternion.clone().multiply(w.rot) }; left.object.visible = true;

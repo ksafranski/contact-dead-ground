@@ -8,6 +8,7 @@ import { createBattery } from './battery.js';
 import { createConvoy } from './convoy.js';
 
 const WINK = [0.55, 0.3]; // a sharpshooter's scope catches the light once, from this long before he shoots until this long before, s
+const TAKEN = { mortar: 'They have got to a mortar. Keep moving', howitzer: 'They are back at the howitzer', machinegun: 'They have got to a machine gun', rocket: 'One of them has picked up a rocket launcher', launcher: 'One of them has picked up a grenade launcher' }; // what they have made use of
 const LABEL = { mortar: 'Mortar', machinegun: 'Machine gun' }; // the heavy weapons he is shown the way to while nobody is at them
 const HOLD = 4.5, NEAR = 2.8; // s it takes to change the flag, and how close he has to stay to the pole, m
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -202,7 +203,7 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
     rampage() {
       const { total, most } = place.horde; let more = total - plan.raiders.length, k = 0; const left = () => more + up().length + coming.length;
       return {
-        update() { if (more > 0 && up().length + coming.length < most) { const n = Math.min(more, 2), ways = unseen(place.entries); more -= n; send(Array.from({ length: n }, () => ({ weapon: k++ % 7 === 5 ? 'launcher' : k % 2 ? 'shotgun' : 'handgun', hold: 9 + (k % 3) * 3, temper: k % 3 ? 'bold' : 'steady' })), ways.slice(0, 2)); if (k % 8 === 2) hear('horn', new THREE.Vector3(ways[0][0][0], him().y, ways[0][0][1])); } if (!left()) finish(true, 'Nobody left to shoot'); },
+        update() { if (more > 0 && up().length + coming.length < most) { const n = Math.min(more, 2), ways = unseen(place.entries); more -= n; send(Array.from({ length: n }, () => ({ ...(k++ % 7 === 5 ? { weapon: 'launcher' } : k % 9 === 4 ? { weapon: 'sniper' } : { weapon: k % 2 ? 'shotgun' : 'handgun' }), hold: k % 9 === 4 ? 40 : 9 + (k % 3) * 3, temper: k % 9 === 4 ? 'wary' : k % 3 ? 'bold' : 'steady' })), ways.slice(0, 2)); if (k % 8 === 2) hear('horn', new THREE.Vector3(ways[0][0][0], him().y, ways[0][0][1])); } if (!left()) finish(true, 'Nobody left to shoot'); },
         last: () => left() === 0,
         task() { const n = left(); return { title: 'Leave nobody standing', line: `${n} to go`, left: 0, most: 0, bar: Math.max(0.001, 1 - n / total), marks: [] }; },
         dispose() {},
@@ -236,8 +237,8 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
     },
   };
   /** The raiders' howitzers or mortars, and who is at each: see battery.js. */
-  function shellers(guns, crew = (h) => up().filter((m) => m.tag === `crew${h.index}` && m.inst.object.position.distanceTo(h.p) < 5.5)) { const b = createBattery({ guns, crew, him, alive: () => player.alive, combat: fight.combat, field, hear, rules: place.battery, r: plan.r }); return Object.assign(b, { crew }); }
-  const glint = twist === 'sharp' ? createGlint() : null; if (glint) scene.add(glint.object);
+  function shellers(guns, crew = (h) => up().filter((m) => (m.tag === `crew${h.index}` || h.taken === m) && m.inst.object.position.distanceTo(h.p) < 5.5)) { const b = createBattery({ guns, crew, him, alive: () => player.alive, combat: fight.combat, field, hear, rules: place.battery, r: plan.r }); return Object.assign(b, { crew }); }
+  const glint = createGlint(); scene.add(glint.object); fight.spoils && (fight.spoils.big = place.goal === 'gun'); // the scope of whichever of their snipers is about to shoot
   plan.r.one = (l) => l[Math.floor(plan.r() * l.length)];
   if (!GOALS[place.goal]) throw new Error(`${place.id} has the goal “${place.goal}”. There is no such thing in GOALS, in run.js`); const goal = GOALS[place.goal]();
   if (place.opening) say(place.opening, 8);
@@ -245,12 +246,14 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
 
   return {
     plan, score, done, get time() { return t; }, get over() { return over; },
-    update(dt) { t += dt; still = squad.roused ? still + dt : still; if (glint) { const m = up().find((o) => o.tag === 'sharp'); glint.update(m?.inst ?? null, camera, dt, m && squad.sure(m) < WINK[0] && squad.sure(m) > WINK[1] ? 1 : 0); } if (over) return; arrive(dt); if (!owed) goal.update(dt); else if (!boss()) finish(true, owed); if (!player.alive) finish(false, 'You went down'); },
+    update(dt) { t += dt; still = squad.roused ? still + dt : still; { const m = up().filter((o) => o.post?.weapon === 'sniper').sort((a, b) => squad.sure(a) - squad.sure(b))[0]; glint.update(m?.inst ?? null, camera, dt, m && squad.sure(m) < WINK[0] && squad.sure(m) > WINK[1] ? 1 : 0); } if (over) return; arrive(dt); if (!owed) goal.update(dt); else if (!boss()) finish(true, owed); if (!player.alive) finish(false, 'You went down'); },
     fell(m, how) {
       still = 0;
       score.fell(m, { ...how, tag: m.tag }, { airborne: how.by === 'shot' && player.inst.gait.airborne }); if (fight.crew.on?.kind === 'howitzer' && score.lately >= 3) done.add('three'); if (fight.crew.on?.kind === 'mortar' && how.by === 'blast') done.add('tube'); if (m.tag === 'bounty') { done.add('papers'); say('You have the papers'); } goal.fell?.(m); if (chief && m.boss) say(`That was ${chief}`, 6);
       if (!over && (owed ? m.boss : goal.last())) slow();
     },
+    /** They have made use of something he left. */
+    lost(what) { if (!over && TAKEN[what]) say(TAKEN[what], 5); },
     away(m) { goal.away?.(m); if (m.tag === 'bounty') say('The papers got away'); },
     noticed(m) { done.add('seen'); if (m.tag === 'bounty') say('The one with the papers is running'); },
     /** Something for the goal to know about: 'burst' (a fuel drum went up, at p). */
@@ -269,6 +272,6 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
       const wreck = score.damage(down ? landmark.name : null); score.more(wreck.worth); if (won) score.goal('win'); const quick = won ? score.timed(took, place.par) : 0;
       return { won, time: took, clock: clock(took), score: score.points, quick, damage: wreck.text, down: score.count.down, style: score.sum(), shots: fight.spent, dares: place.dares.map(([, id]) => id).filter((id) => done.has(id)) };
     },
-    dispose() { goal.dispose(); glint?.dispose(); },
+    dispose() { goal.dispose(); glint.dispose(); },
   };
 }

@@ -67,11 +67,19 @@ export function makePlan(place, { seed = roll(), twist = null, open = () => fals
   }
   const waves = held ? place.waves({ r, mixed }) : null; if (waves) for (const w of waves) w.men.forEach((m, i) => { m.skin = SKINS[(i * 3 + seed + w.ways.length) % SKINS.length]; });
   if (place.chief && held) lead(waves.at(-1).men[0]); else if (place.chief && !stops.length && !convoy) lead(raiders.find((m) => !m.tag));
+  // A sniper or two of theirs, apart from the one who is a twist: high up if that place is free, or else at the longest of the others. In the third wave and the last they bring one
+  const marksman = (m) => m && Object.assign(m, { weapon: 'sniper', hold: Math.max(40, m.hold), temper: 'wary' });
+  if (held) for (const w of [waves[2], waves[4]]) { const m = w?.men.findLast((o) => o.weapon === 'handgun' && !o.officer); if (m) { marksman(m); m.post = [world(one(place.perch.beat))]; } }
+  else if (stops.length) for (const i of [2, 4]) marksman(stops[i].men.findLast((m) => !m.tag.endsWith('crew') && !m.officer && m.weapon !== 'launcher'));
+  else if (place.perch && place.goal !== 'marks') {
+    const free = raiders.filter((m) => !m.tag && !m.officer && m.weapon !== 'launcher'), first = free.at(-1); if (first && twist !== 'sharp') Object.assign(marksman(first), { at: world(place.perch.beat[0]), beat: place.perch.beat.map(world), hold: place.perch.hold });
+    if (count > 8 || (first && twist === 'sharp' && count > 5)) marksman(free.filter((m) => m !== first).sort((a, b) => b.hold - a.hold)[0]);
+  }
   if (held) {
     if (twist === 'sharp') for (const w of [waves[1], waves[3]]) w.men.push({ weapon: 'sniper', tag: 'sharp', temper: 'wary', post: place.perch.beat.map(world), hold: 40 });
     if (twist === 'bounty') { const w = waves[2], m = w.men.find((o) => o.weapon === 'handgun'); Object.assign(m, { tag: 'bounty', flee: [...place.entries[w.ways[0]]].reverse().slice(1) }); w.men.splice(w.men.indexOf(m), 1); w.men.unshift(m); }
   } else if (twist === 'sharp' && place.stops) stops[place.perch.stop].men.push({ weapon: 'sniper', tag: 'sharp', temper: 'wary', at: place.perch.beat[0], beat: place.perch.beat, hold: 60, skin: SKINS[seed % SKINS.length] });
-  else if (twist === 'sharp') raiders[Math.max(0, raiders.findLastIndex((m) => !m.tag))] = { ...man(place.perch, 'sniper', 3), tag: 'sharp' };
+  else if (twist === 'sharp') raiders[Math.max(0, raiders.findLastIndex((m) => !m.tag && m.weapon !== 'sniper'))] = { ...man(place.perch, 'sniper', 3), tag: 'sharp' };
   if (twist === 'bounty' && !held) { const m = raiders.find((o) => o.weapon === 'handgun' && !o.tag) ?? raiders[0]; const out = mixed(r, place.entries).sort((a, b) => Math.hypot(a[0][0] - start.at[0], a[0][1] - start.at[1]) < Math.hypot(b[0][0] - start.at[0], b[0][1] - start.at[1]) ? 1 : -1)[0]; Object.assign(m, { weapon: 'handgun', tag: 'bounty', flee: [...out].reverse() }); }
 
   // Fuel that has to go: three of the places it may be kept, not too close together

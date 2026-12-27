@@ -187,7 +187,7 @@ export function buildHeavy({ place, groundAt, world, debris, moved = () => {} })
     if (!nest) { const [px, pz] = out(sx, sz); solids.push(block(px, pz, yaw, field ? 0.6 : 0.27, field ? 0.42 : 0.2, y + lie - 0.2, y + lie + 0.3, { wood: true })); }
     const arm = field ? null : solids.find((o) => o.metal); for (const o of solids) { world.add(o); if (o.sack) o.sack.h = index; }
     for (const o of [parts.base, bags, kept]) o.traverse((k) => { if (k.castShadow) k.layers.enable(1); });
-    const pt = { kind, index, gun, tough, stout, object: all, p: all.position, yaw, most: shells, hub: HUB[kind], bore: nest ? BORE : 0, bearing: 0, lift: LIES[kind], shells, hurt: 0, broken: false, kick: 9, drop: null, owner: null, solids, smoke: 0, arm, stands: arm?.top, wall, heap: heap(pit, bags, all, yaw),
+    const pt = { kind, index, gun, tough, stout, object: all, p: all.position, yaw, most: shells, hub: HUB[kind], bore: nest ? BORE : 0, bearing: 0, lift: LIES[kind], shells, hurt: 0, broken: false, kick: 9, drop: null, owner: null, /** The raider who has taken it over: see play/spoils.js. */ taken: null, solids, smoke: 0, arm, stands: arm?.top, wall, heap: heap(pit, bags, all, yaw),
       /** Points it: bearing from the way it was set up, + to the left, and how far up, radians. */
       lay(bearing, lift) {
         pt.bearing = nest ? Math.atan2(Math.sin(bearing), Math.cos(bearing)) : clamp(bearing, -gun.wide, gun.wide); pt.lift = lift; turning.rotation.y = pt.bearing; swing.rotation.x = -lift;
@@ -295,6 +295,6 @@ export function buildHeavy({ place, groundAt, world, debris, moved = () => {} })
     /** Puts them back as they were. Says whether any bags had to be laid again. */
     reset() { let any = false; for (const h of list) {
       const { heap } = h; if (h.arm) h.arm.top = h.stands; if (heap.touched) { any = true; heap.touched = false; heap.flying = 0; heap.mesh.frustumCulled = true; const { position, normal, aBake } = heap.mesh.geometry.attributes; [position, normal, aBake].forEach((a, i) => { a.array.set(heap.home[i]); a.clearUpdateRanges(); a.needsUpdate = true; }); heap.loose.length = 0; for (const b of heap.bags) for (const o of [b, ...b.halves]) Object.assign(o, FRESH); for (const c of h.wall) { c.solid.top = c.full; if (!c.solid.there) world.add(c.solid); } } for (const c of h.wall) c.lean = 0;
-      h.open(false); Object.assign(h, { broken: false, hurt: 0, shells: h.most, kick: 9, smoke: 0, cook: 0, owner: null }); h.controls.uChar.value = h.sacks.uChar.value = 0; h.body.rotation.set(0, 0, 0); h.body.position.y = 0; h.lay(0, LIES[h.kind]); } return any; },
+      h.open(false); Object.assign(h, { broken: false, hurt: 0, shells: h.most, kick: 9, smoke: 0, cook: 0, owner: null, taken: null }); h.controls.uChar.value = h.sacks.uChar.value = 0; h.body.rotation.set(0, 0, 0); h.body.position.y = 0; h.lay(0, LIES[h.kind]); } return any; },
   };
 }

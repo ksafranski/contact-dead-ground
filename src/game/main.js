@@ -39,7 +39,7 @@ const free = (o) => o.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.
 // ── Playing him ───────────────────────────────────────────────────────────
 const pad = createMovePad(document.createElement('div'), camera, { onReturn() {}, onFire: (on) => fight.trigger(on && listens()), onCheck: () => listens() && fight.check(), onGrenade: () => listens() && fight.grenade(), onWeapon: (n, exact) => weapon(n, exact), onCrouch: () => listens() && fight.crouch() });
 const fight = createFight({
-  renderer, scene, camera, groundAt, faces, sound, say() {}, onTake: (id) => hold(id), makeGun: (id) => byId[id].create(settingsFor(id)).object, onDown: () => finished(), hurrying: () => pad.hurrying(), feel: (strength, ms) => gamepad.buzz(strength, ms), over: () => !!state.run?.over && fight.player.alive,
+  renderer, scene, camera, groundAt, faces, sound, say() {}, onTake: (id) => hold(id), onLost: (what) => state.run?.lost(what), makeGun: (id) => byId[id].create(settingsFor(id)).object, onDown: () => finished(), hurrying: () => pad.hurrying(), feel: (strength, ms) => gamepad.buzz(strength, ms), over: () => !!state.run?.over && fight.player.alive,
   sight: () => (state.at === 'home' ? null : { from: camera.position, dir: chase.look, start: chase.lead, held: chase.held, first: !!state.inst?.view, scope: sights.scope }), field, squad: () => state.squad,
 });
 const chase = createChase({ camera, canvas: renderer.domElement, groundAt, onSteady: (on) => sights.steady(on), onFire: (on) => fight.trigger(on && listens()), reach: (from, dir, far) => fight.combat.trace(from, dir, far, { bodies: false, but: fight.player.car }).t });
@@ -64,7 +64,7 @@ const breath = () => new Promise((r) => setTimeout(r, 30));
 /** Him and the raiders, once, for every map. Started at once, so that it is mostly done by the time somebody has picked one. */
 const people = (async () => {
   const collide = (x, z, r, y) => onField(...(state.squad ? state.squad.block(x, z, r, null, y) : [x, z]), r, y), inst = await byId.trooper.create(settingsFor('trooper'), { ...ground, collide, settingsFor }); await inst.detail(1); paint(inst);
-  state.squad = await createSquad({ ...ground, collide: onField, ruins: () => field().ruins, around: (x, z, r) => field().world.around(x, z, r), middle: () => [state.place.site.x, state.place.site.z], settingsFor, target: () => (state.run && !state.run.over ? fight.player : null), /* once it is decided they have nobody to fight, and lower their guns */ combat: () => fight.combat, sound, keen: {},
+  state.squad = await createSquad({ ...ground, collide: onField, ruins: () => field().ruins, around: (x, z, r) => field().world.around(x, z, r), middle: () => [state.place.site.x, state.place.site.z], settingsFor, target: () => (state.run && !state.run.over ? fight.player : null), /* once it is decided they have nobody to fight, and lower their guns */ combat: () => fight.combat, spoils: () => fight.spoils, sound, keen: {},
     hooks: { fell: (m, how) => state.run?.fell(m, how), away: (m) => state.run?.away(m), noticed: (m) => state.run?.noticed(m) } });
   inst.object.visible = false; scene.add(inst.object, state.squad.object); state.inst = inst; fight.attach(inst); return true;
 })(); people.catch((e) => { console.error(e); screens.fail("Couldn't load the soldiers. See the browser console."); });

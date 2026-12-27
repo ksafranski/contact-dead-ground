@@ -195,6 +195,13 @@ every time you return to start. In a fight each man is always doing one thing, a
 - **Dodge**: down on one knee, a sidestep, a sprint or now and then a jump out of the way, when shots pass close, when you hold the sight on him nearby, or when a grenade is coming.
 - **From far off** (more than `FAR`, 32 m) their guns are no use, so they get out of sight and work their way in, two at a time, from cover to cover. So do those who were sent in after you and haven't seen you for 12 s (`astray` in `tactics.js`).
   The one with the launcher lobs from up to `LOB`, 54 m.
+- **Falling back**: a man who has had a lot come close in a short time (`HEAT` in `tactics.js`; the bold stand more of it than the wary) gets out of it, to cover farther from you.
+- **Going round**: now and then one goes wide of you to come at you from the side (`ROUND`). They keep off each other's cover, and a few metres apart on the move (`APART` in `squad.js`).
+- **Snipers** keep their distance: one or two on most maps (`marksman()` in `plan.js`). They change places after a shot or two, and draw back if you come within `SHY`, 20 m.
+- **Looking for you**: they only know where one of them last saw or heard you. Shooting and running close by give you away; keeping low and moving on do not. After `SEEK.after` seconds
+  some of them come and look, wider and wider, and they get warmer the longer it takes. How well they see somebody who keeps low is `TRACK` in `squad.js`. In the first moments after losing you they are still watching the place.
+- **Taking over what you leave**: a rocket or grenade launcher on the ground, or a mortar or machine gun with nobody at it, is theirs if they are nearer to it than you are. A launcher lasts as long as
+  its rounds, and a mortar uses up its own shells. On The Big Gun they take back the howitzer. How far they go for one is `WORTH` in `src/play/spoils.js`.
 - The last man left comes out to fight.
 
 `TEMPERS` at the top of `tactics.js` sets how each kind behaves: how easily he flinches, how long he hides and stays, how often he jumps, how many grenades he has. To make fights
@@ -285,6 +292,7 @@ The mortar, the howitzer and the heavy machine gun stay where they are. Stand be
 - Machine gun: it follows your eyes, all the way round, and fires for as long as you hold the trigger. The longer the burst, the wider it goes. How many rounds it has is `shells` where the map puts it down (`heavy`).
 - The sandbags round them come apart. A grenade against them makes a gap, and farther off only takes the top ones (`blast` in `heavy.js`); what lay on a bag comes down after it. Those hit hard burst (`tear`), as stones do. What is left is mostly their sand, spilled over the ground (`spills.js`: patches that follow the ground, and grow when more runs into them), with a torn sack or a scrap here and there. Shots wear a bag down (`chip`): it leaks, and after about seven from the rifle it bursts (`TOUGH`). A jeep goes through them, at any speed, and knocks over a mortar or a machine gun that stands in its way, but not the howitzer (`ram`).
 - `src/assets/heavy.js`: how they look, turn, and what is left when one is hit. `shells.js`: what they fire. `HEAVY` in `combat.js`: speed, reach, spread, wait and force.
+- `src/play/spoils.js`: what the raiders make of guns nobody is at, and of launchers left lying about.
 - `src/play/crew.js`: stepping up, laying, firing, leaving. How fast they turn is `CRANK` and `PACE` at the top.
 
 ## Vehicles

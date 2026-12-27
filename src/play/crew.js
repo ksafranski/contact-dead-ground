@@ -42,7 +42,7 @@ export function createCrew({ player, seat, combat, field, look, sound, feel, end
     /** Which way it points, as on a compass, degrees. */
     get way() { return on ? ((Math.PI - on.yaw - on.bearing) * 180 / Math.PI + 720) % 360 : 0; },
     /** The one he is standing at, if he could work it. */
-    near() { const { inst } = player; if (on || seat.at || !inst || !player.alive || since < 0.6) return null; const p = inst.object.position; for (const h of heads()) { if (h.broken || (h.gun.auto && !h.shells && !endless())) continue; const s = h.seat(); if (Math.hypot(s.x - p.x, s.z - p.z) < REACH && Math.abs(p.y - h.p.y) < 1.6) return h; } return null; },
+    near() { const { inst } = player; if (on || seat.at || !inst || !player.alive || since < 0.6) return null; const p = inst.object.position; for (const h of heads()) { if (h.broken || h.taken?.alive || (h.gun.auto && !h.shells && !endless())) continue; const s = h.seat(); if (Math.hypot(s.x - p.x, s.z - p.z) < REACH && Math.abs(p.y - h.p.y) < 1.6) return h; } return null; },
     man, leave, fire(down) { pull = down; }, push(right, up) { push = [right, up]; },
     reset() { if (back && back !== 'none' && player.inst?.wanted === 'none') player.inst.set('weapon', back); back = null; if (on) { on.owner = null; on.open(false); on = null; player.inst?.work(null); } since = 9; cool = wait = 0; pull = false; out.last = out.shot = null; for (const h of heads()) h.range = undefined; },
     update(dt) {
