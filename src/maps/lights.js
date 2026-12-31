@@ -11,11 +11,11 @@ const dump = (x, z, turn = 0) => [[0, 0], [0.62, 0.08], [0.3, 0.6], [-0.4, 0.52]
 
 export const lights = makePlace({
   id: 'lights', name: 'Lights Out', sort: 'Stealth', goal: 'dumps', mast: null,
-  about: 'Slip into their camp, blow up the fuel, and get out.', brief: 'They keep their fuel in three places around the camp. Get in without being seen, blow up all three, then make for the way out. Come up behind a man who has not seen you and one hit will do.',
+  about: 'Slip into their camp, blow up the fuel, and get out.', brief: 'They keep their fuel in three places around the camp. Get in without being seen, blow up all three, then make for the way out. Keep low, keep out of the firelight, and come up behind a man who has not seen you: one hit will do. C4 by the drums can be set off from the trees.',
   dares: [['Blow the first fuel dump before they see you', 'ghost'], ['Drop a tree on one of them', 'timber'], ['Be out within five minutes', 'quick']],
   mid: [0, 0], cells: 78, plan: 34,
   land: { shift: [71.3, 9.4, 33, 61, 12, 77], rolling: 34, bumps: 6.5, rim: 26, open: [12, 62], track: false, shape(h, x, z) { const d = offBurn(x, z), low = 0.021 * x - 0.55 + (fbm2(x * 0.2, z * 0.2, 2) - 0.5) * 0.3; return h + (low - h) * (1 - smooth(3, 13, d)); } },
-  site: SITE, hours: [17.35, 17.6], hour: 17.45, par: 330, air: { mist: 2.6, low: -1, thin: 0.09, dusk: 0.52 },
+  twists: ['keg', 'fog', 'dry', 'sharp', 'bounty'], site: SITE, hours: [17.35, 17.6], hour: 17.45, par: 330, air: { mist: 2.6, low: -1, thin: 0.09, dusk: 0.52 },
   room: { barrels: 34, boxes: { handgun: 2, rifle: 3, sniper: 2, shotgun: 2, grenade: 3, launcher: 1 } }, keen: { sight: 30, ear: 1.6, call: 18, forget: 12 },
   starts: [{ at: [4.2, 53.1], from: 'the south', rifle: [2.6, 47.25], box: [4.6, 42, 0.8] }, { at: [52, -8], from: 'the east', rifle: [46.37, -5.93], box: [42.5, -5, 2.2] }, { at: [-6, -52], from: 'the north', rifle: [-4.83, -46.63], box: [-8.5, -41.5, 0.3] }, { at: [-52, 2], from: 'the west', rifle: [-47.28, 0.34], box: [-41.3, 4.4, 1.6] }],
   /** Ways out: the one he takes is well away from where he came in. */

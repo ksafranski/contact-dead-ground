@@ -17,7 +17,7 @@ export function createScore({ time, field }) {
       if (how.tag === 'bounty') { add('Bounty', GAIN.bounty); return; } if (how.tag === 'officer') add('Officer', GAIN.officer);
       if (lot > 1) return add(lot === 2 ? 'Two at once' : `${lot} at once`, 150 * lot);
       if (by === 'tree') return add('Timber', 300); if (by === 'stone') return add('Buried', 250); if (by === 'fuel') return add('Fuel to the fire', 150);
-      if (by === 'check') return add(how.unaware ? 'Never saw you' : 'Gun butt', how.unaware ? 200 : 100); if (by === 'blast') return add('Blown away', 75); if (by === 'ram') return add('Run down', 100);
+      if (by === 'check') return add(how.unaware ? 'Never saw you' : 'Gun butt', how.unaware ? 200 : 100); if (by === 'blast') return add(how.unaware ? 'Never knew' : 'Blown away', how.unaware ? 150 : 75); if (by === 'ram') return add('Run down', 100);
       if (how.part === 'head') { count.head++; if (how.far > 40) return add(`Clean shot, ${Math.round(how.far)} m`, 200); return add('Clean shot', 100); }
       if (airborne) return add('On the fly', 125); if (how.far > 45) return add(`Long shot, ${Math.round(how.far)} m`, 125); if (how.unaware) add('From nowhere', 50);
     },

@@ -1,11 +1,12 @@
 // What a run is made of: who is where, what lies about, what light it is, and the one thing that is odd about it. All of it follows from the map and a number, so the same number is always the same run.
 import { issued } from '../assets/kinds.js';
-import { lerp, rng } from '../kit/noise.js';
+import { lerp, rng, smooth } from '../kit/noise.js';
 import { dealt } from '../maps/finds.js';
 
 export const TWISTS = {
   keg: { name: 'Powder keg', about: 'Twice the fuel drums' },
   fog: { name: 'Thick fog', about: 'You see less. So do they' },
+  dark: { name: 'Last light', about: 'The sun is gone. Keep low and they may never see you' },
   dry: { name: 'Running dry', about: 'You set out with little ammunition' },
   sharp: { name: 'Sharpshooter', about: 'One of them is a sniper. His scope winks before he fires' },
   bounty: { name: 'Bounty', about: 'One of them carries papers, and will run for it' },
@@ -13,7 +14,10 @@ export const TWISTS = {
 const SKINS = ['#a8785c', '#6f4a35', '#c09075', '#8d6047', '#b58468', '#7d543d', '#cda085'];
 
 /** How sharp they are, where a map doesn't say: see squad.js. */
-export const KEEN = { sight: 46, ear: 2.2, call: 26 };
+export const KEEN = { sight: 46, ear: 2.2, call: 26, forget: 26 };
+const DARK = 0.62; // how far the light has gone in the twist of that name
+/** How far one can make somebody out in this light and this air, as a share of what it is on a clear day: less as the sun gets low, less again once it is gone, and less in mist. */
+export const seeing = (hour, { mist = 1, dusk = 0 } = {}) => ((1 - 0.15 * smooth(4.8, 6, Math.abs(hour - 12))) * (1 - 0.42 * dusk)) / (1 + 0.09 * Math.max(0, mist - 1));
 
 /** Shuffles a copy. */
 const mixed = (r, list) => { const l = [...list]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
@@ -24,7 +28,7 @@ export const roll = () => 1 + Math.floor(Math.random() * 9998);
 export function makePlan(place, { seed = roll(), twist = null, open = () => false } = {}) {
   const r = rng(seed * 7919 + 13), R = (a, b) => lerp(a, b, r()), whole = ([a, b]) => a + Math.floor(r() * (b - a + 1)), one = (l) => l[Math.floor(r() * l.length)];
   const odd = one(place.twists ?? Object.keys(TWISTS)); twist = twist ?? odd; const world = ([x, z]) => place.fromCamp(x, z), { site } = place;
-  const start = one(place.starts), hour = R(...place.hours);
+  const start = one(place.starts), own = R(...place.hours), hour = twist === 'dark' ? 17.5 : own;
 
   // Guns are dealt so that no two runs have quite the same mix, but never more than two launchers
   const held = place.goal === 'waves', count = held ? 0 : whole(place.count), // when they come in waves nobody is there to begin with
@@ -100,11 +104,15 @@ export function makePlan(place, { seed = roll(), twist = null, open = () => fals
   for (const list of [raiders, extra, convoy?.men, ...stops.flatMap((s) => [s.men, s.after]), ...(late ?? []).map((l) => l.men), ...(waves ?? []).map((w) => w.men)]) list?.forEach(issued);
   return {
     place, seed, twist, hour, start, raiders, late, stops, extra, convoy, /** Two men to take over howitzer no. i of place.heavy, for as many times as the map allows. */ relief: { pairs: place.battery?.relief?.pairs ?? 0, pairOf }, barrels, boxes, left, r, exit, dumps: dumps.map((d, i) => { const [x, z] = world([d.reduce((n, o) => n + o[0], 0) / d.length, d.reduce((n, o) => n + o[1], 0) / d.length]); return { x, z, from: dumps.slice(0, i).flat().length, n: d.length }; }),
-    air: { ...place.air, ...(twist === 'fog' ? { mist: Math.max(place.air?.mist ?? 1, 11), low: 4, thin: 0.02 } : null) },
+    air: { ...place.air, ...(twist === 'fog' ? { mist: Math.max(place.air?.mist ?? 1, 11), low: 4, thin: 0.02 } : null), ...(twist === 'dark' ? { dusk: Math.max(place.air?.dusk ?? 0, DARK) } : null) },
     supply: { share: twist === 'dry' ? 0.3 : 1, endless: !!place.endless, rounds: place.rounds ?? null, bombs: place.bombs ?? null }, waves,
-    /** How sharp they are: see squad.js. Fog blinds them as much as it does him. */
-    keen: { ...KEEN, ...place.keen, ...(twist === 'fog' ? { sight: 24, reach: 22 } : null) },
+    /** How sharp they are: see squad.js. What a map says goes for its usual light and air. Fog and dark blind them as much as they do him, and both together more. */
+    keen: keenness(place, own, hour, twist),
   };
+}
+function keenness(place, usual, hour, twist) {
+  const all = { ...KEEN, ...place.keen }, { air = {} } = place, dusk = Math.max(air.dusk ?? 0, twist === 'dark' ? DARK : 0), now = { mist: twist === 'fog' ? Math.max(air.mist ?? 1, 11) : air.mist, dusk }, worse = Math.min(1, seeing(hour, now) / seeing(usual, air)), sight = all.sight * worse;
+  return { ...all, sight, dim: dusk, ...(twist === 'fog' || twist === 'dark' ? { reach: Math.max(22, sight * 0.9) } : null) };
 }
 /** How many of each gun there have to be bodies for, over the whole of a run. */
 export function musterOf(plan) { const need = {}, add = (list, to) => { for (const m of list) { const k = m.officer ? 'officer' : m.weapon; to[k] = (to[k] ?? 0) + 1; } return to; }; add([...(plan.stops?.length ? [] : plan.raiders), ...(plan.extra ?? []), ...(plan.convoy?.men ?? []), ...(plan.relief?.pairs ? plan.raiders.filter((m) => m.serves).slice(0, 4) : []), ...(plan.late ?? []).flatMap((l) => l.men)], need); (plan.stops ?? []).forEach((s, i, all) => { for (const [k, n] of Object.entries(add([...s.men, ...(all[i + 1]?.men ?? []), ...(all[i + 2]?.men ?? []), ...(s.after ?? [])], {}))) need[k] = Math.max(need[k] ?? 0, n); }); for (const [k, n] of Object.entries(plan.place.horde?.bodies ?? {})) need[k] = Math.max(need[k] ?? 0, n); (plan.waves ?? []).forEach((w, i, all) => { for (const [k, n] of Object.entries(add([...w.men, ...(all[i - 1]?.men.slice(0, 3) ?? [])], {}))) need[k] = Math.max(need[k] ?? 0, n); }); return need; } // the fallen of one wave are still lying there when the next one comes

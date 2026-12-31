@@ -79,7 +79,7 @@ export function createDrive({ player, seat, field, squad, combat, sound, feel })
       turned.yaw = wrap(on.yaw - yaw); turned.pitch = on.pitch - pitch; yaw = on.yaw; pitch = on.pitch; player.inst.work(seat.sits ? vehicles.hands(on, 'driver') : null); trample(dt);
       if (on.over && (Math.abs(on.phi) > 1.75 || on.face > 0)) { off(); if (seat.at) seat.leave(); return; }
       if (on.bumped > 1.5) { feel(clamp(on.bumped / 9, 0.2, 1), 60 + 14 * on.bumped); combat.rock(on.p, clamp(on.bumped / 10) * 0.7); } on.bumped = 0;
-      if ((loud -= dt) < 0) { loud = 0.7; squad()?.rouse(on.p, NOISE[0] + NOISE[1] * Math.abs(on.v)); }
+      if ((loud -= dt) < 0) { loud = 0.7; squad()?.rouse(on.p, NOISE[0] + NOISE[1] * Math.abs(on.v), 'engine'); }
       if (quits && seat.sits && Math.abs(on.v) < STILL && !on.up) { off(); seat.leave(); }
     },
   };

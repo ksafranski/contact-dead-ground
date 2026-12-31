@@ -11,7 +11,7 @@ const dump = (x, z, turn = 0) => [[0, 0], [0.62, 0.08], [0.3, 0.6], [-0.4, 0.52]
 export const biggun = makePlace({
   id: 'biggun', name: 'The Big Gun', sort: 'Assault', goal: 'gun', mast: null,
   about: 'Storm the hill, take their howitzer, and turn it on them.', brief: 'Their howitzer on the hill has this whole slope covered. Keep moving: its shells take a few seconds to come down, and land where you were. There is a rocket launcher on your way, just short of the burn. Take the gun, then use it on the three fuel dumps down in the valley and on everybody who comes to get it back.',
-  dares: [['Hit three at once with the howitzer', 'three'], ['All three dumps with four shells', 'gunner'], ['Never lose any health', 'unhurt']], landmark: null, twists: [null, 'keg', 'sharp', 'dry'],
+  dares: [['Hit three at once with the howitzer', 'three'], ['All three dumps with four shells', 'gunner'], ['Never lose any health', 'unhurt']], landmark: null, twists: [null, 'keg', 'sharp', 'dry', 'dark'],
   heavy: [{ kind: 'howitzer', at: [-8.8, 0.4], yaw: -Math.PI / 2, shells: 24, tough: true }],
   battery: { every: [8, 10.5], wide: [12, 8.5, 6, 4.5], lost: 7, near: 24, follows: true, weak: 0.7 },
   mid: [-36, 0], cells: 92, plan: 32,

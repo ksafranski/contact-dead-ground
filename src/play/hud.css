@@ -85,6 +85,10 @@ body.play.aiming { cursor: none; }
 #frag { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; color: var(--bad); } #frag svg { position: absolute; left: -11px; top: -15px; width: 22px; height: 30px; fill: currentColor; }
 #struck { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
 #struck::before { content: ''; position: absolute; left: -110px; top: -110px; width: 220px; height: 220px; border-radius: 50%; border: 7px solid transparent; border-top-color: #ff5a36; }
+/* Unseen so far: how plain he is to see and to hear, over the map; and round the sight, an arc toward each man who is about to make him out, wider the surer he is */
+#hush { position: absolute; left: calc(var(--edge) + 8px); bottom: calc(var(--foot) + 190px); display: grid; gap: 7px; } #hush > div { display: grid; grid-template-columns: 22px 108px; align-items: center; gap: 10px; } #hush .cells { --n: 10; height: 8px; transform: skewX(-18deg); } #hush svg { width: 22px; height: 16px; fill: currentColor; } #hush .bad { color: var(--low); }
+#eyes { position: absolute; left: 50%; top: 50%; width: 0; height: 0; } #eyes i { position: absolute; left: -86px; top: -86px; width: 172px; height: 172px; border-radius: 50%; opacity: 0; background: var(--low); --a: calc(5deg + var(--k, 0) * 21deg);
+  --ring: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)), conic-gradient(#000 var(--a), transparent var(--a) calc(360deg - var(--a)), #000 calc(360deg - var(--a))); -webkit-mask: var(--ring); -webkit-mask-composite: source-in; mask: var(--ring); mask-composite: intersect; } #eyes i.bad { background: var(--bad); }
 #hud .note { --out: -16px -60px; position: absolute; left: 50%; transform: translateX(-50%); z-index: 0; min-height: 0; margin: 0; font-size: 17px; line-height: 28px; color: var(--pale); white-space: nowrap; } #cheer { top: 55%; color: var(--low) !important; } #hint { top: 61%; } #take { top: 67%; }
 #take b { display: inline-block; min-width: 28px; margin-right: 12px; padding: 0 5px; box-shadow: inset 0 0 0 1.5px var(--lit); color: var(--lit); text-align: center; }
 /* At a heavy weapon: how it is laid, and where its round would come down */
@@ -100,8 +104,8 @@ body.play.aiming { cursor: none; }
 #scope .dot { fill: #e0521c; } #scope.foe .dot { fill: #ff7a4d; stroke: #ff7a4d; stroke-width: 5; stroke-opacity: .45; }
 #scope output { position: absolute; left: 58%; top: 57%; color: #8dffb0; font: 18px/1 Visor, sans-serif; letter-spacing: .05em; text-shadow: 0 0 3px rgb(2 16 8 / .95); }
 #sight.wait[class] b { opacity: .45; } #sight.low[class] b { opacity: 0; } #sight.low::before { opacity: .5; }
-@media (min-width: 1700px) and (min-height: 900px) { #vitals { transform: translateX(-50%) scale(1.22); } #order { transform: scale(1.15); transform-origin: left top; } #map { transform: scale(1.2); transform-origin: left bottom; } #arms { transform: scale(1.2); transform-origin: right bottom; } #hud .note { font-size: 20px; } }
+@media (min-width: 1700px) and (min-height: 900px) { #vitals { transform: translateX(-50%) scale(1.22); } #order { transform: scale(1.15); transform-origin: left top; } #map { transform: scale(1.2); transform-origin: left bottom; } #hush { bottom: calc(var(--foot) + 226px); transform: scale(1.15); transform-origin: left bottom; } #arms { transform: scale(1.2); transform-origin: right bottom; } #hud .note { font-size: 20px; } }
 @media (max-width: 1000px) { #vitals { transform: translateX(-50%) scale(.85); } #order { top: calc(max(20px, 8vh) + 92px); } }
-@media (max-width: 819px) { #map { transform: scale(.7); transform-origin: left bottom; } #arms { transform: scale(.76); transform-origin: right bottom; } #vitals { transform: translateX(-50%) scale(.72); } }
-@media (max-height: 560px) { #map { transform: scale(.75); transform-origin: left bottom; } #arms { transform: scale(.8); transform-origin: right bottom; } }
+@media (max-width: 819px) { #map { transform: scale(.7); transform-origin: left bottom; } #hush { bottom: calc(var(--foot) + 134px); } #arms { transform: scale(.76); transform-origin: right bottom; } #vitals { transform: translateX(-50%) scale(.72); } }
+@media (max-height: 560px) { #map { transform: scale(.75); transform-origin: left bottom; } #hush { bottom: calc(var(--foot) + 142px); } #arms { transform: scale(.8); transform-origin: right bottom; } }
 @media (prefers-reduced-motion: reduce) { #vitals.down .cells::before, #arms li.out, #bombs .out { animation: none !important; } }

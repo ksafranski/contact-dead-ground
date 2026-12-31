@@ -10,6 +10,7 @@ export const NAMES = { handgun: 'G17 pistol', rifle: 'M16 rifle', shotgun: 'Shot
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const MAP = 176, WIDE = 340, HIGH = 30, FONT = 'Visor, sans-serif'; // px
 const PICKS = { frag: 'Grenade', c4: 'C4', blow: 'Detonator', mine: 'Mine' }; // what L1 goes round
+const EYES = 5; // how many of those who are about to make him out are shown at once, round the sight
 const NOTE = 6, DANGER = 2.5, LETTER = 4.4, LINE = 18; // NOTE: seconds a line under the order stays. DANGER: how far outside a grenade's reach he is first told of it, m. LETTER, LINE: half a letter's width and a line's height on the signs, px
 
 /** The guns from the side, barrel to the left, traced from the models: [width, height, outline]. */
@@ -39,6 +40,8 @@ export const SHAPES = {
   machinegun: [106, 83, 'M42 0l2 1 0 3 16 0 3 -2 25 0 0 -1 7 0 1 2 -1 1 9 -1 2 1 -1 1 1 6 -2 2 -1 -1 -4 0 1 1 -1 1 -2 -2 -17 0 -1 11 1 1 -6 0 0 7 2 0 -1 3 2 3 -1 3 5 16 2 1 0 5 3 12 3 7 4 0 1 1 -1 1 -11 -1 1 -1 3 0 0 -2 -5 -17 -2 -1 -5 4 0 2 -5 0 -1 -2 -14 -5 -13 20 2 2 -10 0 1 -2 2 1 2 -3 1 0 11 -17 0 -2 3 -3 11 -17 -1 -2 3 -5 3 -1 0 -7 -7 0 1 -1 -1 -1 0 -12 -20 0 0 -2 -3 1 -9 -1 -22 -1 -7 1 0 -4 35 1 1 -1 -2 0 0 -2 7 0zM78 58l-4 -15 0 20 5 -3zM55 59l14 4 -1 -23 -2 0z'],
   mortar: [77, 86, 'M10 0l2 2 0 2 7 10 1 1 0 1 6 9 1 0 1 1 0 -1 1 -1 2 0 1 4 4 3 -3 2 -2 -3 -1 1 22 35 3 3 2 5 0 2 2 1 -1 1 5 0 1 -1 2 2 8 -2 0 4 2 1 -1 3 -40 0 -1 -3 2 -1 0 -2 14 -1 1 -1 -24 -37 -3 0 -2 -5 -9 24 0 2 -1 1 0 2 -2 0 -5 15 2 2 -5 2 -2 -4 3 -1 5 -14 -1 -2 3 -3 7 -22 -1 -5 3 -2 -3 -3 1 -3 -13 -19z'],
   howitzer: [310, 104, 'M4 1l14 3 0 2 4 1 42 9 7 0 0 -7 60 12 0 9 6 0 2 1 4 0 1 3 15 3 0 7 7 1 0 -1 18 4 -1 2 -3 11 -14 -2 -2 1 1 3 74 11 1 4 -1 1 0 20 3 4 -4 21 10 3 2 2 9 -3 9 1 3 5 19 -12 3 -3 -15 -24 -3 -5 -31 -8 -11 -1 -53 -7 -2 7 -5 3 -3 3 -7 0 -3 3 -17 0 -7 -3 -10 -8 -4 -9 -10 -5 0 -5 -7 -6 -37 -8 -10 -10 -38 -9 -4 1 -14 -3z'],
+  eye: [48, 30, 'M0 15L12 4L24 0L36 4L48 15L36 26L24 30L12 26ZM24 5A10 10 0 1 0 24 25A10 10 0 1 0 24 5ZM24 10A5 5 0 1 1 24 20A5 5 0 1 1 24 10Z'],
+  ear: [48, 40, 'M0 13H10L22 2V38L10 27H0ZM28 12L33 9L37 20L33 31L28 28L31 20ZM38 5L43 2L48 20L43 38L38 35L42 20Z'],
   shield: [40, 46, 'M20 0L40 6V25L34 36L20 46L6 36L0 25V6Z'],
   health: [44, 44, 'M14 0H30V14H44V30H30V44H14V30H0V14H14Z'],
 };
@@ -71,13 +74,13 @@ function survey({ groundAt, dirtAt }) {
  */
 export function createHud({ box, helmet, scope, camera, fight, squad, field, task }) {
   const rim = createHelmet(helmet); scope.innerHTML = SCOPE; const distance = scope.querySelector('output');
-  box.innerHTML = `<div id="vitals">${['shield', 'health'].map((id) => `<div class="${id}" role="img">${shape(id)}${cells}<b></b></div>`).join('')}<canvas id="compass"></canvas></div><canvas id="map"></canvas>
+  box.innerHTML = `<div id="vitals">${['shield', 'health'].map((id) => `<div class="${id}" role="img">${shape(id)}${cells}<b></b></div>`).join('')}<canvas id="compass"></canvas></div><canvas id="map"></canvas><div id="hush">${['eye', 'ear'].map((id) => `<div class="${id}">${shape(id)}${cells}</div>`).join('')}</div>
     <div id="arms"><p id="news"></p><ol>${`<li>${cells}<b></b></li>`.repeat(3)}</ol><div id="bombs">${['mine', 'blow', 'c4'].map((k) => `<span class="${k}">${shape(k).repeat(fight.pack[k] ?? 1)}</span>`).join('')}<span class="frag">${shape('grenade').repeat(fight.pockets)}</span></div></div>
-    <div id="order"><strong></strong><p></p><div id="along" class="cells"><i></i><i></i></div><span></span></div><div id="goals"></div><div id="struck"></div><div id="frag">${shape('grenade')}</div><p id="cheer" class="note"></p><p id="hint" class="note" hidden></p><p id="take" class="note" hidden><b></b><span></span></p><div id="aim" hidden><i></i><output></output></div><div id="laid" hidden><span></span><span></span></div>`;
+    <div id="order"><strong></strong><p></p><div id="along" class="cells"><i></i><i></i></div><span></span></div><div id="goals"></div><div id="struck"></div><div id="eyes">${'<i></i>'.repeat(EYES)}</div><div id="frag">${shape('grenade')}</div><p id="cheer" class="note"></p><p id="hint" class="note" hidden></p><p id="take" class="note" hidden><b></b><span></span></p><div id="aim" hidden><i></i><output></output></div><div id="laid" hidden><span></span><span></span></div>`;
   const $ = (s) => box.querySelector(s), all = (s) => [...box.querySelectorAll(s)], dpr = Math.min(devicePixelRatio, 2), ratio = (c, w, h) => { c.width = w * dpr; c.height = h * dpr; c.style.width = `${w}px`; c.style.height = `${h}px`; const p = c.getContext('2d'); p.scale(dpr, dpr); return p; };
   const strip = ratio($('#compass'), WIDE, HIGH), map = ratio($('#map'), MAP, MAP), vitals = $('#vitals'), [shield, health] = ['Shield', 'Health'].map((name) => { const row = $(`.${name.toLowerCase()}`), bar = gauge(row.querySelector('.cells')), count = row.querySelector('b'); return (v) => { bar(v); const n = `${Math.ceil(clamp(v) * 100)}`; if (count.textContent !== n) { count.textContent = n; row.setAttribute('aria-label', `${name} ${n}`); } }; });
   const slots = all('#arms li').map((row) => ({ row, id: null, bar: gauge(row.querySelector('.cells')), count: row.querySelector('b') })), bombs = $('#bombs'), pins = all('#bombs .frag svg'), bags = ['c4', 'mine'].map((k) => ({ k, box: $(`#bombs .${k}`), pins: all(`#bombs .${k} svg`) })), blower = $('#bombs .blow'), news = $('#news');
-  const [order, tally, along, note] = $('#order').children, goals = $('#goals'), signs = [], progress = gauge(along), struck = $('#struck'), frag = $('#frag'), hint = $('#hint'), cheer = $('#cheer'), take = $('#take'), [takeKey, takeWhat] = take.children, aim = $('#aim'), laid = $('#laid');
+  const [order, tally, along, note] = $('#order').children, goals = $('#goals'), signs = [], progress = gauge(along), struck = $('#struck'), frag = $('#frag'), hint = $('#hint'), cheer = $('#cheer'), take = $('#take'), hush = $('#hush'), [plain, noisy] = all('#hush .cells').map(gauge), eyes = all('#eyes i').map((node) => ({ node, was: '' })), [takeKey, takeWhat] = take.children, aim = $('#aim'), laid = $('#laid');
   const text = (node, v) => { if (node.textContent !== v) node.textContent = v; };
   const spot = new THREE.Vector3(), gate = new THREE.Vector3();
   /** Where the middle of that picture is: that of the site, or of the whole map if it goes on beyond it. */
@@ -134,9 +137,9 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
     for (const m of men) {
       const p = m.inst.object.position; let [x, y] = to(p.x, p.z); const dx = x - R, dy = y - R, d = Math.hypot(dx, dy), out = d > R - 11; if (out) { x = R + (dx / d) * (R - 11); y = R + (dy / d) * (R - 11); }
       if (!m.alive) { if (!out) { map.strokeStyle = `rgba(${INK},.5)`; map.lineWidth = 1.5; map.beginPath(); map.moveTo(x - 3, y - 3); map.lineTo(x + 3, y + 3); map.moveTo(x + 3, y - 3); map.lineTo(x - 3, y + 3); map.stroke(); } continue; }
-      // Points the way he faces: hollow while he is at ease, solid once he is after you
+      // Points the way he faces: hollow while he is at ease, yellow once he is uneasy (filled when he goes to see or stands guard), solid red once he is after you
       const a = yaw - m.inst.gait.heading; map.save(); map.translate(x, y); map.rotate(a); map.beginPath(); map.moveTo(0, -7); map.lineTo(4.6, 4.5); map.lineTo(0, 2.4); map.lineTo(-4.6, 4.5); map.closePath();
-      map.lineWidth = 3.5; map.strokeStyle = 'rgba(3,14,8,.9)'; map.stroke(); if (m.alert) { map.fillStyle = FOE; map.fill(); } else { map.fillStyle = DARK; map.fill(); map.strokeStyle = FOE; map.lineWidth = 1.5; map.stroke(); }
+      map.lineWidth = 3.5; map.strokeStyle = 'rgba(3,14,8,.9)'; map.stroke(); if (!m.alert && m.mood > 0) { map.fillStyle = m.mood > 1 ? AMBER : DARK; map.fill(); map.strokeStyle = AMBER; map.lineWidth = 1.5; map.stroke(); } else if (m.alert) { map.fillStyle = FOE; map.fill(); } else { map.fillStyle = DARK; map.fill(); map.strokeStyle = FOE; map.lineWidth = 1.5; map.stroke(); }
       map.restore();
     }
     // Where a heavy weapon would land its next round, as it is laid, and where the last one fell
@@ -186,6 +189,13 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
     const { drive } = fight, v = drive.on, [fast, state] = laid.children, worn = v.hurt / v.made.stout; laid.hidden = false; laid.className = 'drive'; text(fast, `${Math.round(Math.abs(v.v) * 3.6)} km/h`); text(state, v.over ? 'Rolled over' : v.fire ? 'On fire' : v.dead ? 'Broken down' : worn > 0.28 ? 'Smoking' : v.v < -0.3 ? 'Reverse' : 'Running');
     const say = v.dead ? 'Get out' : drive.since < 8 ? `Get out.  ${sticks ? `${sticks.r2} drives, ${sticks.l2} brakes, left stick steers` : 'W drives, S brakes, A and D steer'}` : ''; if (say) { take.hidden = false; text(takeKey, sticks ? sticks.r1 : 'Q'); text(takeWhat, say); }
   }
+  /** While nobody is after him: how plain he is to see and to hear, and which way those are who are about to make him out. */
+  function drawHush(yaw, me, men) {
+    const { watch, roused, keen } = squad() ?? {}, on = !!keen && !!watch && !roused && fight.player.alive && !fight.drive.on && men.some((m) => m.alive); hush.hidden = !on;
+    if (on) { const { seen, loud } = watch.show; plain(Math.round(seen * 10) / 10); noisy(Math.round(loud * 10) / 10); hush.firstChild.classList.toggle('bad', seen > 0.65); hush.lastChild.classList.toggle('bad', loud > 0.65); }
+    const list = keen && watch && fight.player.alive ? men.map((m) => ({ m, k: watch.hunch(m) })).filter((o) => o.k > 0.06).sort((a, b) => b.k - a.k) : [];
+    eyes.forEach((e, i) => { const o = list[i]; if (!o) { if (e.was) { e.was = ''; e.node.style.opacity = 0; } return; } const p = o.m.inst.object.position, a = yaw - Math.atan2(p.x - me.x, p.z - me.z), now = `rotate(${a.toFixed(3)}rad)`; if (now !== e.was) e.node.style.transform = e.was = now; e.node.style.opacity = (0.45 + 0.55 * o.k).toFixed(2); e.node.style.setProperty('--k', o.k.toFixed(2)); e.node.className = o.k > 0.6 ? 'bad' : ''; });
+  }
   const chart = (ground) => { if (ground && ground !== landOf) { land = survey(ground); landOf = ground; } };
   return {
     /** Draws the map of the ground they are on, so that it needn't be done as play begins. */ chart: () => chart(field()),
@@ -232,7 +242,7 @@ export function createHud({ box, helmet, scope, camera, fight, squad, field, tas
       });
       // Something he could climb: shown once he has stood at it a moment
       able = inst.gait.ledge && !inst.gait.climb && !through && !fight.crew.on && !fight.player.car && !fight.offer && player.alive ? able + dt : 0; const { dry } = fight, spent = dry.gun < 1.2 ? `${NAMES[fight.crew.on?.kind ?? inst.weapon] ?? 'Gun'} empty` : dry.bombs < 1.2 ? 'No grenades left' : dry.c4 < 1.2 ? 'No C4 left' : dry.mine < 1.2 ? (fight.packs.mine > 0 ? 'No place for a mine' : 'No mines left') : sticks && dry.pick < 1.2 ? PICKS[fight.extra] : ''; hint.hidden = !spent && able < 0.25; if (!hint.hidden) text(hint, spent || 'Jump to climb');
-      const { from, age } = fight.blow; struck.style.opacity = age < 1.1 ? (1 - age / 1.1).toFixed(2) : 0; if (age < 1.1) struck.style.transform = `rotate(${yaw - from}rad)`;
+      drawHush(yaw, me, men); const { from, age } = fight.blow; struck.style.opacity = age < 1.1 ? (1 - age / 1.1).toFixed(2) : 0; if (age < 1.1) struck.style.transform = `rotate(${yaw - from}rad)`;
       // A live grenade of theirs near enough to hurt him: which way it is
       let live = null, close = DANGER; for (const g of fight.combat.grenades) { if (!g.fuse || g.by.side === 'player') continue; const d = Math.hypot(g.p.x - me.x, g.p.z - me.z); if (d < g.gun.radius + close) { live = g; close = d - g.gun.radius; } }
       frag.style.opacity = !live || !player.alive ? 0 : close < 0 ? 1 : 0.6; if (live) { const a = yaw - Math.atan2(live.p.x - me.x, live.p.z - me.z); frag.style.transform = `translate(${(Math.sin(a) * 124).toFixed(1)}px, ${(-Math.cos(a) * 124).toFixed(1)}px)`; }

@@ -65,12 +65,18 @@ const breath = () => new Promise((r) => setTimeout(r, 30));
 const people = (async () => {
   const collide = (x, z, r, y) => onField(...(state.squad ? state.squad.block(x, z, r, null, y) : [x, z]), r, y), inst = await byId.trooper.create(settingsFor('trooper'), { ...ground, collide, settingsFor }); await inst.detail(1); paint(inst);
   state.squad = await createSquad({ ...ground, collide: onField, ruins: () => field().ruins, around: (x, z, r) => field().world.around(x, z, r), middle: () => [state.place.site.x, state.place.site.z], settingsFor, target: () => (state.run && !state.run.over ? fight.player : null), /* once it is decided they have nobody to fight, and lower their guns */ combat: () => fight.combat, spoils: () => fight.spoils, sound, keen: {},
+    hides: (p, from) => bushed(p, from), lamps: () => { const f = field(); return f ? [...f.hearths.filter((h) => !h.out), ...f.barrels.lit, ...f.vehicles.fires] : []; },
     hooks: { fell: (m, how) => state.run?.fell(m, how), away: (m) => state.run?.away(m), noticed: (m) => state.run?.noticed(m) } });
   inst.object.visible = false; scene.add(inst.object, state.squad.object); state.inst = inst; fight.attach(inst); return true;
 })(); people.catch((e) => { console.error(e); screens.fail("Couldn't load the soldiers. See the browser console."); });
 function paint(inst = state.inst) { if (!inst) return; const { armor, accent } = ARMOR[records.all.armor] ?? ARMOR.olive, own = settingsFor('trooper'), first = records.all.armor === 'olive'; inst.set('armor', first ? own.armor : armor); inst.set('accent', first ? own.accent : accent); }
 function dress() { paint(); hud.visor(VISOR[records.all.visor] ?? VISOR.worn); }
 
+/** Whether a bush hides whoever is at p from somebody there, or without anybody to look, whether he is in one. It has to be close to him: from farther off one sees past it. */
+function bushed(p, from) {
+  const dx = from ? from.x - p.x : 0, dz = from ? from.z - p.z : 0, n = Math.hypot(dx, dz) || 1;
+  for (const [x, z, s] of field()?.bushes.spots ?? []) { const u = x - p.x, v = z - p.z; if (Math.abs(u) > 3.5 || Math.abs(v) > 3.5) continue; const on = from ? Math.min(n, Math.max(0, (u * dx + v * dz) / n)) : 0; if (on < 3 && Math.hypot(u - (dx / n) * on, v - (dz / n) * on) < 0.85 * s) return true; } return false;
+}
 /** Nothing solid between two places on the ground, a man's eyes above it. */
 const open = ([ax, az], [bx, bz]) => { const a = new THREE.Vector3(ax, groundAt(ax, az) + 1.6, az), b = new THREE.Vector3(bx, groundAt(bx, bz) + 1.4, bz); return fight.combat.clear(a, b); };
 let turn = 0;

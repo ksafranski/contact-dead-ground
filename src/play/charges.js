@@ -18,7 +18,7 @@ export function createCharges({ player, combat, field, squad, groundAt, sound = 
   function stick(c, hit) {
     c.still = true; c.n.copy(hit.normal); c.p.copy(hit.point); c.on = hit.solid ?? null; q.setFromAxisAngle(UP, c.turn); c.mesh.quaternion.setFromUnitVectors(UP, c.n).multiply(q); c.mesh.position.copy(c.p); c.ride = null;
     const car = c.on?.car; if (car) { car.object.updateWorldMatrix(true, false); c.ride = { car, at: car.object.worldToLocal(c.p.clone()), n: c.n.clone().applyQuaternion(car.object.getWorldQuaternion(q).invert()), q: car.object.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(c.mesh.quaternion) }; }
-    const metal = c.on?.metal || c.on?.barrel || car; combat.hear(metal ? 'drum-knock' : 'frag-soft', c.p, { vol: metal ? 0.45 : 0.9 });
+    const metal = c.on?.metal || c.on?.barrel || car; combat.hear(metal ? 'drum-knock' : 'frag-soft', c.p, { vol: metal ? 0.45 : 0.9 }); if (c.kind === 'c4' && !c.told) { c.told = true; squad()?.rouse(c.p, metal ? 3.5 : 1.6, 'thud'); } // somebody close by hears it land
   }
   /** On the way there, until something stops it. */
   function fly(c, dt) {
@@ -27,7 +27,7 @@ export function createCharges({ player, combat, field, squad, groundAt, sound = 
   }
   function blow(c) {
     const { kind, n } = c, p = c.p.clone().addScaledVector(n, 0.12), does = DOES[kind], hit = c.on ? { what: 'rock', solid: c.on, normal: n.clone(), point: c.p.clone() } : null; drop(c);
-    combat.explode(p, { ...does, by: player, hit, v: n.clone().negate() }); squad()?.rouse(p, 26); feel(0.8, 200);
+    combat.explode(p, { ...does, by: player, hit, v: n.clone().negate() }); squad()?.rouse(p, 26, 'blast'); feel(0.8, 200);
   }
   /** Whether somebody, or something of theirs, is on it. */
   function trodden({ p }) {

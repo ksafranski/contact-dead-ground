@@ -58,9 +58,9 @@ export function createTactics({ men, random, groundAt, collide, waterAt = () => 
     for (const out of [0.75, 1.2, 1.7]) for (const side of SIDES) { const s = side * first * out, u = x + (dz / d) * s, v = z - (dx / d) * s; const g = groundAt(u, v, y + 0.42); if (roomy(u, v, y) && clear(u, g + 1.32, v, eye)) return { over: !clear(u, g + 1.02, v, eye), x: u, z: v }; }
     return null;
   }
-  /** The best place for him to get behind, or null: { x, z, y, peek }. haste: under fire, so the nearest will do. nearer: on his way in, so it has to be closer to the enemy than he is now. tight: only a step or two away. back: well away from the enemy, whether or not there is anything to shoot at from there. */
-  function findCover(m, foe, haste, nearer = false, tight = false, back = false) {
-    const p = at(m), t = foe.inst.object.position, eye = eyeOf(foe), now = flat(p, t), reach = back ? HEAT.back : tight ? 3.4 : nearer ? STEP : m.skulk > 0 ? AFAR : LOOK, hold = back ? now + 11 : nearer ? Math.max(m.post.hold, now - 13) : now > reachOf(m) ? now : scoped(m.post.weapon) ? Math.max(now, SHY + 12) : m.post.hold, list = [], seen = new Set(), from = ruins().wayTo(p.x, p.z, reach * 1.5);
+  /** The best place for him to get behind, or null: { x, z, y, peek }. haste: under fire, so the nearest will do. nearer: on his way in, so it has to be closer to the enemy than he is now. tight: only a step or two away. back: well away from the enemy, whether or not there is anything to shoot at from there. near: he only wants to keep watch, so as close to where he is as may be. */
+  function findCover(m, foe, haste, nearer = false, tight = false, back = false, near = false) {
+    const p = at(m), t = foe.inst.object.position, eye = eyeOf(foe), now = flat(p, t), reach = back ? HEAT.back : tight ? 3.4 : nearer ? STEP : m.skulk > 0 ? AFAR : LOOK, hold = near ? now : back ? now + 11 : nearer ? Math.max(m.post.hold, now - 13) : now > reachOf(m) ? now : scoped(m.post.weapon) ? Math.max(now, SHY + 12) : m.post.hold, list = [], seen = new Set(), from = ruins().wayTo(p.x, p.z, reach * 1.5);
     const fuel = [...around(p.x, p.z, reach)].filter((s) => s.barrel || s.what === 'tank' || s.car?.fire); // not the best thing to shelter beside
     const others = men.filter((o) => o !== m && o.alive).map((o) => o.act?.spot ?? at(o)), bearing = (q) => Math.atan2(q.x - t.x, q.z - t.z);
     for (const s of [...around(p.x, p.z, reach)]) {
@@ -123,7 +123,7 @@ export function createTactics({ men, random, groundAt, collide, waterAt = () => 
   const lost = () => known.empty || known.age > SEEK.after;
   /** Somewhere he might be, for one of them to go and look. The longer it takes, the warmer they get: nobody hides from them for ever. */
   function hunch(m) {
-    const p = at(m), t = him() ?? known.p, warm = clamp((known.age - 6) / 45, 0, 0.8), [from, more, most] = SEEK.reach, r = Math.min(most, from + more * known.age), cx = lerp(known.p.x, t.x, warm), cz = lerp(known.p.z, t.z, warm), others = men.filter((o) => o !== m && o.alive && o.act?.kind === 'seek').map((o) => o.act.to); let best = null;
+    const p = at(m), t = him() ?? known.p, warm = known.blind ? 0 : clamp((known.age - 6) / 45, 0, 0.8), [from, more, most] = SEEK.reach, r = Math.min(most, from + more * known.age), cx = lerp(known.p.x, t.x, warm), cz = lerp(known.p.z, t.z, warm), others = men.filter((o) => o !== m && o.alive && o.act?.kind === 'seek').map((o) => o.act.to); let best = null;
     for (let i = 0; i < 9; i++) {
       const a = random() * 6.283, d = Math.sqrt(random()) * r, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, y = groundAt(x, z); if (waterAt(x, z) > y + 0.35 || !roomy(x, z, y)) continue;
       const good = (clear(x, y + 1, z, a2.copy(m.inst.core())) ? 0 : 2) + Math.min(6, ...others.map((o) => flat(o, { x, z }))) * 0.5 - Math.hypot(x - p.x, z - p.z) * 0.06 + random(); if (!best || good > best.good) best = { good, x, z, y };
@@ -390,7 +390,12 @@ export function createTactics({ men, random, groundAt, collide, waterAt = () => 
     }
   }
 
+  const lookout = { p: new THREE.Vector3() }, trouble = { inst: { object: { position: lookout.p }, core: () => lookout.p.clone().setY(lookout.p.y + 1.2) } }; // stands in for whoever it was that made the noise
   return {
+    /** Somewhere to keep watch on p from: { x, z }, or null. */
+    shelter(m, p) { lookout.p.copy(p); m.blind = 0; m.spent = false; const s = findCover(m, trouble, false, false, false, false, true); return s && { x: s.x, z: s.z }; },
+    /** Somewhere within r of p that he can walk to: { x, z }, or null. */
+    somewhere(m, p, r) { for (let i = 0; i < 8; i++) { const a = random() * 6.283, d = r * (0.35 + 0.65 * random()), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, y = groundAt(x, z); if (waterAt(x, z) > y + 0.35 || !roomy(x, z, y)) continue; const way = ruins().wayTo(x, z, 40); if (way.far(at(m).x, at(m).z) < 30) return { x, z, way }; } return null; },
     alarm, press, next(dt) { tick++; clock += dt; if (men.some((m) => m.alive && m.alert)) truce -= dt; else truce = Math.max(truce, between(TOSS.first)); },
     /** One of them is down. The last man left stops waiting for the others and comes out to fight. */
     lost(gone) {

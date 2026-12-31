@@ -39,7 +39,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
     },
   };
   const people = () => [...(player.inst ? [player] : []), ...(squad()?.men ?? [])];
-  const combat = createCombat({ renderer, groundAt, field, people, sound, heard: (p, by) => { if (by.side === 'player') squad()?.rouse(p, 15); }, struck: (p, dir, by, who) => { if (by.side === 'player') squad()?.struck(p, dir, who); }, shake: (p, k) => { loose.shove(p, k); charges.shock(p, k); squad()?.shook(p); } }); scene.add(combat.object);
+  const combat = createCombat({ renderer, groundAt, field, people, sound, heard: (p, by) => { if (by.side === 'player') squad()?.rouse(p, 15, 'blast'); }, struck: (p, dir, by, who) => { if (by.side === 'player') squad()?.struck(p, dir, who); }, shake: (p, k) => { loose.shove(p, k); charges.shock(p, k); squad()?.shook(p); } }); scene.add(combat.object);
   const charges = createCharges({ player, combat, field, squad, groundAt, sound, feel }); scene.add(charges.object);
   const loose = createLoose({ faces, knock: (p, speed) => combat.dropped(p, speed) }); scene.add(loose.object);
   const spoils = createSpoils({ player, loose, combat, field, squad, sound, taken: (what) => onLost(what) });
@@ -57,7 +57,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
 
   const start = new THREE.Vector3();
   /** Shooting at the raiders, or right beside them, is what starts the fight. on: what he fired at; from there, that way. */
-  function noticed(on, from, dir) { squad()?.rouse(on.point, on.who ? 3 : 6); squad()?.rouse(player.inst.object.position, 18); squad()?.heard(); squad()?.menace(from, dir, on.point.distanceTo(from)); }
+  function noticed(on, from, dir) { squad()?.rouse(on.point, on.who ? 3 : 6, 'hit'); squad()?.rouse(player.inst.object.position, 18, 'shot', crew.on ? 'mounted' : player.inst.weapon); squad()?.heard(); squad()?.menace(from, dir, on.point.distanceTo(from)); }
   /** What the middle of the screen is on: { point, who }. */
   function look(s) {
     start.copy(s.from).addScaledVector(s.dir, s.start);
@@ -91,7 +91,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
       const at = who.inst.core().addScaledVector(to, -0.2); at.y += 0.12;
       const sneak = !who.alert && who.health === who.most; combat.hear(armed ? 'check' : 'punch', at);
       combat.fx.dust(at, 0.16, [0.3, 0.27, 0.24], to.clone().negate()); combat.rock(at, armed ? 0.42 : 0.25); feel(armed ? 0.9 : 0.75, 120); player.inst.jolt(to, armed ? -0.16 : -0.08);
-      who.hurt(sneak ? CHECK.sneak : CHECK.harm, to, player, 0.1, { by: 'check' }); who.next = Math.max(who.next, 0.9); if (who.alive) { who.inst.jolt(to, CHECK.stagger); who.inst.gait.vel.x += to.x * CHECK.shove; who.inst.gait.vel.y += to.z * CHECK.shove; } squad()?.rouse(at, who.alive ? 6 : 2.5); return true;
+      who.hurt(sneak ? CHECK.sneak : CHECK.harm, to, player, 0.1, { by: 'check' }); who.next = Math.max(who.next, 0.9); if (who.alive) { who.inst.jolt(to, CHECK.stagger); who.inst.gait.vel.x += to.x * CHECK.shove; who.inst.gait.vel.y += to.z * CHECK.shove; } squad()?.rouse(at, who.alive ? 6 : 2.5, 'thud'); return true;
     }
     const from = s?.first ? s.from : c, wall = combat.trace(from, s?.first ? s.dir : ahead, 0.92, { bodies: false }); if (!wall.what || (wall.what === 'ground' && wall.normal.y > 0.8)) return false;
     const { solid } = wall, { point } = wall; combat.hear(solid?.barrel || solid?.metal ? 'drum-knock' : solid?.wood ? 'hit-wood' : armed ? 'stone-knock' : 'punch', point, { vol: solid?.wood ? 0.5 : 0.7 }); if (armed && !solid?.barrel && !solid?.metal) combat.hear('frag-knock', point, { vol: 0.8, pitch: 0.75 });
@@ -201,7 +201,7 @@ export function createFight({ renderer, scene, camera, groundAt, faces, field, s
         if (!combat.fire(player, on.point, { shaky: astray(gun, s), haze: 1 - Math.max(0.8 * (s.scope ?? 0), s.first ? 0.6 * inst.view.steady : 0) })) return;
         const late = Math.max(cool, -dt); volley = gun.burst ? (volley || gun.burst) - 1 : 0; from = inst.weapon; // late: how long ago it was due, so that a burst keeps its pace whatever the frame rate
         spent++; if (!load.endless) rounds[inst.weapon]--; streak++; cool = volley || gun.auto ? gun.every + (gun.auto ? Math.max(late, -0.02) : late) : gun.burst ? gun.pause : gun.every; shot = 0; wide = gun.burst || gun.auto ? Math.min(1, wide + (gun.auto ? 0.22 : 0.4)) : 1; feel(...(KICK[inst.weapon] ?? KICK.shotgun));
-        const c = inst.core(); if (gun.speed) { squad()?.rouse(on.point, on.who ? 3 : 6); squad()?.rouse(inst.object.position, 18); squad()?.heard(); } else noticed(on, c, on.point.clone().sub(c).normalize());
+        const c = inst.core(); if (gun.speed) { squad()?.rouse(on.point, on.who ? 3 : 6, 'hit'); squad()?.rouse(inst.object.position, 18, 'shot', inst.weapon); squad()?.heard(); } else noticed(on, c, on.point.clone().sub(c).normalize());
       };
       if (busy) { if (inst.view) Object.assign(inst.view, { low: false, lob: 0, block: 0 }); idle = LOWER; }
       else if (on && s.first) {

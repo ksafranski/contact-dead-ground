@@ -57,7 +57,7 @@ day and one twist. "Same layout" plays that number again. Dares open armor paint
 - `src/game/opener.js`: the opener, each time the page is loaded. КОНТАКТ turns into CONTACT a letter at a time, with DEAD GROUND under it, and then the
   menu comes. Any key, click or button skips it. `opener.worker.js` draws it, on a thread of its own because the soldiers are being made at the same time;
   when each letter turns, and how long it all lasts, is at the top (`TURN`, `LAST`, `SUB`, `END`).
-- How soon raiders notice you in the woods is `keen` in `lights.js`: how far they see and hear, and how long before they give up.
+- How soon raiders notice you is `KEEN` in `plan.js`, or a map's own `keen` (as in `lights.js`): how far they see and hear, how far a shout carries, and how long before they give up. Low light and fog shorten what they see, and more so together (`keenness`, `DARK`). The Big Gun and The Hard Road have a twist, Last light, for going in after sunset.
 
 ## Adding to the game
 
@@ -98,7 +98,7 @@ and `of` is any surface. `src/maps/steelwork.js` has some ready made: a `shelter
 - `src/assets/`: the models, and everything that moves and breaks. The game and the workshop both use them.
 - `src/assets/characters.js`: the rig all characters share. Their bodies are in `trooper.parts.js`, `mech.parts.js`, `raider.parts.js` and `officer.parts.js`.
 - `src/assets/arms.us.js`, `arms.ru.js`: the American guns and the Russian ones, with the parts they share in `arms.parts.js`. `kinds.js`: which gun is handled like which. `charge.js`: how C4, a mine and the detonator look.
-- `src/assets/squad.js`: the enemy soldiers in the field. `tactics.js`: how they fight.
+- `src/assets/squad.js`: the enemy soldiers in the field. `watch.js`: what they notice, and what they do about it. `tactics.js`: how they fight.
 - `src/assets/sound.js`: what is heard, and how loud. The recordings are in `public/sounds/`.
 - `src/assets/locomotion.js`: walk, run and jump. Arrow keys move, Shift runs, Space jumps, C crouches, the mouse aims, a click fires, E hits with the gun and G throws a grenade. Top speed, acceleration, turn rate and jump strength per character are the `gait` values in `characters.js`.
 - `src/play/`: what the game and the workshop share: cameras, the fight, the helmet and its display, controller, lighting and picture.
@@ -172,7 +172,7 @@ The Trooper and Mech pages in the field are the play test: walk up the path from
 - Each gun has its own marker in the middle of the screen (`#sight[data-gun=…]` in `src/play/hud.css`), as wide as the gun really shoots. It turns red only
   when the shot would hit somebody and he is near enough for it to count: `sure` in `GUNS`, in metres (two numbers: from the hip, and with the sights up).
 - `src/play/hud.js`: what the helmet shows: shield, health and compass at the top, the guns with their rounds and the grenades at the
-  lower right, the map at the lower left. On the map, raiders are hollow while at ease and solid once they are after you. Colors are at the top of
+  lower right, the map at the lower left. On the map, raiders are hollow while at ease, yellow once they are uneasy (filled when they go to see or stand guard) and solid red once they are after you. Until then two gauges over the map say how plain you are to see and to hear, and an arc round the sight points to each man who is about to make you out (`drawHush`). Colors are at the top of
   the `#hud` block in `src/play/hud.css` (`--lit` is the green, `--low` and `--bad` the warnings). Gun and grenade outlines are `SHAPES`,
   traced from the models; a new gun needs an outline there and a name in `NAMES` and `GIFTS`.
   There are no boxes behind anything, only a soft shade: `--shade` is how dark. The line under the order goes after `NOTE` seconds.
@@ -187,6 +187,8 @@ The Trooper and Mech pages in the field are the play test: walk up the path from
 - Esc brings the workshop panels back; clicking the scene goes back to playing.
 
 ## Enemies
+
+In the game, raiders who have no idea you are there have to notice you first: see Going unseen. What follows about ignoring you is the workshop.
 
 Raiders are the regular enemy infantry: grey camo fatigues with light armor, on the same rig as the trooper. Five of them hold the ruins
 (the Enemies button hides them), each walking a short beat. They ignore you, however close you come, until you hit one, shoot at or beside
@@ -294,7 +296,18 @@ Further away they switch to lighter models (`LEVELS` in `characters.js`).
 Characters step up anything under 0.42 m (`STEP` in `src/kit/world.js`) and climb anything they can reach: walk up to it and jump. The hint
 "Jump to climb" shows when there is a hold. Jumping toward an edge grabs it. They can't walk through stone, trees or each other, and wading is slower.
 
-**Crouching**: C, or Y on a controller, puts him down on one knee, and again brings him up. On the move he stays bent low, at 2 m/s (`PROWL` in `locomotion.js`). Running always stands him up, and so do jumping, climbing, a jeep and a big gun. A wall that comes to his chest hides him then; those who don't know of him yet notice him from up to a third less far (`notice` in `squad.js`), and his aim is steadier, from the hip and through the scope. On a controller, holding X (or whichever of X and Y doesn't crouch) runs, as clicking the left stick does.
+**Crouching**: C, or Y on a controller, puts him down on one knee, and again brings him up. On the move he stays bent low, at 2 m/s (`PROWL` in `locomotion.js`). Running always stands him up, and so do jumping, climbing, a jeep and a big gun. A wall that comes to his chest hides him then; those who don't know of him yet have to be much nearer to notice him (see Going unseen), and his aim is steadier, from the hip and through the scope. On a controller, holding X (or whichever of X and Y doesn't crouch) runs, as clicking the left stick does.
+
+## Going unseen
+
+All of this is in `src/assets/watch.js`, and only in the game, not in the workshop.
+
+- **Being seen** (`SHOW`): down on one knee they have to be a good third nearer to make you out, nearer still if you don't move or a bush stands between. Running does the opposite. In front of a man counts most, behind his back hardly at all. In the dark, a fire close by or your own muzzle flash shows you up.
+- **Being heard** (`STEPS`): bent low you make next to no noise, a walk carries a few metres, a run much further, and wading adds to it. A loud fight drowns some of it.
+- **What they do** (`MOOD`): one who half notices something looks up. If there is more of it, he goes to see, looks about and goes back. One who knows there is trouble gets behind something with his gun up and keeps watch. After a while they settle.
+- **How many come** (`UPROAR`): every shot and explosion adds to the noise, and it dies down when it is quiet. One pistol shot makes them look up. Rifle fire brings about a third of those who can leave their posts, and a machine gun nearly all. The rest hold where they are, and come later if it goes on.
+- **From one to the next**: a man who has seen you shouts, and those in earshot come or take cover. One who sees another fighting does the same, and so does one who finds a body.
+- **Explosions** say where they were, not who set them off. A couple of men run to look, and the others get down. So C4 set off from far away, or a mine, doesn't tell them where you are. Somebody close by does hear C4 land. A man killed that way before he knew of you counts as "Never knew".
 
 ## Heavy weapons
 

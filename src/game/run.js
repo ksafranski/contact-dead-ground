@@ -19,6 +19,8 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStar
 export function createRun({ plan, fight, squad, field, scene, camera, hear, ended, slow }) {
   const { place, twist } = plan, { player } = fight, score = createScore({ time: () => t, field: () => field }), done = new Set(), him = () => player.inst.object.position; let t = 0, over = false, said = null, still = 0; // done: names of things that count toward dares
   const [cx, cz] = [place.site.x, place.site.z], away = (x, z) => Math.hypot(him().x - x, him().z - z), up = () => squad.men.filter((m) => m.alive);
+  /** What they know of him, in a few words. */
+  const wind = (after = 'They are after you', none = 'They have not seen you') => (squad.roused ? after : [none, 'One of them heard something', 'They are looking about', 'They are on their guard'][squad.watch?.mood ?? 0]);
   const say = (text, long = 5) => { said = { text, until: t + long }; };
   // Their commander, in the last leg of a campaign he put together himself: it can't be won while that one lives. owed: what it would have ended with, if he didn't
   const { chief = null } = place, boss = () => (chief ? up().find((m) => m.boss) : null); let owed = null;
@@ -56,7 +58,7 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
         last: () => step === 'hold' && !coming.length && up().length === 0,
         task() {
           const left = up().length + coming.length, camp = { x: cx, z: cz, up: 7.4, near: 17, sign: true, plot: false }, spot = { x: pole.x, z: pole.z, up: 6.1, near: 3.4, sign: true, plot: true };
-          if (step === 'clear') return { title: 'Clear the ruins', line: squad.roused ? 'They know you are here' : 'They have not seen you', left, most: was, marks: [camp] };
+          if (step === 'clear') return { title: 'Clear the ruins', line: wind('They know you are here'), left, most: was, marks: [camp] };
           if (step === 'flag') return { title: 'Raise the flag', line: k > 0 ? 'Stay by the pole' : 'In the courtyard', left: 0, most: 0, bar: k, marks: [spot] };
           if (step === 'wait') return { title: 'Hold the ruins', line: 'They will want it back', left: 0, most: 0, marks: [spot] };
           return { title: 'Hold the ruins', line: 'Beat them off', left, most: more, marks: [{ ...spot, sign: away(cx, cz) > 24 }] };
@@ -96,8 +98,8 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
         },
         last: () => false,
         task() {
-          const left = dumps.filter((d) => !d.gone); if (step === 'out') return { title: 'Get out', line: squad.roused ? 'They are after you' : 'Nobody on your heels', left: 0, most: 0, marks: [{ x: ex, z: ez, up: 2.6, near: 4, sign: true, plot: true, label: 'Way out' }] };
-          return { title: 'Blow up the fuel', line: squad.roused ? 'They are after you' : !up().length ? 'Nobody left to stop you' : done.has('seen') ? 'They have lost you' : 'They have not seen you', left: left.length, most: dumps.length, marks: left.map((d) => ({ x: d.x, z: d.z, up: 1.9, near: 6, sign: true, plot: true })) };
+          const left = dumps.filter((d) => !d.gone); if (step === 'out') return { title: 'Get out', line: wind('They are after you', 'Nobody on your heels'), left: 0, most: 0, marks: [{ x: ex, z: ez, up: 2.6, near: 4, sign: true, plot: true, label: 'Way out' }] };
+          return { title: 'Blow up the fuel', line: !up().length ? 'Nobody left to stop you' : wind('They are after you', done.has('seen') ? 'They have lost you' : 'They have not seen you'), left: left.length, most: dumps.length, marks: left.map((d) => ({ x: d.x, z: d.z, up: 1.9, near: 6, sign: true, plot: true })) };
         },
         dispose() {},
       };
@@ -115,7 +117,7 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
         },
         fell(m) { if (m.boss) say(`That was ${boss}. Now the rest of them`, 6); },
         last: () => his().length === 0 && !late.length && gone <= spare,
-        task() { const list = his(); return { title: 'Shoot the officers', line: gone > spare ? 'Too many got away' : list.some((m) => m.alert && !(m.skulk > 0)) ? 'One of them is running for it' : list.some((m) => m.alert) ? 'They have gone into hiding' : squad.roused ? 'They know somebody is up here' : 'They have not seen you', left: list.length + late.length, most: n, marks: list.map((m) => { const p = m.inst.object.position; return { x: p.x, z: p.z, y: p.y, up: 2.5, near: 6, sign: true, plot: false, label: known && m.boss ? boss : 'Officer' }; }) }; },
+        task() { const list = his(); return { title: 'Shoot the officers', line: gone > spare ? 'Too many got away' : list.some((m) => m.alert && !(m.skulk > 0)) ? 'One of them is running for it' : list.some((m) => m.alert) ? 'They have gone into hiding' : wind('They know somebody is up here'), left: list.length + late.length, most: n, marks: list.map((m) => { const p = m.inst.object.position; return { x: p.x, z: p.z, y: p.y, up: 2.5, near: 6, sign: true, plot: false, label: known && m.boss ? boss : 'Officer' }; }) }; },
         dispose() {},
       };
     },
@@ -194,7 +196,7 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
         },
         last: () => false,
         task() {
-          const s = stops[n] ?? stops.at(-1), men = of(Math.min(n, stops.length - 1)), d = away(...s.at), shell = tubes[n]?.flying.length, line = shell ? 'Mortar shell coming in. Keep moving' : d > 34 && !men.some((m) => m.alert) ? s.line : men.length ? (men.some((m) => m.alert) ? 'Clear them out' : 'They have not seen you') : 'Clear. Get to the marker';
+          const s = stops[n] ?? stops.at(-1), men = of(Math.min(n, stops.length - 1)), d = away(...s.at), shell = tubes[n]?.flying.length, line = shell ? 'Mortar shell coming in. Keep moving' : d > 34 && !men.some((m) => m.alert) ? s.line : men.length ? (men.some((m) => m.alert) ? 'Clear them out' : wind('They have not seen you')) : 'Clear. Get to the marker';
           return { title: `Waypoint ${Math.min(n + 1, stops.length)} of ${stops.length}`, line, left: d < 46 || men.some((m) => m.alert) ? men.length : 0, most: had, marks: [{ x: s.at[0], z: s.at[1], up: 2.7, near: 5, sign: true, plot: true, label: s.name }, ...(tubes[n]?.known && men.length ? [{ x: tubes[n].h.p.x, z: tubes[n].h.p.z, up: 1.6, near: 5, sign: false, plot: true }] : []), ...idle(32), ...parked(45)] };
         },
         dispose() {},
@@ -247,7 +249,7 @@ export function createRun({ plan, fight, squad, field, scene, camera, hear, ende
 
   return {
     plan, score, done, get time() { return t; }, get over() { return over; },
-    update(dt) { t += dt; still = squad.roused ? still + dt : still; { const m = up().filter((o) => scoped(o.post?.weapon)).sort((a, b) => squad.sure(a) - squad.sure(b))[0]; glint.update(m?.inst ?? null, camera, dt, m && squad.sure(m) < WINK[0] && squad.sure(m) > WINK[1] ? 1 : 0); } if (over) return; arrive(dt); if (!owed) goal.update(dt); else if (!boss()) finish(true, owed); if (!player.alive) finish(false, 'You went down'); },
+    update(dt) { t += dt; still = squad.roused || squad.watch?.mood > 1 ? still + dt : still; { const m = up().filter((o) => scoped(o.post?.weapon)).sort((a, b) => squad.sure(a) - squad.sure(b))[0]; glint.update(m?.inst ?? null, camera, dt, m && squad.sure(m) < WINK[0] && squad.sure(m) > WINK[1] ? 1 : 0); } if (over) return; arrive(dt); if (!owed) goal.update(dt); else if (!boss()) finish(true, owed); if (!player.alive) finish(false, 'You went down'); },
     fell(m, how) {
       still = 0;
       score.fell(m, { ...how, tag: m.tag }, { airborne: how.by === 'shot' && player.inst.gait.airborne }); if (fight.crew.on?.kind === 'howitzer' && score.lately >= 3) done.add('three'); if (fight.crew.on?.kind === 'mortar' && how.by === 'blast') done.add('tube'); if (m.tag === 'bounty') { done.add('papers'); say('You have the papers'); } goal.fell?.(m); if (chief && m.boss) say(`That was ${chief}`, 6);
